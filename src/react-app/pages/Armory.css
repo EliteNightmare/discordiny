@@ -104,3 +104,22 @@
  .armory-controls{margin-top:8px}
  .armory-controls button{padding:7px 3px}
 }
+
+/* Temporary desktop icon audit */
+.armory-audit-button,.armory-audit-header button{background:#202b3b;color:#f5e3a8;border:1px solid #857348;padding:10px 14px;cursor:pointer;font-weight:700}
+.armory-audit-button{margin-left:auto}
+.armory-audit-overlay{position:fixed;inset:0;z-index:99999;background:#10151e;color:#eef2fa;display:flex;flex-direction:column;overflow:hidden}
+.armory-audit-header{display:flex;align-items:center;gap:24px;padding:16px 24px;background:#1a2331;border-bottom:1px solid #586478}
+.armory-audit-header>div{flex:1}
+.armory-audit-header h2,.armory-audit-header p{margin:4px 0}
+.armory-audit-body{overflow:auto;flex:1;min-height:0;padding:16px 24px}
+.armory-audit-set{border:1px solid #39465b;background:#171e29;padding:12px;margin-bottom:12px}
+.armory-audit-set h3,.armory-audit-set h4{margin:0 0 8px}
+.armory-audit-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.armory-audit-pieces{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.armory-audit-piece{display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;min-width:0;background:#222d3c;padding:4px;border:1px solid #455268}
+.armory-audit-piece img,.armory-audit-placeholder{width:100%;max-width:76px;aspect-ratio:1;object-fit:contain}
+.armory-audit-piece small{font-size:10px;overflow-wrap:anywhere}
+.armory-audit-missing{border-color:#e35d5d;background:#42242b}
+.armory-audit-placeholder{display:grid;place-items:center;color:#ff9a9a;font-size:10px;font-weight:700}
+@media(max-width:800px){.armory-audit-button,.armory-audit-overlay{display:none}}
