@@ -11,6 +11,7 @@ import Activities from "./pages/Activities";
 import Events from "./pages/Events";
 import NaniteBreak from "./pages/NaniteBreak";
 import Vault from "./pages/Vault";
+import Armory from "./pages/Armory";
 import VaultCategory from "./pages/VaultCategory";
 import WeaponVault from "./pages/WeaponVault";
 import Terminal from "./pages/Terminal";
@@ -310,6 +311,10 @@ function DiscordinyRoutes() {
 
   if (path === "/events" || /^\/events\/[a-z0-9-]+\/?$/.test(path)) {
     return <Events />;
+  }
+
+  if (path === "/armory" || path === "/armory/") {
+    return <Armory />;
   }
 
   if (path === "/vault") {
