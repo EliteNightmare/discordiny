@@ -1818,23 +1818,3 @@
   .global-activity-feed .global-activity-event-exotic::after { animation: none !important; }
 }
 
-.armoury-classes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;touch-action:pan-y}
-.armoury-class{min-width:0;padding:10px;border:1px solid rgba(255,255,255,.15);border-radius:8px;background:rgba(0,0,0,.18)}
-.armoury-class-heading{display:flex;flex-direction:column;gap:4px;margin-bottom:12px;text-transform:uppercase}
-.armoury-class-heading small{font-size:10px;opacity:.7}
-.armoury-pieces{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
-.armoury-piece{min-width:0;text-align:center}
-.armoury-piece small{display:block;font-size:10px;overflow-wrap:anywhere;margin-top:5px}
-.armoury-icon{aspect-ratio:1;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);overflow:hidden}
-.armoury-icon img{width:100%;height:100%;object-fit:contain;display:block}
-.armoury-controls{display:none}
-@media(max-width:900px){
-.armoury-classes{display:block}
-.armoury-class{display:none}
-.armoury-class.armoury-active{display:block;animation:armoury-reveal .18s ease-out}
-.armoury-controls{display:flex;justify-content:center;gap:5px;margin-top:12px;flex-wrap:wrap}
-.armoury-controls button{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.2);color:inherit;border-radius:4px;padding:7px 9px;cursor:pointer}
-.armoury-controls button[aria-pressed=true]{border-color:#e4bf70;color:#e4bf70}
-}
-@keyframes armoury-reveal{from{opacity:.5;transform:translateX(5px)}to{opacity:1;transform:translateX(0)}}
-@media(prefers-reduced-motion:reduce){.armoury-class.armoury-active{animation:none}}
