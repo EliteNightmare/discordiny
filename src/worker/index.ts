@@ -125,6 +125,28 @@ app.use("/api/*", async (c, next) => {
   return next();
 });
 
+
+/* Read-only Armory assets from the shared R2 binding. */
+app.get("/api/game/armory/icons", async c => {
+  const keys: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await c.env.ASSETS_BUCKET.list({ prefix: "armoury/", cursor });
+    for (const object of page.objects) {
+      if (/\.png$/i.test(object.key) && /cosmodrome/i.test(object.key)) keys.push(object.key);
+    }
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return c.json({ keys });
+});
+app.get("/api/game/armory/icon", async c => {
+  const key = c.req.query("key") ?? "";
+  if (!key.startsWith("armoury/") || !/cosmodrome/i.test(key) || !/\.png$/i.test(key) || key.includes("..")) return c.json({ error: "Invalid armor icon" }, 400);
+  const object = await c.env.ASSETS_BUCKET.get(key);
+  if (!object) return c.json({ error: "Icon not found" }, 404);
+  return new Response(object.body, { headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=3600", "ETag": object.httpEtag } });
+});
+
 const DISCORD_CLIENT_ID = "1529513718176813166";
 
 const DISCORD_REDIRECT_URI =
