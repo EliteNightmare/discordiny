@@ -22,11 +22,12 @@ function findIcon(keys:string[], cls:string, index:number, slot:number) {
 }
 export default function Armory() {
   const [active,setActive] = useState(0);
+  const [direction,setDirection] = useState(1);
   const [keys,setKeys] = useState<string[]>([]);
   const [status,setStatus] = useState("Loading armor icons…");
   const [failed,setFailed] = useState<Record<string,boolean>>({});
   const touch = useRef<{x:number;y:number}|null>(null);
-  const move = (delta:number) => setActive(index=>(index+delta+3)%3);
+  const move = (delta:number) => { setDirection(delta); setActive(index=>(index+delta+3)%3); };
   useEffect(()=>{
     const previous=document.title; document.title="Armory | Discordiny";
     let alive=true;
@@ -38,9 +39,9 @@ export default function Armory() {
   },[]);
   return <div className="vault-screen armory-screen"><TopBar/><main className="vault-page"><div className="armory-page collections-page">
     <header className="collections-topline"><span className="collections-emblem">✦</span><div><span className="vault-eyebrow">ARSENAL / ARMORY</span><h1>ARMOR COLLECTIONS</h1></div></header>
-    <nav className="armory-controls" aria-label="Armory classes"><button type="button" aria-label="Previous class" onClick={()=>move(-1)}>‹</button>{CLASSES.map((cls,index)=><button type="button" key={cls} aria-pressed={active===index} onClick={()=>setActive(index)}>{cls}</button>)}<button type="button" aria-label="Next class" onClick={()=>move(1)}>›</button></nav>
+    <nav className="armory-controls" aria-label="Armory classes"><button type="button" aria-label="Previous class" onClick={()=>move(-1)}>‹</button>{CLASSES.map((cls,index)=><button type="button" key={cls} aria-pressed={active===index} onClick={()=>{if(index!==active) move((index-active+3)%3===1?1:-1);}}>{cls}</button>)}<button type="button" aria-label="Next class" onClick={()=>move(1)}>›</button></nav>
     {status&&<p className="armory-status" role="status">{status}</p>}
-    <div className="armory-classes" onTouchStart={e=>{touch.current={x:e.touches[0].clientX,y:e.touches[0].clientY};}} onTouchCancel={()=>{touch.current=null;}} onTouchEnd={e=>{
+    <div className={"armory-classes "+(direction>0?"armory-forward":"armory-backward")} onTouchStart={e=>{touch.current={x:e.touches[0].clientX,y:e.touches[0].clientY};}} onTouchCancel={()=>{touch.current=null;}} onTouchEnd={e=>{
       const start=touch.current;touch.current=null;if(!start)return;
       const dx=e.changedTouches[0].clientX-start.x,dy=e.changedTouches[0].clientY-start.y;
       if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)*1.3)move(dx<0?1:-1);
