@@ -5688,7 +5688,7 @@ const SPECIAL_ACTIVITY_ROTATION_SECONDS = 60 * 5;
 const VANGUARD_COOLDOWNS = {
   strike: 15,
   nightfall: 25,
-  gm: 120,
+  gm: 240,
 } as const;
 
 const INFILTRATION_COOLDOWN_SECONDS = 20;
@@ -6323,7 +6323,7 @@ app.get("/api/game/activities", async (c) => {
           readyAt: vanguardNightfallReadyAt,
         },
         gm: {
-          cooldownSeconds: (c.env.DISCORDINY_ENV === "beta" ? 0 : VANGUARD_COOLDOWNS.gm),
+          cooldownSeconds: VANGUARD_COOLDOWNS.gm,
           remainingSeconds: Math.max(0, vanguardGmReadyAt - nowSeconds),
           readyAt: vanguardGmReadyAt,
           minLevel: GM_MIN_LEVEL,
@@ -8027,14 +8027,14 @@ app.post("/api/game/activity/run", async (c) => {
       : vanguardActivity.type === "nightfall"
         ? VANGUARD_NIGHTFALL_COOLDOWN_KEY
         : VANGUARD_GM_COOLDOWN_KEY;
-    const cooldownSeconds = c.env.DISCORDINY_ENV === "beta" ? 0 : VANGUARD_COOLDOWNS[vanguardActivity.type];
+    const cooldownSeconds = c.env.DISCORDINY_ENV === "beta" && vanguardActivity.type !== "gm" ? 0 : VANGUARD_COOLDOWNS[vanguardActivity.type];
 
     const cooldownRow = await c.env.DB.prepare(
       `SELECT timestamp FROM player_cooldowns WHERE user_id = ? AND activity = ? LIMIT 1`,
     ).bind(session.user_id, cooldownKey).first<{ timestamp: number }>();
     const readyAt = Math.max(0, Number(cooldownRow?.timestamp ?? 0));
 
-    if (c.env.DISCORDINY_ENV !== "beta" && nowSeconds < readyAt) {
+    if (cooldownSeconds > 0 && nowSeconds < readyAt) {
       return c.json({
         error: "Activity cooldown is still active.",
         limit: { kind: "cooldown", cooldownSeconds, remainingSeconds: readyAt - nowSeconds, readyAt },
