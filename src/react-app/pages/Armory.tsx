@@ -5,6 +5,8 @@ import "./VaultCollections.css";
 import "./Armory.css";
 import { ARMORY_NAMES } from "./armoryNames";
 const currentSet = ARMORY_NAMES[0];
+const SET_FOLDERS = ["cosmodrome","graspofavarice","battlegrounds","vaultofglass","spireofthewatcher","edz","warlordsruin","scourgeofthepast","contestofelders","equilibrium","nessus","duality","leviathan","leviathanprestige","crownofsorrow","spireofstars","spireofstarsprestige","dreamingcity","shatteredthrone","lastwish","thecoil","greathunt","moon","pitofheresy","gardenofsalvation","nightmarehunt","crotasend","europa","vespershost","deepstonecrypt","empirehunt","exochallenges","throneworld","sundereddoctrine","vowofthedisciple","lucentfireteam","thenether","kingsfall","neomuna","ghostsofthedeep","rootofnightmares","eaterofworlds","eaterofworldsprestige","pantheon","paleheart","prophecy","salvationsedge","desertperpetual1","desertperpetual2","prismatic"];
+
 
 const CLASSES = ["Hunter", "Warlock", "Titan"] as const;
 const CLASS_ITEMS = ["Cloak", "Bond", "Mark"] as const;
@@ -23,11 +25,18 @@ function findIcon(keys:string[], cls:string, index:number, slot:number) {
   return matches.length===1 ? matches[0] : matches.find(key=>key.toLowerCase()===`armory/cosmodrome/${classKey}_${SLOT_ALIASES[slot][0]}.png`);
 }
 export default function Armory() {
+  const [auditOpen,setAuditOpen] = useState(false);
+  const [auditErrors,setAuditErrors] = useState<Record<string,boolean>>({});
+  const [missingOnly,setMissingOnly] = useState(false);
   const [active,setActive] = useState(0);
   const [direction,setDirection] = useState(1);
   const [keys,setKeys] = useState<string[]>([]);
   const [status,setStatus] = useState("Loading armor icons…");
   const [failed,setFailed] = useState<Record<string,number>>({});
+  const auditKeys = new Map(keys.map(key=>[key.toLowerCase(),key]));
+  const auditRows = ARMORY_NAMES.map((set,i)=>({set,folder:SET_FOLDERS[i],pieces:CLASSES.flatMap(cls=>SLOT_NAMES.map((_,slot)=>{const expected="armory/"+SET_FOLDERS[i]+"/"+cls.toLowerCase()+"_"+SLOT_ALIASES[slot][0]+".png";return {cls,label:set[cls][slot],expected,key:auditKeys.get(expected)};}))}));
+  const missingCount = auditRows.reduce((n,row)=>n+row.pieces.filter(p=>!p.key||auditErrors[p.expected]).length,0);
+  useEffect(()=>{if(!auditOpen)return;const close=(e:KeyboardEvent)=>{if(e.key==="Escape")setAuditOpen(false);};window.addEventListener("keydown",close);return()=>window.removeEventListener("keydown",close);},[auditOpen]);
   const touch = useRef<{x:number;y:number}|null>(null);
   const move = (delta:number) => { setDirection(delta); setActive(index=>(index+delta+3)%3); };
   useEffect(()=>{
@@ -36,11 +45,11 @@ export default function Armory() {
     fetch("/api/game/armory/icons",{credentials:"include"}).then(response=>{
       if(!response.ok) throw new Error("Icon listing returned HTTP "+response.status);
       return response.json() as Promise<{keys:string[]}>;
-    }).then(data=>{if(alive){setKeys(data.keys);setFailed({});setStatus(data.keys.length?"":"No Cosmodrome PNGs found in R2.");}}).catch(error=>{if(alive)setStatus(String(error.message ?? error));});
+    }).then(data=>{if(alive){setKeys(data.keys);setFailed({});setStatus(data.keys.length?"":"No Armory PNGs found in R2.");}}).catch(error=>{if(alive)setStatus(String(error.message ?? error));});
     return ()=>{alive=false;document.title=previous;};
   },[]);
   return <div className="vault-screen armory-screen"><TopBar/><main className="vault-page"><div className="armory-page collections-page">
-    <header className="collections-topline"><span className="collections-emblem">✦</span><div><span className="vault-eyebrow">ARSENAL / ARMORY</span><h1>ARMOR COLLECTIONS</h1></div></header>
+    <header className="collections-topline"><span className="collections-emblem">✦</span><div><span className="vault-eyebrow">ARSENAL / ARMORY</span><h1>ARMOR COLLECTIONS</h1></div><button className="armory-audit-button" type="button" onClick={()=>setAuditOpen(true)}>ALL SETS / ICON CHECK</button></header>
     <nav className="armory-controls" aria-label="Armory classes"><button type="button" aria-label="Previous class" onClick={()=>move(-1)}>‹</button>{CLASSES.map((cls,index)=><button type="button" key={cls} aria-pressed={active===index} onClick={()=>{if(index!==active) move((index-active+3)%3===1?1:-1);}}>{cls}</button>)}<button type="button" aria-label="Next class" onClick={()=>move(1)}>›</button></nav>
     {status&&<p className="armory-status" role="status">{status}</p>}
     {keys.length>0&&<details className="armory-diagnostics"><summary>Icon diagnostics ({keys.length} PNG files)</summary><pre>{keys.join("\n")}</pre></details>}
@@ -54,7 +63,7 @@ export default function Armory() {
       <div className="armory-pieces">{SLOT_NAMES.map((name,slot)=>{
         const slotLabel=slot===4?CLASS_ITEMS[index]:name;
         const label=currentSet[cls][slot];
-        const key=findIcon(keys,cls,index,slot) ?? ("armory/cosmodrome/"+cls.toLowerCase()+"_"+SLOT_ALIASES[slot][0]+".png");
+        const key=findIcon(keys.filter(key=>/\/cosmodrome\//i.test(key)),cls,index,slot) ?? ("armory/cosmodrome/"+cls.toLowerCase()+"_"+SLOT_ALIASES[slot][0]+".png");
         const id=cls+":"+slot;
         const attempt=failed[id] ?? 0;
         const encoded=key.split("/").map(encodeURIComponent).join("/");
@@ -63,5 +72,8 @@ export default function Armory() {
       })}</div>
     </section>)}
     </div>
-  </div></main></div>;
+  </div></main>{auditOpen&&<div className="armory-audit-overlay" role="dialog" aria-modal="true" aria-label="All armor sets icon check">
+    <header className="armory-audit-header"><div><h2>ARMORY · ALL 50 SETS</h2><p>{750-missingCount} / 750 icons listed · {missingCount} missing or failed {status&&" · "+status}</p></div><label><input type="checkbox" checked={missingOnly} onChange={e=>setMissingOnly(e.target.checked)}/> Missing only</label><button type="button" onClick={()=>setAuditOpen(false)}>CLOSE ✕</button></header>
+    <div className="armory-audit-body">{auditRows.filter(row=>!missingOnly||row.pieces.some(p=>!p.key||auditErrors[p.expected])).map(row=><section className="armory-audit-set" key={row.folder}><h3>{row.set.rank}. {row.set.set} · {row.folder}</h3><div className="armory-audit-grid">{CLASSES.map(cls=><div key={cls}><h4>{cls}</h4><div className="armory-audit-pieces">{row.pieces.filter(p=>p.cls===cls).map(p=><div key={p.expected} className={"armory-audit-piece"+(!p.key||auditErrors[p.expected]?" armory-audit-missing":"")} title={p.expected}>{p.key&&!auditErrors[p.expected]?<img loading="lazy" src={"/api/game/armory/icon?key="+encodeURIComponent(p.key)} alt={p.label} onError={()=>setAuditErrors(old=>({...old,[p.expected]:true}))}/>:<span className="armory-audit-placeholder">MISSING</span>}<small>{p.label}</small></div>)}</div></div>)}</div></section>)}</div>
+  </div>}</div>;
 }
