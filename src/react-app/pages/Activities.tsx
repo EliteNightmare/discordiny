@@ -3124,7 +3124,13 @@ export default function Activities() {
             selectedEndgameActivity
           }
           backgroundImage={
-            selectedEndgameActivity
+            selectedEndgameActivity.type === "strike"
+              ? getStrikeBanner(selectedEndgameActivity)
+              : selectedEndgameActivity.type === "nightfall"
+                ? getNightfallBanner(selectedEndgameActivity)
+                : selectedEndgameActivity.type === "gm"
+                  ? getGrandmasterBanner(selectedEndgameActivity)
+                  : selectedEndgameActivity
               .weapon_source ===
               "cos" ||
             selectedEndgameActivity
