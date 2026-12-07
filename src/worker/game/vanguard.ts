@@ -143,7 +143,8 @@ export function rollVanguardRewards(
      */
 
     // Grandmasters are the strongest repeatable source of Ascendant Alloy.
-    rewards["Ascendant Alloy"] = randomInt(5, 10);
+    rewards["Ascendant Alloy"] = randomInt(100, 150);
+    rewards["Ascendant Shard"] = randomInt(50, 100);
 
     rewards.Synthweave =
       3000;
