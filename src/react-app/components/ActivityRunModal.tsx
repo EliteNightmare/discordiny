@@ -358,6 +358,7 @@ function getVanguardRewardPreview(
       "Synthweave",
       "Spoils of Conquest",
       "Ascendant Alloy",
+      "Ascendant Shard",
     ];
   }
 
