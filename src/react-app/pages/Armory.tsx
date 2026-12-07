@@ -25,22 +25,23 @@ export default function Armory() {
   const [direction,setDirection] = useState(1);
   const [keys,setKeys] = useState<string[]>([]);
   const [status,setStatus] = useState("Loading armor icons…");
-  const [failed,setFailed] = useState<Record<string,boolean>>({});
+  const [failed,setFailed] = useState<Record<string,number>>({});
   const touch = useRef<{x:number;y:number}|null>(null);
   const move = (delta:number) => { setDirection(delta); setActive(index=>(index+delta+3)%3); };
   useEffect(()=>{
     const previous=document.title; document.title="Armory | Discordiny";
     let alive=true;
     fetch("/api/game/armory/icons",{credentials:"include"}).then(response=>{
-      if(!response.ok) throw new Error("Unable to read armor icons.");
+      if(!response.ok) throw new Error("Icon listing returned HTTP "+response.status);
       return response.json() as Promise<{keys:string[]}>;
-    }).then(data=>{if(alive){setKeys(data.keys);setStatus(data.keys.length?"":"No Cosmodrome PNGs found in R2.");}}).catch(()=>{if(alive)setStatus("Unable to read armor icons.");});
+    }).then(data=>{if(alive){setKeys(data.keys);setFailed({});setStatus(data.keys.length?"":"No Cosmodrome PNGs found in R2.");}}).catch(error=>{if(alive)setStatus(String(error.message ?? error));});
     return ()=>{alive=false;document.title=previous;};
   },[]);
   return <div className="vault-screen armory-screen"><TopBar/><main className="vault-page"><div className="armory-page collections-page">
     <header className="collections-topline"><span className="collections-emblem">✦</span><div><span className="vault-eyebrow">ARSENAL / ARMORY</span><h1>ARMOR COLLECTIONS</h1></div></header>
     <nav className="armory-controls" aria-label="Armory classes"><button type="button" aria-label="Previous class" onClick={()=>move(-1)}>‹</button>{CLASSES.map((cls,index)=><button type="button" key={cls} aria-pressed={active===index} onClick={()=>{if(index!==active) move((index-active+3)%3===1?1:-1);}}>{cls}</button>)}<button type="button" aria-label="Next class" onClick={()=>move(1)}>›</button></nav>
     {status&&<p className="armory-status" role="status">{status}</p>}
+    {keys.length>0&&<details className="armory-diagnostics"><summary>Icon diagnostics ({keys.length} PNG files)</summary><pre>{keys.join("\n")}</pre></details>}
     <div className={"armory-classes "+(direction>0?"armory-forward":"armory-backward")} onTouchStart={e=>{touch.current={x:e.touches[0].clientX,y:e.touches[0].clientY};}} onTouchCancel={()=>{touch.current=null;}} onTouchEnd={e=>{
       const start=touch.current;touch.current=null;if(!start)return;
       const dx=e.changedTouches[0].clientX-start.x,dy=e.changedTouches[0].clientY-start.y;
@@ -50,8 +51,12 @@ export default function Armory() {
       <header className="armory-class-heading"><span className="vault-eyebrow">RANK 1</span><h2>{cls}</h2><strong>Cosmodrome</strong></header>
       <div className="armory-pieces">{SLOT_NAMES.map((name,slot)=>{
         const label=slot===4?CLASS_ITEMS[index]:name;
-        const key=findIcon(keys,cls,index,slot);
-        return <div className="armory-piece" key={label}><div className="armory-icon">{key&&!failed[key]?<img src={"/api/game/armory/icon?key="+encodeURIComponent(key)} alt={label} draggable={false} onError={()=>setFailed(old=>({...old,[key]:true}))}/>:<span aria-label="Icon unavailable">◇</span>}</div><div className="armory-piece-info"><strong>{label}</strong><small>Cosmodrome</small>{!status&&(!key||failed[key])&&<small>Icon unavailable</small>}</div></div>;
+        const key=findIcon(keys,cls,index,slot) ?? ("armoury/cosmodrome/"+cls.toLowerCase()+"_"+SLOT_ALIASES[slot][0]+".png");
+        const id=cls+":"+slot;
+        const attempt=failed[id] ?? 0;
+        const encoded=key.split("/").map(encodeURIComponent).join("/");
+        const sources=["/api/game/armory/icon?key="+encodeURIComponent(key),"https://assets.discordiny.com/"+encoded,"https://pub-b121f30e191546c1a091aa9ebbd634d4.r2.dev/"+encoded];
+        return <div className="armory-piece" key={label}><div className="armory-icon">{attempt<sources.length?<img key={key+":"+attempt} src={sources[attempt]} alt={label} draggable={false} onError={()=>setFailed(old=>({...old,[id]:attempt+1}))}/>:<span aria-label="Icon unavailable">◇</span>}</div><div className="armory-piece-info"><strong>{label}</strong><small>Cosmodrome</small>{attempt>=sources.length&&<small>Icon unavailable</small>}</div><div className="armory-material-costs" aria-hidden="true" /></div>;
       })}</div>
     </section>)}
     </div>
