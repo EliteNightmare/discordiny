@@ -15,7 +15,7 @@ export type VanguardActivity = {
 export const VANGUARD_COOLDOWNS = {
   strike: 20,
   nightfall: 30,
-  gm: 600,
+  gm: 240,
 } as const;
 
 export const GM_MIN_LEVEL = 50;
@@ -146,11 +146,11 @@ export function rollVanguardRewards(
     rewards["Ascendant Alloy"] = randomInt(5, 10);
 
     rewards.Synthweave =
-      1500;
+      3000;
 
     rewards[
       "Spoils of Conquest"
-    ] = 1250;
+    ] = 2500;
 
     return {
       rewards,
