@@ -2837,6 +2837,10 @@ function getVaultMasterworkCost(
     }
   }
 
+  // Reduce the entire cost curve, including its rank-77 ceiling, by 33%.
+  for (const material of Object.keys(cost)) {
+    cost[material] = Math.max(1, Math.round(cost[material] * 0.67));
+  }
   return cost;
 }
 
