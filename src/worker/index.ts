@@ -8079,7 +8079,7 @@ app.post("/api/game/activity/run", async (c) => {
     ).bind(session.user_id, cooldownKey, nowSeconds + cooldownSeconds));
 
     const currencies = new Set(["Glimmer", "Lumia Leaves", "Armor Plating", "Synthweave", "Spoils of Conquest"]);
-    const upgrades = new Set(["Enhancement Core", "Enhancement Prism", "Ascendant Alloy"]);
+    const upgrades = new Set(["Enhancement Core", "Enhancement Prism", "Ascendant Alloy", "Ascendant Shard"]);
 
     for (const [name, rawAmount] of Object.entries(result.rewards)) {
       const amount = Math.trunc(rawAmount);
