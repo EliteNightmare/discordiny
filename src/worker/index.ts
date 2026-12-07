@@ -10,6 +10,7 @@ declare global {
 }
 
 import { Hono } from "hono";
+import { MASTERWORK_POWER } from "./game/power";
 import { registerArticleRoutes } from "./articles.routes";
 import { registerAdminAssetRoutes } from "./admin-assets.routes";
 import { registerBetaRoutes } from "./beta.routes";
@@ -3799,7 +3800,7 @@ app.get("/api/game/profile", async (c) => {
 
   // Phase 2: aggregate in SQLite instead of transferring every owned weapon
   // to the Worker. Mirrors calculateWeaponPower (normal 100, adept 200,
-  // +50 per nonnegative masterwork level) and preserves masterwork counts.
+  // shared multiplier per nonnegative masterwork level) and preserves masterwork counts.
   const weaponSummary = await c.env.DB
     .prepare(
       `SELECT
@@ -3807,7 +3808,7 @@ app.get("/api/game/profile", async (c) => {
          COALESCE(SUM(
            CASE WHEN LOWER(TRIM(COALESCE(weapons.rarity, 'normal'))) = 'adept'
              THEN 200 ELSE 100 END
-           + MAX(0, COALESCE(player_weapons.masterwork, 0)) * 50
+           + MAX(0, COALESCE(player_weapons.masterwork, 0)) * ${MASTERWORK_POWER}
          ), 0) AS power,
          COALESCE(SUM(CASE WHEN player_weapons.masterwork >= ? THEN 1 ELSE 0 END), 0) AS masterworked
        FROM player_weapons
