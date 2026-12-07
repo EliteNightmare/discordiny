@@ -171,39 +171,9 @@ const upgradeMaterialImages = import.meta.glob(
   },
 ) as Record<string, string>;
 
-const destinationMaterialImages = import.meta.glob(
-  "../assets/icons/destination-materials/*.png",
-  {
-    eager: true,
-    import: "default",
-    query: "?url",
-  },
-) as Record<string, string>;
-
-const dungeonMaterialImages = import.meta.glob(
-  "../assets/icons/dungeon-materials/*.png",
-  {
-    eager: true,
-    import: "default",
-    query: "?url",
-  },
-) as Record<string, string>;
-
-const raidMaterialImages = import.meta.glob(
-  "../assets/icons/raid-materials/*.png",
-  {
-    eager: true,
-    import: "default",
-    query: "?url",
-  },
-) as Record<string, string>;
-
 const materialImages = {
   ...currencyImages,
   ...upgradeMaterialImages,
-  ...destinationMaterialImages,
-  ...dungeonMaterialImages,
-  ...raidMaterialImages,
 };
 
 const crawlImages = import.meta.glob(
@@ -388,8 +358,6 @@ function getVanguardRewardPreview(
       "Synthweave",
       "Spoils of Conquest",
       "Ascendant Alloy",
-      "Dungeon Materials",
-      "Raid Materials",
     ];
   }
 
