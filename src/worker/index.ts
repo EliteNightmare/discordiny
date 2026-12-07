@@ -132,7 +132,7 @@ app.get("/api/game/armory/icons", async c => {
   const keys: string[] = [];
   let cursor: string | undefined;
   do {
-    const page = await c.env.ASSETS_BUCKET.list({ prefix: "armoury/", cursor });
+    const page = await c.env.ASSETS_BUCKET.list({ prefix: "armory/", cursor });
     for (const object of page.objects) {
       if (/\.png$/i.test(object.key) && /cosmodrome/i.test(object.key)) keys.push(object.key);
     }
@@ -142,7 +142,7 @@ app.get("/api/game/armory/icons", async c => {
 });
 app.get("/api/game/armory/icon", async c => {
   const key = c.req.query("key") ?? "";
-  if (!key.startsWith("armoury/") || !/cosmodrome/i.test(key) || !/\.png$/i.test(key) || key.includes("..")) return c.json({ error: "Invalid armor icon" }, 400);
+  if (!key.startsWith("armory/") || !/cosmodrome/i.test(key) || !/\.png$/i.test(key) || key.includes("..")) return c.json({ error: "Invalid armor icon" }, 400);
   const object = await c.env.ASSETS_BUCKET.get(key);
   if (!object) return c.json({ error: "Icon not found" }, 404);
   return new Response(object.body, { headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=3600", "ETag": object.httpEtag } });
