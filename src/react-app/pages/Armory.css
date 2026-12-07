@@ -48,3 +48,33 @@
 @keyframes armory-swoosh-backward{from{transform:translateX(-65%) skewX(3deg);opacity:.2;filter:blur(5px)}to{transform:translateX(0) skewX(0);opacity:1;filter:blur(0)}}
 @keyframes armory-light-sweep{from{transform:translateX(-100%);opacity:0}30%{opacity:1}to{transform:translateX(100%);opacity:0}}
 @media(prefers-reduced-motion:reduce){.armory-class.armory-active,.armory-backward .armory-class.armory-active,.armory-class.armory-active::after{animation:none}}
+
+/* Larger vertical armor cards and directional mobile swoosh. */
+.vault-screen .armory-page{width:min(1440px,calc(100% - 36px))}
+.armory-class{padding:18px}
+.armory-pieces{gap:10px}
+.armory-piece{padding:10px;gap:16px}
+.armory-icon{width:clamp(88px,8vw,116px)}
+.armory-piece-info strong{font-size:15px}
+.armory-piece-info small{font-size:12px}
+@media(max-width:800px){
+  .vault-screen .armory-page{width:calc(100% - 20px)}
+  .armory-classes{overflow:hidden}
+  .armory-class{padding:14px}
+  .armory-icon{width:96px}
+  .armory-forward .armory-class.armory-active{animation:armory-swoosh-forward .36s cubic-bezier(.16,1,.3,1) both}
+  .armory-backward .armory-class.armory-active{animation:armory-swoosh-backward .36s cubic-bezier(.16,1,.3,1) both}
+}
+@keyframes armory-swoosh-forward{
+  from{transform:translateX(65%) scale(.97);opacity:0;filter:blur(5px)}
+  55%{opacity:1;filter:blur(0)}
+  to{transform:translateX(0) scale(1);opacity:1;filter:blur(0)}
+}
+@keyframes armory-swoosh-backward{
+  from{transform:translateX(-65%) scale(.97);opacity:0;filter:blur(5px)}
+  55%{opacity:1;filter:blur(0)}
+  to{transform:translateX(0) scale(1);opacity:1;filter:blur(0)}
+}
+@media(prefers-reduced-motion:reduce){
+  .armory-forward .armory-class.armory-active,.armory-backward .armory-class.armory-active{animation:none}
+}
