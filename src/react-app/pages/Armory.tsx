@@ -18,7 +18,7 @@ function findIcon(keys:string[], cls:string, index:number, slot:number) {
     const hasClass = parts.some(part=>normalize(part)===classKey) || file.includes(classKey);
     return hasClass && aliases.some(alias=>file===alias || file===classKey+alias || file===alias+classKey || file===classKey+"cosmodrome"+alias || file==="cosmodrome"+classKey+alias || file===classKey+alias+"cosmodrome");
   });
-  return matches.length===1 ? matches[0] : matches.find(key=>key.toLowerCase()===`armoury/cosmodrome/${classKey}_${SLOT_ALIASES[slot][0]}.png`);
+  return matches.length===1 ? matches[0] : matches.find(key=>key.toLowerCase()===`armory/cosmodrome/${classKey}_${SLOT_ALIASES[slot][0]}.png`);
 }
 export default function Armory() {
   const [active,setActive] = useState(0);
@@ -51,7 +51,7 @@ export default function Armory() {
       <header className="armory-class-heading"><span className="vault-eyebrow">RANK 1</span><h2>{cls}</h2><strong>Cosmodrome</strong></header>
       <div className="armory-pieces">{SLOT_NAMES.map((name,slot)=>{
         const label=slot===4?CLASS_ITEMS[index]:name;
-        const key=findIcon(keys,cls,index,slot) ?? ("armoury/cosmodrome/"+cls.toLowerCase()+"_"+SLOT_ALIASES[slot][0]+".png");
+        const key=findIcon(keys,cls,index,slot) ?? ("armory/cosmodrome/"+cls.toLowerCase()+"_"+SLOT_ALIASES[slot][0]+".png");
         const id=cls+":"+slot;
         const attempt=failed[id] ?? 0;
         const encoded=key.split("/").map(encodeURIComponent).join("/");
