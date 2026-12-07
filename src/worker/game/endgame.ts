@@ -130,8 +130,6 @@ type RewardTable = {
   >;
 
   exp: number;
-
-  uniqueMaterialAmount: number;
 };
 
 
@@ -170,8 +168,6 @@ const RAID_REWARDS: RewardTable = {
   },
 
   exp: 25000,
-
-  uniqueMaterialAmount: 50,
 };
 
 
@@ -206,8 +202,6 @@ const DUNGEON_REWARDS: RewardTable = {
   },
 
   exp: 15000,
-
-  uniqueMaterialAmount: 75,
 };
 
 
@@ -876,34 +870,6 @@ export function runEndgameActivity(
     }
 
     clearedEncounters += 1;
-
-    /*
-     * Old raid.py:
-     *
-     * Raid unique material:
-     *   +50
-     *
-     * Dungeon unique material:
-     *   +75
-     *
-     * It was previously gated by Acclaim >= 1.
-     *
-     * Acclaim was removed from the web game, so the
-     * unique material is granted directly.
-     *
-     * Unique materials are not multiplied by Power.
-     */
-    if (
-      activity.unique_material
-    ) {
-      addReward(
-        generatedRewards,
-
-        activity.unique_material,
-
-        Math.trunc(table.uniqueMaterialAmount * (activity.type === "raid" ? 3 : 2.5)),
-      );
-    }
 
     mergeRewards(
       totalRewards,
