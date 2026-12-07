@@ -78,3 +78,29 @@
 @media(prefers-reduced-motion:reduce){
   .armory-forward .armory-class.armory-active,.armory-backward .armory-class.armory-active{animation:none}
 }
+
+/* Compact viewport layout with reserved upgrade-cost column. */
+.vault-screen .armory-page{width:min(1260px,calc(100% - 32px));padding:14px 16px}
+.armory-screen .vault-page{padding-top:78px;padding-bottom:16px}
+.armory-classes{margin-top:12px;gap:12px}
+.armory-class{padding:10px}
+.armory-class-heading{padding-bottom:8px;margin-bottom:8px}
+.armory-class-heading h2{font-size:18px;margin-bottom:3px}
+.armory-pieces{gap:5px}
+.armory-piece{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(64px, .85fr);padding:5px;gap:8px}
+.armory-icon{width:clamp(48px,calc((100dvh - 310px)/5),76px)}
+.armory-piece-info strong{font-size:13px}
+.armory-piece-info small{font-size:10px}
+.armory-material-costs{min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;align-self:stretch;align-content:center}
+.armory-diagnostics{font-size:10px;color:#a2adbe;margin-top:8px}
+.armory-diagnostics pre{max-height:120px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:800px){
+ .vault-screen .armory-page{width:calc(100% - 16px);padding:10px}
+ .armory-screen .vault-page{padding-top:76px}
+ .armory-class{padding:8px}
+ .armory-classes{margin-top:8px}
+ .armory-icon{width:clamp(42px,calc((100dvh - 340px)/5),68px)}
+ .armory-piece{grid-template-columns:auto minmax(0,1fr) minmax(70px,1fr);gap:7px}
+ .armory-controls{margin-top:8px}
+ .armory-controls button{padding:7px 3px}
+}
