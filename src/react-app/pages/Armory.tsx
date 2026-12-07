@@ -3,6 +3,8 @@ import TopBar from "../components/TopBar";
 import "./Vault.css";
 import "./VaultCollections.css";
 import "./Armory.css";
+import { ARMORY_NAMES } from "./armoryNames";
+const currentSet = ARMORY_NAMES[0];
 
 const CLASSES = ["Hunter", "Warlock", "Titan"] as const;
 const CLASS_ITEMS = ["Cloak", "Bond", "Mark"] as const;
@@ -48,15 +50,16 @@ export default function Armory() {
       if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)*1.3)move(dx<0?1:-1);
     }}>
     {CLASSES.map((cls,index)=><section key={cls} className={"armory-class"+(active===index?" armory-active":"")}>
-      <header className="armory-class-heading"><span className="vault-eyebrow">RANK 1</span><h2>{cls}</h2><strong>Cosmodrome</strong></header>
+      <header className="armory-class-heading"><span className="vault-eyebrow">RANK 1</span><h2>{cls}</h2><strong>{currentSet.set} · Cosmodrome</strong></header>
       <div className="armory-pieces">{SLOT_NAMES.map((name,slot)=>{
-        const label=slot===4?CLASS_ITEMS[index]:name;
+        const slotLabel=slot===4?CLASS_ITEMS[index]:name;
+        const label=currentSet[cls][slot];
         const key=findIcon(keys,cls,index,slot) ?? ("armory/cosmodrome/"+cls.toLowerCase()+"_"+SLOT_ALIASES[slot][0]+".png");
         const id=cls+":"+slot;
         const attempt=failed[id] ?? 0;
         const encoded=key.split("/").map(encodeURIComponent).join("/");
         const sources=["/api/game/armory/icon?key="+encodeURIComponent(key),"https://assets.discordiny.com/"+encoded,"https://pub-b121f30e191546c1a091aa9ebbd634d4.r2.dev/"+encoded];
-        return <div className="armory-piece" key={label}><div className="armory-icon">{attempt<sources.length?<img key={key+":"+attempt} src={sources[attempt]} alt={label} draggable={false} onError={()=>setFailed(old=>({...old,[id]:attempt+1}))}/>:<span aria-label="Icon unavailable">◇</span>}</div><div className="armory-piece-info"><strong>{label}</strong><small>Cosmodrome</small>{attempt>=sources.length&&<small>Icon unavailable</small>}</div><div className="armory-material-costs" aria-hidden="true" /></div>;
+        return <div className="armory-piece" key={label}><div className="armory-icon">{attempt<sources.length?<img key={key+":"+attempt} src={sources[attempt]} alt={label} draggable={false} onError={()=>setFailed(old=>({...old,[id]:attempt+1}))}/>:<span aria-label="Icon unavailable">◇</span>}</div><div className="armory-piece-info"><strong>{label}</strong><small>{slotLabel}</small>{attempt>=sources.length&&<small>Icon unavailable</small>}</div><div className="armory-material-costs" aria-hidden="true" /></div>;
       })}</div>
     </section>)}
     </div>
