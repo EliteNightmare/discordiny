@@ -1,36 +1,58 @@
 import { useEffect, useRef, useState } from "react";
 import TopBar from "../components/TopBar";
-import "./Profile.css";
+import "./Vault.css";
+import "./VaultCollections.css";
 import "./Armory.css";
 
-const ARMORY_CLASSES = ["Hunter", "Warlock", "Titan"] as const;
-const ARMORY_CLASS_ITEMS = ["Cloak", "Bond", "Mark"] as const;
-function ArmoryPreview() {
-  const [active, setActive] = useState(0);
-  const touch = useRef<{x:number;y:number} | null>(null);
-  const move = (delta:number) => setActive(index => (index + delta + 3) % 3);
-  return <section className="profile-block armory-preview">
-    <div className="profile-block-header"><div><div className="profile-eyebrow">ARMORY</div><h2>Armor Sets</h2></div><span className="profile-chip">PREVIEW</span></div>
-    <div className="armory-classes" onTouchStart={e => {touch.current={x:e.touches[0].clientX,y:e.touches[0].clientY};}} onTouchCancel={() => {touch.current=null;}} onTouchEnd={e => {
-      const start=touch.current; touch.current=null;
-      if (!start) return;
-      const dx=e.changedTouches[0].clientX-start.x, dy=e.changedTouches[0].clientY-start.y;
-      if (Math.abs(dx)>40 && Math.abs(dx)>Math.abs(dy)*1.3) move(dx<0?1:-1);
-    }}>
-      {ARMORY_CLASSES.map((cls,index) => <div key={cls} className={"armory-class"+(active===index?" armory-active":"")}>
-        <div className="armory-class-heading"><strong>{cls}</strong><small>RANK 1 · COSMODROME</small></div>
-        <div className="armory-pieces">{["helmet","arms","chest","legs","class"].map((slot,i) => {
-          const label=["Helmet","Arms","Chestpiece","Legs",ARMORY_CLASS_ITEMS[index]][i];
-          return <div className="armory-piece" key={slot}><div className="armory-icon"><img src={`https://assets.discordiny.com/armoury/cosmodrome/${cls.toLowerCase()}_${slot}.png`} alt={label} draggable={false} onError={e=>{e.currentTarget.style.visibility="hidden";}} /></div><small>{label}</small></div>;
-        })}</div>
-      </div>)}
-    </div>
-    <nav className="armory-controls" aria-label="Armory classes"><button type="button" aria-label="Previous class" onClick={()=>move(-1)}>‹</button>{ARMORY_CLASSES.map((cls,index)=><button type="button" key={cls} aria-pressed={active===index} onClick={()=>setActive(index)}>{cls}</button>)}<button type="button" aria-label="Next class" onClick={()=>move(1)}>›</button></nav>
-  </section>;
+const CLASSES = ["Hunter", "Warlock", "Titan"] as const;
+const CLASS_ITEMS = ["Cloak", "Bond", "Mark"] as const;
+const SLOT_NAMES = ["Helmet", "Arms", "Chestpiece", "Legs", "Class Item"];
+const SLOT_ALIASES = [["helmet","head"],["arms","arm","gauntlets","gloves"],["chest","chestpiece","chestplate","robe","robes"],["legs","leg","boots","greaves"],["class","classitem"]];
+const normalize = (value:string) => value.toLowerCase().replace(/[^a-z0-9]/g,"");
+function findIcon(keys:string[], cls:string, index:number, slot:number) {
+  const aliases = [...SLOT_ALIASES[slot], ...(slot===4?[CLASS_ITEMS[index].toLowerCase()]:[])];
+  const classKey = cls.toLowerCase();
+  const matches = keys.filter(key => {
+    const parts = key.toLowerCase().replace(/\.png$/i,"").split("/");
+    const file = normalize(parts[parts.length-1]);
+    const hasClass = parts.some(part=>normalize(part)===classKey) || file.includes(classKey);
+    return hasClass && aliases.some(alias=>file===alias || file===classKey+alias || file===alias+classKey || file===classKey+"cosmodrome"+alias || file==="cosmodrome"+classKey+alias || file===classKey+alias+"cosmodrome");
+  });
+  return matches.length===1 ? matches[0] : matches.find(key=>key.toLowerCase()===`armoury/cosmodrome/${classKey}_${SLOT_ALIASES[slot][0]}.png`);
 }
-
-
 export default function Armory() {
-  useEffect(() => { const previous = document.title; document.title = "Armory | Discordiny"; return () => { document.title = previous; }; }, []);
-  return <div className="profile-screen"><TopBar/><main className="profile-page profile-page-static"><div className="armory-page"><ArmoryPreview /></div></main></div>;
+  const [active,setActive] = useState(0);
+  const [keys,setKeys] = useState<string[]>([]);
+  const [status,setStatus] = useState("Loading armor icons…");
+  const [failed,setFailed] = useState<Record<string,boolean>>({});
+  const touch = useRef<{x:number;y:number}|null>(null);
+  const move = (delta:number) => setActive(index=>(index+delta+3)%3);
+  useEffect(()=>{
+    const previous=document.title; document.title="Armory | Discordiny";
+    let alive=true;
+    fetch("/api/game/armory/icons",{credentials:"include"}).then(response=>{
+      if(!response.ok) throw new Error("Unable to read armor icons.");
+      return response.json() as Promise<{keys:string[]}>;
+    }).then(data=>{if(alive){setKeys(data.keys);setStatus(data.keys.length?"":"No Cosmodrome PNGs found in R2.");}}).catch(()=>{if(alive)setStatus("Unable to read armor icons.");});
+    return ()=>{alive=false;document.title=previous;};
+  },[]);
+  return <div className="vault-screen armory-screen"><TopBar/><main className="vault-page"><div className="armory-page collections-page">
+    <header className="collections-topline"><span className="collections-emblem">✦</span><div><span className="vault-eyebrow">ARSENAL / ARMORY</span><h1>ARMOR COLLECTIONS</h1></div></header>
+    <nav className="armory-controls" aria-label="Armory classes"><button type="button" aria-label="Previous class" onClick={()=>move(-1)}>‹</button>{CLASSES.map((cls,index)=><button type="button" key={cls} aria-pressed={active===index} onClick={()=>setActive(index)}>{cls}</button>)}<button type="button" aria-label="Next class" onClick={()=>move(1)}>›</button></nav>
+    {status&&<p className="armory-status" role="status">{status}</p>}
+    <div className="armory-classes" onTouchStart={e=>{touch.current={x:e.touches[0].clientX,y:e.touches[0].clientY};}} onTouchCancel={()=>{touch.current=null;}} onTouchEnd={e=>{
+      const start=touch.current;touch.current=null;if(!start)return;
+      const dx=e.changedTouches[0].clientX-start.x,dy=e.changedTouches[0].clientY-start.y;
+      if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)*1.3)move(dx<0?1:-1);
+    }}>
+    {CLASSES.map((cls,index)=><section key={cls} className={"armory-class"+(active===index?" armory-active":"")}>
+      <header className="armory-class-heading"><span className="vault-eyebrow">RANK 1</span><h2>{cls}</h2><strong>Cosmodrome</strong></header>
+      <div className="armory-pieces">{SLOT_NAMES.map((name,slot)=>{
+        const label=slot===4?CLASS_ITEMS[index]:name;
+        const key=findIcon(keys,cls,index,slot);
+        return <div className="armory-piece" key={label}><div className="armory-icon">{key&&!failed[key]?<img src={"/api/game/armory/icon?key="+encodeURIComponent(key)} alt={label} draggable={false} onError={()=>setFailed(old=>({...old,[key]:true}))}/>:<span aria-label="Icon unavailable">◇</span>}</div><div className="armory-piece-info"><strong>{label}</strong><small>Cosmodrome</small>{!status&&(!key||failed[key])&&<small>Icon unavailable</small>}</div></div>;
+      })}</div>
+    </section>)}
+    </div>
+  </div></main></div>;
 }
