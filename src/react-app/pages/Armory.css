@@ -27,3 +27,24 @@
 }
 @keyframes armory-reveal{from{opacity:.5;transform:translateX(5px)}to{opacity:1;transform:translateX(0)}}
 @media(prefers-reduced-motion:reduce){.armory-class.armory-active{animation:none}}
+
+/* Wider desktop workspace and directional mobile swoosh. */
+.vault-screen .armory-page{width:min(1560px,calc(100% - 48px))}
+.armory-class{padding:clamp(14px,1.5vw,24px)}
+.armory-icon{width:clamp(76px,8vw,116px)}
+.armory-piece{padding:9px;gap:16px}
+.armory-piece-info strong{font-size:15px}
+@media(max-width:800px){
+  .vault-screen .armory-page{width:calc(100% - 16px)}
+  .armory-classes{overflow:hidden;isolation:isolate}
+  .armory-class{padding:12px}
+  .armory-icon{width:88px}
+  .armory-class.armory-active{position:relative;animation:armory-swoosh-forward .38s cubic-bezier(.16,1,.3,1) both}
+  .armory-backward .armory-class.armory-active{animation-name:armory-swoosh-backward}
+  .armory-class.armory-active::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(105deg,transparent 25%,rgba(191,216,255,.13) 49%,transparent 73%);animation:armory-light-sweep .48s ease-out both}
+  .armory-backward .armory-class.armory-active::after{animation-direction:reverse}
+}
+@keyframes armory-swoosh-forward{from{transform:translateX(65%) skewX(-3deg);opacity:.2;filter:blur(5px)}to{transform:translateX(0) skewX(0);opacity:1;filter:blur(0)}}
+@keyframes armory-swoosh-backward{from{transform:translateX(-65%) skewX(3deg);opacity:.2;filter:blur(5px)}to{transform:translateX(0) skewX(0);opacity:1;filter:blur(0)}}
+@keyframes armory-light-sweep{from{transform:translateX(-100%);opacity:0}30%{opacity:1}to{transform:translateX(100%);opacity:0}}
+@media(prefers-reduced-motion:reduce){.armory-class.armory-active,.armory-backward .armory-class.armory-active,.armory-class.armory-active::after{animation:none}}
