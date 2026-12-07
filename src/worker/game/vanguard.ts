@@ -66,28 +66,6 @@ const NIGHTFALL_REWARDS = {
  * Retired Splicing materials are intentionally
  * excluded from the GM reward pool.
  */
-const GM_DUNGEON_MATERIALS = [
-  "avaricious treasure",
-  "ahamkara bone",
-  "haunted vestige",
-  "corrupted sliver",
-  "scarlet shaving",
-  "anomalous data",
-  "remnant wormspore",
-  "ghost remains",
-  "curious tablet",
-] as const;
-
-const GM_RAID_MATERIALS = [
-  "ebisu alloyment",
-  "cabal gold",
-  "wishing coin",
-  "tethered radiolaria",
-  "herealways piece",
-  "resonant splinter",
-  "shadow terminal",
-  "dissipated entropy",
-] as const;
 
 
 /* =========================================================
@@ -108,38 +86,6 @@ function randomInt(
 }
 
 
-function sample<T>(
-  values: readonly T[],
-  count: number,
-): T[] {
-  const copy =
-    [...values];
-
-  for (
-    let i = copy.length - 1;
-    i > 0;
-    i -= 1
-  ) {
-    const j =
-      Math.floor(
-        Math.random()
-        * (i + 1),
-      );
-
-    [
-      copy[i],
-      copy[j],
-    ] = [
-      copy[j],
-      copy[i],
-    ];
-  }
-
-  return copy.slice(
-    0,
-    count,
-  );
-}
 
 
 /* =========================================================
@@ -195,25 +141,6 @@ export function rollVanguardRewards(
      * The old acclaim multiplier therefore remains
      * at its base 1x value.
      */
-    for (
-      const name
-      of sample(
-        GM_DUNGEON_MATERIALS,
-        3,
-      )
-    ) {
-      rewards[name] = 250;
-    }
-
-    for (
-      const name
-      of sample(
-        GM_RAID_MATERIALS,
-        3,
-      )
-    ) {
-      rewards[name] = 150;
-    }
 
     // Grandmasters are the strongest repeatable source of Ascendant Alloy.
     rewards["Ascendant Alloy"] = randomInt(5, 10);
