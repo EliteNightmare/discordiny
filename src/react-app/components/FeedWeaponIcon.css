@@ -22,3 +22,7 @@
 .global-activity-feed .global-drop-copy{display:flex;flex-direction:column;gap:2px;min-width:0}
 .global-activity-feed .global-drop-label{color:#bfc1c5;font-size:.64rem;font-weight:800;letter-spacing:.07em}
 .global-activity-feed .global-drop-source{color:#9fa1a6;font-size:.73rem;font-weight:500;letter-spacing:normal;overflow-wrap:anywhere}
+
+/* Keep the announcement rail independently scrollable. */
+.global-activity-feed .global-activity-feed-inner .global-activity-feed-events{overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;scrollbar-width:thin;scrollbar-color:#55585e transparent;max-height:min(520px,calc(100% - 64px));padding-right:5px}
+@media(max-width:700px){.global-activity-feed .global-activity-feed-inner .global-activity-feed-events{max-height:360px}}
