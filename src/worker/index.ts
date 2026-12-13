@@ -148,6 +148,14 @@ app.get("/api/game/armory/icon", async c => {
   return new Response(object.body, { headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=3600", "ETag": object.httpEtag } });
 });
 
+app.get("/api/game/cache/icon", async c => {
+  const kind=c.req.query("kind");
+  if(kind!=="raid" && kind!=="dungeon") return c.json({error:"Invalid cache"},400);
+  const object=await c.env.ASSETS_BUCKET.get(kind==="raid"?"icons/caches/RaidCache.png":"icons/caches/DungeonCache.png");
+  if(!object)return c.json({error:"Icon not found"},404);
+  return new Response(object.body,{headers:{"Content-Type":"image/png","Cache-Control":"public, max-age=3600","ETag":object.httpEtag}});
+});
+
 const DISCORD_CLIENT_ID = "1529513718176813166";
 
 const DISCORD_REDIRECT_URI =
