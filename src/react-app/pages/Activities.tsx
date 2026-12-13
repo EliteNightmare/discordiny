@@ -1038,7 +1038,7 @@ export default function Activities() {
     try {
       const saved = JSON.parse(localStorage.getItem(timedStorageKey) || "[]") as Array<{id:string; expires:number}>;
       const filtered = saved.filter(entry => entry.id !== String(activity.id) && entry.expires > Date.now() - 300000);
-      filtered.push({id: String(activity.id), expires: Date.now() + (activity.type === "raid" ? 60 : 30) * 1000});
+      filtered.push({id: String(activity.id), expires: Date.now() + (data?.featuredEndgame ? (activity.type === "raid" ? 180 : 120) : (activity.type === "raid" ? 60 : 30)) * 1000});
       localStorage.setItem(timedStorageKey, JSON.stringify(filtered));
     } catch { /* optional browser persistence */ }
     void fetchProfileSnapshot<{ level?: LevelProgress }>()
@@ -2771,8 +2771,8 @@ export default function Activities() {
                       <progress max={3} value={Math.min(3,cache.completed.length)} />
                       {cache.completed.slice(0,3).map(id=><small key={id}>✓ {data.endgameDirectory?.[kind].find(a=>a.id===id)?.name ?? id}</small>)}
                       {!ready && <small>Complete {3-cache.completed.length} different {kind}</small>}
-                      <small>{cache.kind === "raid" ? 500 : 250} Lumia Leaves + weapon</small>
-                      <button type="button" disabled={cache.claimed || cacheBusy} onClick={async()=>{if(!ready){setDirectoryKind(kind);return;}setCacheBusy(true);setCacheMessage("");try{const response=await fetch("/api/game/pinnacle/claim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({day:cache.day,kind:cache.kind})});const result=await response.json() as {error?:string;leaves?:number;weapon?:string};if(!response.ok)throw new Error(result.error??"Claim failed");setCacheMessage("Received "+result.leaves+" Lumia Leaves"+(result.weapon?" and a weapon":""));void loadActivities();}catch(e){setCacheMessage(e instanceof Error?e.message:"Claim failed");}finally{setCacheBusy(false);}}}>{cache.claimed?"CLAIMED":ready?"OPEN CACHE":"VIEW ACTIVITIES"}</button>
+                      <small>{cache.kind === "raid" ? 500 : 250} Lumia Leaves + weapon</small><small>{cache.kind === "raid" ? "25,000 Spoils · 150,000 XP · 50,000 Glimmer" : "15,000 Plating · 20,000 Synthweave · 100,000 Glimmer"}</small>
+                      <button type="button" disabled={cache.claimed || cacheBusy} onClick={async()=>{if(!ready){setDirectoryKind(kind);return;}setCacheBusy(true);setCacheMessage("");try{const response=await fetch("/api/game/pinnacle/claim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({day:cache.day,kind:cache.kind})});const result=await response.json() as {error?:string;leaves?:number;weapon?:string};if(!response.ok)throw new Error(result.error??"Claim failed");setCacheMessage("Received "+result.leaves+" Lumia Leaves"+(result.weapon?" and a weapon":""));invalidateProfileSnapshot();void loadActivities();}catch(e){setCacheMessage(e instanceof Error?e.message:"Claim failed");}finally{setCacheBusy(false);}}}>{cache.claimed?"CLAIMED":ready?"OPEN CACHE":"VIEW ACTIVITIES"}</button>
                     </div>;
                   })}
                   {cacheMessage && <small role="status">{cacheMessage}</small>}
