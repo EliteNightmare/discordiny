@@ -6359,7 +6359,7 @@ app.get("/api/game/activities", async (c) => {
 
     activities: ACTIVITIES,
     pinnacleCaches: c.env.DISCORDINY_ENV === "beta" ? await getPinnacleProgress(c.env.DB, session.user_id, Math.floor(nowSeconds/86400)) : undefined,
-    activeEndgame: c.env.DISCORDINY_ENV === "beta" ? await c.env.DB.prepare("SELECT substr(activity,22) AS id,timestamp AS startedAt FROM player_cooldowns WHERE user_id=? AND activity GLOB '__endgame_v3_pending_*' AND timestamp>=? ORDER BY timestamp LIMIT 1").bind(session.user_id,nowSeconds-86460).first<{id:string;startedAt:number}>() : undefined,
+    activeEndgame: c.env.DISCORDINY_ENV === "beta" ? await c.env.DB.prepare("SELECT substr(activity,22) AS id,timestamp AS startedAt FROM player_cooldowns WHERE user_id=? AND activity GLOB '__endgame_v4_*' AND timestamp>=? ORDER BY timestamp LIMIT 1").bind(session.user_id,nowSeconds-86460).first<{id:string;startedAt:number}>() : undefined,
     featuredEndgame: c.env.DISCORDINY_ENV === "beta" ? {
       raids: getFeaturedEndgame({...ACTIVITIES.raids, ...ACTIVITIES.daily.raids}, nowSeconds),
       dungeons: getFeaturedEndgame({...ACTIVITIES.dungeons, ...ACTIVITIES.daily.dungeons}, nowSeconds),
@@ -9525,7 +9525,8 @@ app.post("/api/game/activity/run", async (c) => {
   // Raid/dungeon timers are checked on the Worker, not just in React.
   // A pending run is tied to the authenticated player and activity.
   const runDurationSeconds = c.env.DISCORDINY_ENV === "beta" ? 0 : (activity.type === "raid" ? 60 : 30);
-  const pendingPrefix = c.env.DISCORDINY_ENV === "beta" ? "__endgame_v3_pending_" : "__endgame_pending_";
+  const betaSlots=c.env.DISCORDINY_ENV === "beta";
+  const pendingPrefix = betaSlots ? `__endgame_v4_${activity.type}_` : "__endgame_pending_";
   const pendingRunKey = `${pendingPrefix}${activity.id}`;
   if (body.phase === "start") {
     // Atomically reserve a single raid/dungeon run across all destinations and scopes.
@@ -9533,13 +9534,13 @@ app.post("/api/game/activity/run", async (c) => {
       "DELETE FROM player_cooldowns WHERE user_id = ? AND activity GLOB ? AND timestamp < ?"
     ).bind(session.user_id, pendingPrefix+"*", nowSeconds - 86460).run();
     await c.env.DB.prepare(
-      "INSERT INTO player_cooldowns (user_id, activity, timestamp) SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM player_cooldowns WHERE user_id = ? AND activity GLOB ?) ON CONFLICT(user_id, activity) DO NOTHING"
-    ).bind(session.user_id, pendingRunKey, nowSeconds, session.user_id, pendingPrefix+"*").run();
+      "INSERT INTO player_cooldowns (user_id, activity, timestamp) SELECT ?, ?, ? WHERE (SELECT COUNT(*) FROM player_cooldowns WHERE user_id = ? AND activity GLOB ?) < ? ON CONFLICT(user_id, activity) DO NOTHING"
+    ).bind(session.user_id, pendingRunKey, nowSeconds, session.user_id, pendingPrefix+"*",betaSlots?2:1).run();
     const existing = await c.env.DB.prepare(
-      "SELECT activity, timestamp FROM player_cooldowns WHERE user_id = ? AND activity GLOB ? ORDER BY timestamp ASC LIMIT 1"
-    ).bind(session.user_id,pendingPrefix+"*").first<{ activity: string; timestamp: number }>();
+      "SELECT activity, timestamp FROM player_cooldowns WHERE user_id = ? AND activity = ? LIMIT 1"
+    ).bind(session.user_id,pendingRunKey).first<{ activity: string; timestamp: number }>();
     if (!existing || existing.activity !== pendingRunKey) {
-      return c.json({ success: false, error: "Another raid or dungeon is already running. Finish and claim it first." }, 409);
+      return c.json({ success: false, error: "All slots for this activity type are occupied." }, 409);
     }
     const startedAt = Number(existing.timestamp);
     return c.json({
