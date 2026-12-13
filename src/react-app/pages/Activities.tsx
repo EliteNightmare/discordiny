@@ -1,3 +1,4 @@
+import FeedWeaponIcon from "../components/FeedWeaponIcon";
 import { fetchProfileSnapshot, invalidateProfileSnapshot } from "../lib/profileRequest";
 import { fetchGlobalActivityFeed } from "../lib/globalFeedRequest";
 import {
@@ -974,7 +975,7 @@ export default function Activities() {
     exploreElapsed,
     setExploreElapsed,
   ] = useState(0);
-  const [claimTimerHours, setClaimTimerHours] = useState(0);
+  
   const [savingClaimTimer, setSavingClaimTimer] = useState(false);
   const [claimTimerError, setClaimTimerError] = useState('');
 
@@ -1167,7 +1168,7 @@ export default function Activities() {
             ),
           );
 
-          setClaimTimerHours(result.player.explore.elapsedSeconds / 3600);
+          
           setClock(0);
           setError("");
         } catch (err) {
@@ -1857,7 +1858,7 @@ export default function Activities() {
     setSavingClaimTimer(true);
     setClaimTimerError("");
     try {
-      const elapsedSeconds = Math.round(claimTimerHours * 3600);
+      const elapsedSeconds = 24 * 3600;
       const response = await fetch("/api/game/explore/set-max-timer", {
         method: "POST",
         credentials: "include",
@@ -2410,20 +2411,7 @@ export default function Activities() {
 
                 {data.canSetExplorationTimer && (
                   <div className="exploration-admin-timer">
-                    <label htmlFor="exploration-claim-timer-slider">
-                      CLAIM TIMER CONTROL <strong>{claimTimerHours.toFixed(2)}h / 24h</strong>
-                    </label>
-                    <input id="exploration-claim-timer-slider" type="range"
-                      min={0} max={24} step={0.25} value={claimTimerHours}
-                      disabled={savingClaimTimer}
-                      onChange={event => setClaimTimerHours(Number(event.target.value))} />
-                    <div className="exploration-admin-timer-actions">
-                      <span>0h</span>
-                      <button type="button" onClick={() => void saveClaimTimer()} disabled={savingClaimTimer}>
-                        {savingClaimTimer ? "SAVING..." : "SET CLAIM TIMER"}
-                      </button>
-                      <span>24h</span>
-                    </div>
+                    <button type="button" onClick={() => void saveClaimTimer()} disabled={savingClaimTimer}>{savingClaimTimer ? "SAVING..." : "SET 24H"}</button>
                     {claimTimerError && <p role="alert">{claimTimerError}</p>}
                   </div>
                 )}
@@ -2960,7 +2948,7 @@ export default function Activities() {
                           {event.weapon && !["masterwork", "legendary_achievement", "exotic_achievement"].includes(event.activityType) ? (
                 <div className="global-drop-line">
                   {event.avatarUrl && <img className="global-activity-event-avatar" src={event.avatarUrl} alt="" />}
-                  <span className="global-drop-message"><strong>{event.player}</strong> dropped {getWeaponImage(event.weapon.name) && <img className="global-drop-icon" src={getWeaponImage(event.weapon.name)} alt="" />} <strong>{event.weapon.name}{event.weapon.adept && !/\((adept|timelost|harrowed)\)/i.test(event.weapon.name) ? " (Adept)" : ""}</strong> from {event.activity}!</span>
+                  <span className="global-drop-message"><strong>{event.player}</strong> dropped <FeedWeaponIcon name={event.weapon.name} adept={event.weapon.adept} image={getWeaponImage(event.weapon.name)} /> from {event.activity}!</span>
                   <span className="global-activity-event-time">{formatFeedTime(event.createdAt, feedClock)}</span>
                 </div>
               ) : (<>
@@ -3009,50 +2997,7 @@ export default function Activities() {
                             {event.activityType === "masterwork" ? "✦ FULLY MASTERWORKED ✦" : event.activityType === "legendary_achievement" ? `SOURCE COMPLETED · ${event.activity}` : event.activityType === "exotic_achievement" ? `CATEGORY COMPLETED · ${event.activity}` : event.result}
                           </span>
 
-                          {event.weapon && (
-                            <div className="global-activity-event-weapon">
-                              {getWeaponImage(
-                                event.weapon
-                                  .name,
-                              ) && (
-                                <img
-                                  className="global-activity-event-weapon-icon"
-                                  src={
-                                    getWeaponImage(
-                                      event.weapon
-                                        .name,
-                                    )
-                                  }
-                                  alt=""
-                                  aria-hidden="true"
-                                />
-                              )}
-
-                              <div>
-                                <span>
-                                  {event.activityType !== "masterwork" && "WEAPON DROP"}
-                                </span>
-
-                                <strong>
-                                  {
-                                    event.weapon
-                                      .name
-                                  }
-
-                                  {event.weapon
-                                    .adept &&
-                                  !event.weapon
-                                    .name
-                                    .toLowerCase()
-                                    .includes(
-                                      "(adept)",
-                                    )
-                                    ? " (Adept)"
-                                    : ""}
-                                </strong>
-                              </div>
-                            </div>
-                          )}
+                          {event.weapon && <div className="global-activity-event-weapon"><FeedWeaponIcon name={event.weapon.name} adept={event.weapon.adept} image={getWeaponImage(event.weapon.name)} /></div>}
                         
               </>)}
 </article>
