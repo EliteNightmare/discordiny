@@ -1,13 +1,33 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import "./FeedWeaponIcon.css";
 
 export default function FeedWeaponIcon({name, adept, image}: {name:string; adept?:boolean; image?:string | null}) {
-  const [open,setOpen]=useState(false);
+  const trigger=useRef<HTMLButtonElement>(null);
+  const [position,setPosition]=useState<{left:number;top:number}|null>(null);
   const label=name+(adept&&!/\((adept|timelost|harrowed)\)/i.test(name)?" (Adept)":"");
-  return <span className="feed-weapon-preview" data-open={open}>
-    <button type="button" className="feed-weapon-trigger" aria-label={label} aria-expanded={open} onClick={()=>setOpen(v=>!v)} onBlur={()=>setOpen(false)} onKeyDown={e=>{if(e.key==="Escape")setOpen(false);}}>
+  function show(){
+    const rect=trigger.current?.getBoundingClientRect();
+    if(rect)setPosition({left:Math.max(8,Math.min(rect.left,window.innerWidth-228)),top:rect.bottom+8});
+  }
+  useEffect(()=>{
+    if(!position)return;
+    const close=()=>setPosition(null);
+    const outside=(e:PointerEvent)=>{if(!trigger.current?.contains(e.target as Node))close();};
+    const key=(e:KeyboardEvent)=>{if(e.key==="Escape")close();};
+    document.addEventListener("pointerdown",outside);
+    document.addEventListener("keydown",key);
+    window.addEventListener("scroll",close,true);
+    window.addEventListener("resize",close);
+    return ()=>{document.removeEventListener("pointerdown",outside);document.removeEventListener("keydown",key);window.removeEventListener("scroll",close,true);window.removeEventListener("resize",close);};
+  },[position]);
+  return <span className="feed-weapon-preview">
+    <button ref={trigger} type="button" className="feed-weapon-trigger" aria-label={label} aria-expanded={!!position}
+      onPointerEnter={e=>{if(e.pointerType==="mouse")show();}} onPointerLeave={e=>{if(e.pointerType==="mouse")setPosition(null);}}
+      onFocus={e=>{if(e.currentTarget.matches(":focus-visible"))show();}} onBlur={()=>setPosition(null)}
+      onClick={()=>{if(window.matchMedia("(hover: hover) and (pointer: fine)").matches)show();else if(position)setPosition(null);else show();}}>
       {image?<img src={image} alt="" />:<span aria-hidden="true">◇</span>}
     </button>
-    <span className="feed-weapon-tooltip" role="tooltip">{image&&<img src={image} alt="" />}<strong>{label}</strong></span>
+    {position&&createPortal(<div className="feed-weapon-tooltip" role="tooltip" style={{left:position.left,top:position.top,transform:position.top>window.innerHeight-100?"translateY(calc(-100% - 40px))":undefined}}>{image&&<img src={image} alt="" />}<strong>{label}</strong></div>,document.body)}
   </span>;
 }
