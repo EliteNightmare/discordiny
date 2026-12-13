@@ -132,6 +132,7 @@ type RunResponse = {
 type Props = {
   activity: Activity;
   betaEndgame?: boolean;
+  onEndgameStarted?: (startedAt:number)=>void;
   featured?: boolean;
   backgroundImage?: string;
   onClose: () => void;
@@ -417,6 +418,7 @@ const SHOWDOWN_REWARD_PREVIEW = [
 export default function ActivityRunModal({
   activity,
   betaEndgame=false,
+  onEndgameStarted,
   featured=false,
   backgroundImage,
   onClose,
@@ -952,8 +954,9 @@ export default function ActivityRunModal({
     try {
       if(endgame){
         const start=await fetch("/api/game/activity/run",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({activityId:activity.id,phase:"start"})});
-        const state=await start.json() as {success?:boolean;error?:string;remainingSeconds?:number};
+        const state=await start.json() as {success?:boolean;error?:string;remainingSeconds?:number;startedAt?:number};
         if(!start.ok||!state.success)throw new Error(state.error??"Unable to start activity");
+        onEndgameStarted?.(state.startedAt??Math.floor(Date.now()/1000));
         const until=Date.now()+(state.remainingSeconds??0)*1000+1200;
         while(Date.now()<until){setRemaining(Math.max(0,Math.ceil((until-Date.now())/1000)));await new Promise<void>(resolve=>window.setTimeout(resolve,500));}
         setRemaining(0);
