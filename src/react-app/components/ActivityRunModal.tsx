@@ -647,7 +647,7 @@ export default function ActivityRunModal({
 
       clearTimers();
     };
-  }, [busy,canMinimize]);
+  }, [busy,canMinimize,inline]);
 
 
   useEffect(() => {
@@ -1186,6 +1186,11 @@ export default function ActivityRunModal({
     resolvingSecret,
   ]);
 
+  const inlineStarted=useRef(false);
+  useEffect(()=>{
+    if(inline&&!inlineStarted.current){inlineStarted.current=true;void begin();}
+  },[inline]);
+
   /* ------------------------------------------------------------------------ */
   /*                                  RENDER                                  */
   /* ------------------------------------------------------------------------ */
@@ -1276,7 +1281,7 @@ export default function ActivityRunModal({
         {/* READY                                                          */}
         {/* -------------------------------------------------------------- */}
 
-        {phase === "ready" && (
+        {phase === "ready" && !inline && (
           isCrawl ? (
             <div className="activity-run-vanguard-ready activity-run-crawl-ready">
               <div className="activity-run-vanguard-intro">
