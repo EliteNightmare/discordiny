@@ -193,7 +193,7 @@ function Profile(){
         {feedError&&<p className="profile-help">Feed temporarily unavailable. Retrying automatically.</p>}
         {groupFeedEvents(feed).slice(0,10).length>0?(
           <div className="global-activity-feed-events">
-            {groupFeedEvents(feed).slice(0,10).map(event=><article className={`global-activity-event${event.activityType === "exotic_achievement" ? " global-activity-event-exotic" : event.activityType === "legendary_achievement" ? " global-activity-event-legendary" : event.activityType === "masterwork" ? " global-activity-event-achievement" : event.weapon ? " global-activity-event-drop" : ""}`} key={event.id}>
+            {groupFeedEvents(feed).slice(0,10).map(event=><article className={`global-activity-event${event.activityType === "exotic_achievement" ? " global-activity-event-exotic" : event.activityType === "legendary_achievement" ? " global-activity-event-legendary" : event.activityType === "masterwork" ? " global-activity-event-achievement" : event.weapon ? " global-activity-event-drop" : ""}${event.activityType==="raid_cache"?" global-cache-raid":event.activityType==="dungeon_cache"?" global-cache-dungeon":""}`} key={event.id}>
               {event.weapon && !["masterwork", "legendary_achievement", "exotic_achievement"].includes(event.activityType) ? (
                 <div className="global-drop-line">
                   <div className="global-activity-event-top">
@@ -205,7 +205,7 @@ function Profile(){
                   </div>
                   <div className="global-drop-message">
                     <div className="global-drop-icons">{event.drops.map((weapon, index) => <FeedWeaponIcon key={index} name={weapon.name} adept={weapon.adept} image={getWeaponImage(weapon.name)} />)}</div>
-                    <div className="global-drop-copy"><span className="global-drop-label">{event.drops.length > 1 ? `WEAPON DROPS · ${event.drops.length}` : "WEAPON DROP"}</span><span className="global-drop-source">{event.activity}</span></div>
+                    <div className="global-drop-copy"><span className="global-drop-label">{event.activityType==="raid_cache"||event.activityType==="dungeon_cache"?"CACHE WEAPON DROP":event.drops.length > 1 ? `WEAPON DROPS · ${event.drops.length}` : "WEAPON DROP"}</span><span className="global-drop-source">{event.activityType==="raid_cache"||event.activityType==="dungeon_cache"?<><img className="global-cache-source-icon" src={`/api/game/cache/icon?kind=${event.activityType==="raid_cache"?"raid":"dungeon"}`} alt=""/>{event.activity}</>:event.activity}</span></div>
                   </div>
                 </div>
               ) : (<>
