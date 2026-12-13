@@ -79,7 +79,6 @@ function Profile(){
   const [feedError,setFeedError]=useState(false);
   const [feedLoading,setFeedLoading]=useState(true);
   const [feedClock,setFeedClock]=useState(Date.now());
-  const [isMobileFeed,setIsMobileFeed]=useState(()=>typeof window!=="undefined"&&window.matchMedia("(max-width: 650px)").matches);
   const feedRefreshingRef=useRef(false);
   const profileMainRef=useRef<HTMLDivElement|null>(null);
   const globalFeedRef=useRef<HTMLElement|null>(null);
@@ -116,12 +115,7 @@ function Profile(){
     const clock=window.setInterval(()=>setFeedClock(Date.now()),30000);
     return ()=>{document.removeEventListener("visibilitychange",onVisible);window.clearInterval(refresh);window.clearInterval(clock);};
   },[data?.user.id,loadGlobalActivityFeed]);
-  useEffect(()=>{
-    const media=window.matchMedia("(max-width: 650px)");
-    const update=()=>setIsMobileFeed(media.matches);
-    update();media.addEventListener("change",update);
-    return ()=>media.removeEventListener("change",update);
-  },[]);
+
   useEffect(()=>{
     if(!data)return;
     const main=profileMainRef.current,rail=globalFeedRef.current;
