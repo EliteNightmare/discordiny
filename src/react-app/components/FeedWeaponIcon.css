@@ -1,0 +1,11 @@
+.feed-weapon-preview{position:relative;display:inline-flex;vertical-align:middle;max-width:100%}
+.feed-weapon-trigger{display:inline-grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid #485363;border-radius:4px;background:#1b222d;color:#dce4ef;cursor:pointer}
+.feed-weapon-trigger img{width:100%;height:100%;object-fit:contain}
+.feed-weapon-tooltip{display:none;position:absolute;z-index:50;bottom:calc(100% + 6px);right:0;width:max-content;max-width:190px;padding:8px;gap:8px;align-items:center;background:#171e29;border:1px solid #566477;border-radius:5px;color:#e5eaf2;box-shadow:0 4px 16px #0008;white-space:normal;font-size:12px}
+.feed-weapon-tooltip img{width:42px;height:42px;object-fit:contain}
+.feed-weapon-preview[data-open="true"] .feed-weapon-tooltip,.feed-weapon-trigger:focus-visible + .feed-weapon-tooltip{display:flex}
+@media(hover:hover){.feed-weapon-preview:hover .feed-weapon-tooltip{display:flex}}
+.global-activity-event.global-activity-event-drop{background:rgba(24,31,42,.65);border:1px solid #343e4c;border-radius:5px;overflow:visible}
+.global-drop-line{display:flex;align-items:center;gap:8px}
+.global-drop-message{flex:1;min-width:0;line-height:1.6}
+.global-activity-event:has(.feed-weapon-preview){overflow:visible}
