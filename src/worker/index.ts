@@ -6316,6 +6316,10 @@ app.get("/api/game/activities", async (c) => {
     serverTime: nowSeconds,
 
     activities: ACTIVITIES,
+    endgameDirectory: c.env.DISCORDINY_ENV === "beta" ? {
+      raids: Object.entries({...ACTIVITIES.raids, ...ACTIVITIES.daily.raids}).map(([id, entry]) => makeActivityEntry(id, entry)),
+      dungeons: Object.entries({...ACTIVITIES.dungeons, ...ACTIVITIES.daily.dungeons}).map(([id, entry]) => makeActivityEntry(id, entry)),
+    } : undefined,
 
     player: {
       destination,
@@ -9331,7 +9335,7 @@ app.post("/api/game/activity/run", async (c) => {
 
   if (
     regularRaid &&
-    regularRaid.destination === profile.zone
+    (c.env.DISCORDINY_ENV === "beta" || regularRaid.destination === profile.zone)
   ) {
     activity =
       makeActivityEntry(
@@ -9350,7 +9354,7 @@ app.post("/api/game/activity/run", async (c) => {
 
     if (
       regularDungeon &&
-      regularDungeon.destination === profile.zone
+      (c.env.DISCORDINY_ENV === "beta" || regularDungeon.destination === profile.zone)
     ) {
       activity =
         makeActivityEntry(
@@ -9358,6 +9362,15 @@ app.post("/api/game/activity/run", async (c) => {
           regularDungeon,
         );
 
+      activityScope = "regular";
+    }
+  }
+
+  if (!activity && c.env.DISCORDINY_ENV === "beta") {
+    const entry = ACTIVITIES.daily.raids[activityId as keyof typeof ACTIVITIES.daily.raids] ??
+      ACTIVITIES.daily.dungeons[activityId as keyof typeof ACTIVITIES.daily.dungeons];
+    if (entry) {
+      activity = makeActivityEntry(activityId, entry);
       activityScope = "regular";
     }
   }
