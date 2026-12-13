@@ -131,6 +131,8 @@ type RunResponse = {
 
 type Props = {
   activity: Activity;
+  betaEndgame?: boolean;
+  featured?: boolean;
   backgroundImage?: string;
   onClose: () => void;
   onFinished?: (loot: { weapons: WeaponResult[]; materials: Record<string, number>; xp: number }) => void;
@@ -414,11 +416,16 @@ const SHOWDOWN_REWARD_PREVIEW = [
 
 export default function ActivityRunModal({
   activity,
+  betaEndgame=false,
+  featured=false,
   backgroundImage,
   onClose,
   onFinished,
   onEncounterLoot,
 }: Props) {
+  const [remaining,setRemaining]=useState(0);
+  const endgame=activity.type==="raid"||activity.type==="dungeon";
+  const budget:Record<string,number>=activity.type==="raid"?{"Glimmer":25000,"Synthweave":1000,"Spoils of Conquest":10000,"Enhancement Core":75,"Enhancement Prism":50,"XP":75000}:{"Glimmer":40000,"Armor Plating":6000,"Synthweave":8000,"Enhancement Core":50,"Enhancement Prism":25,"XP":30000};
   const [phase, setPhase] =
     useState<Phase>("ready");
 
@@ -520,7 +527,7 @@ export default function ActivityRunModal({
   const endgameRewardPreview =
     isShowdown
       ? SHOWDOWN_REWARD_PREVIEW
-      : getEndgameRewardPreview(
+      : betaEndgame && endgame ? Object.keys(budget) : getEndgameRewardPreview(
           activity.type,
         );
 
@@ -940,6 +947,14 @@ export default function ActivityRunModal({
     setPhase("loading");
 
     try {
+      if(endgame){
+        const start=await fetch("/api/game/activity/run",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({activityId:activity.id,phase:"start"})});
+        const state=await start.json() as {success?:boolean;error?:string;remainingSeconds?:number};
+        if(!start.ok||!state.success)throw new Error(state.error??"Unable to start activity");
+        const until=Date.now()+(state.remainingSeconds??0)*1000+1200;
+        while(Date.now()<until){setRemaining(Math.max(0,Math.ceil((until-Date.now())/1000)));await new Promise<void>(resolve=>window.setTimeout(resolve,500));}
+        setRemaining(0);
+      }
       const response =
         await fetch(
           "/api/game/activity/run",
@@ -957,6 +972,7 @@ export default function ActivityRunModal({
             body: JSON.stringify({
               activityId:
                 activity.id,
+              ...(endgame?{phase:"finish"}:{}),
             }),
           },
         );
@@ -1291,7 +1307,7 @@ export default function ActivityRunModal({
 
                           <small>
                             {name.toUpperCase()}
-                          </small>
+                          </small>{betaEndgame&&endgame&&<strong>{number(budget[name]*(featured&&name!=="XP"?2:1))}</strong>}
                         </article>
                       );
                     },
@@ -1537,9 +1553,7 @@ export default function ActivityRunModal({
               </div>
 
               <p>
-                The server decides the entire
-                run when you begin. The sequence
-                below only reveals those results.
+                {betaEndgame&&endgame?"60% checkpoint rewards · 40% full-clear bonus · Attrition increases by 5 percentage points per checkpoint (max 4).":"The server resolves activity rewards."}
               </p>
 
               <button
@@ -1561,6 +1575,7 @@ export default function ActivityRunModal({
 
         {phase === "loading" && (
           <div className="activity-run-loading">
+            {endgame&&remaining>0&&<strong>{Math.floor(remaining/60)}:{String(remaining%60).padStart(2,"0")} REMAINING</strong>}
             <i aria-hidden="true" />
 
             <span>
