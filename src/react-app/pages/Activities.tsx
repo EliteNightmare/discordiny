@@ -2818,7 +2818,7 @@ export default function Activities() {
                         event,
                       ) => (
                         <article
-                          className={`global-activity-event${event.activityType === "exotic_achievement" ? " global-activity-event-exotic" : event.activityType === "legendary_achievement" ? " global-activity-event-legendary" : event.activityType === "masterwork" ? " global-activity-event-achievement" : event.weapon ? " global-activity-event-drop" : ""}`}
+                          className={`global-activity-event${event.activityType === "exotic_achievement" ? " global-activity-event-exotic" : event.activityType === "legendary_achievement" ? " global-activity-event-legendary" : event.activityType === "masterwork" ? " global-activity-event-achievement" : event.weapon ? " global-activity-event-drop" : ""}${event.activityType==="raid_cache"?" global-cache-raid":event.activityType==="dungeon_cache"?" global-cache-dungeon":""}`}
                           key={
                             event.id
                           }
@@ -2834,7 +2834,7 @@ export default function Activities() {
                   </div>
                   <div className="global-drop-message">
                     <div className="global-drop-icons">{event.drops.map((weapon, index) => <FeedWeaponIcon key={index} name={weapon.name} adept={weapon.adept} image={getWeaponImage(weapon.name)} />)}</div>
-                    <div className="global-drop-copy"><span className="global-drop-label">{event.drops.length > 1 ? `WEAPON DROPS · ${event.drops.length}` : "WEAPON DROP"}</span><span className="global-drop-source">{event.activity}</span></div>
+                    <div className="global-drop-copy"><span className="global-drop-label">{event.activityType==="raid_cache"||event.activityType==="dungeon_cache"?"CACHE WEAPON DROP":event.drops.length > 1 ? `WEAPON DROPS · ${event.drops.length}` : "WEAPON DROP"}</span><span className="global-drop-source">{event.activityType==="raid_cache"||event.activityType==="dungeon_cache"?<><img className="global-cache-source-icon" src={`/api/game/cache/icon?kind=${event.activityType==="raid_cache"?"raid":"dungeon"}`} alt=""/>{event.activity}</>:event.activity}</span></div>
                   </div>
                 </div>
               ) : (<>
