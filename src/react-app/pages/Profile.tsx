@@ -195,8 +195,15 @@ function Profile(){
         {feedError&&<p className="profile-help">Feed temporarily unavailable. Retrying automatically.</p>}
         {(isMobileFeed?feed.slice(0,5):feed).length>0?(
           <div className="global-activity-feed-events">
-            {(isMobileFeed?feed.slice(0,5):feed).map(event=><article className={`global-activity-event${event.activityType === "exotic_achievement" ? " global-activity-event-exotic" : event.activityType === "legendary_achievement" ? " global-activity-event-legendary" : event.activityType === "masterwork" ? " global-activity-event-achievement" : event.weapon?.adept ? " global-activity-event-adept" : ""}`} key={event.id}>
-              <div className="global-activity-event-top">
+            {(isMobileFeed?feed.slice(0,5):feed).map(event=><article className={`global-activity-event${event.activityType === "exotic_achievement" ? " global-activity-event-exotic" : event.activityType === "legendary_achievement" ? " global-activity-event-legendary" : event.activityType === "masterwork" ? " global-activity-event-achievement" : event.weapon ? " global-activity-event-drop" : ""}`} key={event.id}>
+              {event.weapon && !["masterwork", "legendary_achievement", "exotic_achievement"].includes(event.activityType) ? (
+                <div className="global-drop-line">
+                  {event.avatarUrl && <img className="global-activity-event-avatar" src={event.avatarUrl} alt="" />}
+                  <span className="global-drop-message"><strong>{event.player}</strong> dropped {getWeaponImage(event.weapon.name) && <img className="global-drop-icon" src={getWeaponImage(event.weapon.name)} alt="" />} <strong>{event.weapon.name}{event.weapon.adept && !/\((adept|timelost|harrowed)\)/i.test(event.weapon.name) ? " (Adept)" : ""}</strong> from {event.activity}!</span>
+                  <span className="global-activity-event-time">{formatFeedTime(event.createdAt, feedClock)}</span>
+                </div>
+              ) : (<>
+<div className="global-activity-event-top">
                 <div className="global-activity-event-player-row">
                   {event.avatarUrl&&<img className="global-activity-event-avatar" src={event.avatarUrl} alt="" aria-hidden="true"/>}
                   <strong className="global-activity-event-player">{event.player}</strong>
@@ -205,11 +212,13 @@ function Profile(){
               </div>
               <span className="global-activity-event-activity">{event.activityType === "masterwork" ? "✦ ACHIEVEMENT ✦" : event.activityType === "legendary_achievement" ? "✦ LEGENDARY ACHIEVEMENT ✦" : event.activityType === "exotic_achievement" ? "✦ EXOTIC ACHIEVEMENT ✦" : event.activity}</span>
               <span className={`global-activity-event-result ${event.result.toLowerCase()}`}>{event.activityType === "masterwork" ? "✦ FULLY MASTERWORKED ✦" : event.activityType === "legendary_achievement" ? `SOURCE COMPLETED · ${event.activity}` : event.activityType === "exotic_achievement" ? `CATEGORY COMPLETED · ${event.activity}` : event.result}</span>
-              {event.weapon&&<div className={`global-activity-event-weapon${event.weapon.adept ? " global-activity-event-weapon-adept" : ""}`}>
+              {event.weapon&&<div className="global-activity-event-weapon">
                 {getWeaponImage(event.weapon.name)&&<img className="global-activity-event-weapon-icon" src={getWeaponImage(event.weapon.name)} alt="" aria-hidden="true"/>}
                 <div><span>{event.activityType !== "masterwork" && "WEAPON DROP"}</span><strong>{event.weapon.name}{event.weapon.adept&&!event.weapon.name.toLowerCase().includes("(adept)")?" (Adept)":""}</strong></div>
               </div>}
-            </article>)}
+            
+              </>)}
+</article>)}
           </div>
         ):<div className="global-activity-feed-empty"><span className="global-activity-feed-pulse" aria-hidden="true"/><strong>{feedLoading?"CONNECTING TO FEED":"WAITING FOR WEAPON DROPS"}</strong><p>Weapon drops earned today by players appear here.</p></div>}
       </div>
