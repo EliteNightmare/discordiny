@@ -34,6 +34,7 @@ type ActivitiesResponse = {
   authenticated: boolean;
   serverTime: number;
   canSetExplorationTimer?: boolean;
+  endgameDirectory?: { raids: Activity[]; dungeons: Activity[] };
 
   player: {
     destination: string;
@@ -1015,7 +1016,7 @@ export default function Activities() {
     try {
       const saved = JSON.parse(localStorage.getItem(timedStorageKey) || "[]") as Array<{id: string; expires: number}>;
       const active = saved.filter(entry => entry.expires > Date.now() - 300000);
-      const available = [data.current.raid, data.current.dungeon, data.rotation.dailyRaid.activity, data.rotation.dailyDungeon.activity].filter((a): a is Activity => Boolean(a));
+      const available = [...(data.endgameDirectory?.raids ?? []), ...(data.endgameDirectory?.dungeons ?? []), data.current.raid, data.current.dungeon, data.rotation.dailyRaid.activity, data.rotation.dailyDungeon.activity].filter((a): a is Activity => Boolean(a));
       setTimedActivities(current => {
         const additions = available.filter(activity => active.some(entry => entry.id === String(activity.id)) && !current.some(item => item.id === activity.id));
         return additions.length ? [...current, ...additions] : current;
@@ -2808,6 +2809,18 @@ export default function Activities() {
 
 
               {/* DESTINATION DUNGEON / RAID */}
+              {data.endgameDirectory ? (
+                <section className="activities-section activities-endgame-directory">
+                  {(["raids", "dungeons"] as const).map(kind => (
+                    <details key={kind} className="activities-endgame-list">
+                      <summary>{kind === "raids" ? "All Raids" : "All Dungeons"} · {data.endgameDirectory![kind].length}</summary>
+                      <div className="activities-grid activities-grid-three">
+                        {data.endgameDirectory![kind].map(activity => <ActivityCard key={activity.id} label={kind === "raids" ? "RAID" : "DUNGEON"} activity={activity} backgroundImage={getActivityBanner(activity)} progress={timedProgress[String(activity.id)]} onClick={() => openEndgameActivity(activity)} />)}
+                      </div>
+                    </details>
+                  ))}
+                </section>
+              ) : (
 
               <section className="activities-section activities-destination-section">
                 <div className="activities-section-heading">
@@ -2906,6 +2919,7 @@ export default function Activities() {
                 </div>
               </section>
 
+              )}
               {error && (
                 <div className="activities-inline-error">
                   {error}
