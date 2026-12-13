@@ -2480,3 +2480,11 @@
 .director-directory-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .director-directory-grid .activity-dashboard-card{min-height:84px;width:100%}
 @media(max-width:520px){.activities-screen .director-operation-columns,.activities-screen .activities-endgame-directory,.director-directory-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Give the two Director columns and their artwork room to breathe. */
+.activities-screen .director-operation-columns,.activities-screen .activities-endgame-directory{column-gap:24px;padding-inline:8px}
+.activities-screen .director-operation-columns{margin-bottom:26px}
+.activities-screen .director-operation-columns .activity-dashboard-card,.activities-screen .activities-endgame-group .activity-dashboard-card,.activities-screen .director-directory-button{width:92%;justify-self:center;align-self:center}
+.activities-screen .activities-endgame-group>.activities-section-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.activities-screen .activities-endgame-group .activities-heading-timer{margin:0;white-space:nowrap}
+@media(max-width:520px){.activities-screen .director-operation-columns,.activities-screen .activities-endgame-directory{padding-inline:0;row-gap:16px}.activities-screen .director-operation-columns .activity-dashboard-card,.activities-screen .activities-endgame-group .activity-dashboard-card,.activities-screen .director-directory-button{width:100%}}
