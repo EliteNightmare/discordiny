@@ -5856,6 +5856,15 @@ function getRotatingActivity(
   );
 }
 
+function getFeaturedEndgame(pool: Readonly<Record<string, ActivityLike>>, nowSeconds: number): ActivityEntry[] {
+  const entries = Object.entries(pool);
+  const day = Math.floor(nowSeconds / 86400);
+  return Array.from({length: Math.min(2, entries.length)}, (_, i) => {
+    const [id, entry] = entries[(day * 2 + i) % entries.length];
+    return makeActivityEntry(id, entry);
+  });
+}
+
 function getRotationRemaining(
   intervalSeconds: number,
   nowSeconds: number,
@@ -6316,6 +6325,11 @@ app.get("/api/game/activities", async (c) => {
     serverTime: nowSeconds,
 
     activities: ACTIVITIES,
+    featuredEndgame: c.env.DISCORDINY_ENV === "beta" ? {
+      raids: getFeaturedEndgame({...ACTIVITIES.raids, ...ACTIVITIES.daily.raids}, nowSeconds),
+      dungeons: getFeaturedEndgame({...ACTIVITIES.dungeons, ...ACTIVITIES.daily.dungeons}, nowSeconds),
+      remainingSeconds: getRotationRemaining(86400, nowSeconds),
+    } : undefined,
     endgameDirectory: c.env.DISCORDINY_ENV === "beta" ? {
       raids: Object.entries({...ACTIVITIES.raids, ...ACTIVITIES.daily.raids}).map(([id, entry]) => makeActivityEntry(id, entry)),
       dungeons: Object.entries({...ACTIVITIES.dungeons, ...ACTIVITIES.daily.dungeons}).map(([id, entry]) => makeActivityEntry(id, entry)),
@@ -9858,6 +9872,17 @@ app.post("/api/game/activity/run", async (c) => {
 
       weaponCatalog.results ?? [],
     );
+
+  // Determine featured status at the server-recorded start, including runs crossing reset.
+  if (c.env.DISCORDINY_ENV === "beta") {
+    const pool = activity.type === "raid" ? {...ACTIVITIES.raids, ...ACTIVITIES.daily.raids} : {...ACTIVITIES.dungeons, ...ACTIVITIES.daily.dungeons};
+    if (getFeaturedEndgame(pool, startedAt).some(entry => entry.id === activity.id)) {
+      for (const name of Object.keys(result.rewards)) result.rewards[name] *= 2;
+      for (const encounter of result.encounters) {
+        for (const name of Object.keys(encounter.rewards)) encounter.rewards[name] *= 2;
+      }
+    }
+  }
 
   /* =======================================================
      BUILD DATABASE WRITES
