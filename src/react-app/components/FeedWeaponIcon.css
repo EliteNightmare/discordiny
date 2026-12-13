@@ -6,14 +6,19 @@
 .global-activity-feed .global-activity-feed-heading{margin-bottom:10px}
 .global-activity-feed .global-activity-feed-heading h2{font-size:.92rem}
 .global-activity-feed .global-activity-feed-inner{padding-left:12px;padding-bottom:10px}
-.global-activity-feed .global-activity-event.global-activity-event-drop{padding:6px 8px;min-height:0;border:1px solid rgba(160,180,210,.16);border-radius:4px;background:rgba(110,135,170,.055);box-shadow:none;margin-bottom:4px}
+.global-activity-feed .global-activity-event.global-activity-event-drop{padding:9px 10px;min-height:0;border:1px solid #424448;border-radius:7px;background:linear-gradient(115deg,#292b2e,#202225 85%);box-shadow:inset 0 1px 0 #ffffff08;margin-bottom:5px}
 .global-activity-feed .global-activity-event.global-activity-event-achievement,.global-activity-feed .global-activity-event.global-activity-event-legendary,.global-activity-feed .global-activity-event.global-activity-event-exotic{padding:6px 8px;min-height:0;margin-bottom:4px;gap:3px}
 .global-activity-feed .global-activity-event-top{margin-bottom:3px;gap:5px}
 .global-activity-feed .global-activity-event-avatar{width:18px;height:18px;flex-basis:18px}
 .global-activity-feed .global-activity-event-activity{font-size:.68rem;line-height:1.2}
 .global-activity-feed .global-activity-event-result{font-size:.59rem;margin-top:3px;line-height:1.25}
 .global-activity-feed .global-activity-event-weapon{margin-top:3px;padding:0;border:0;background:none;min-height:0}
-.global-activity-feed .global-drop-line{display:flex;align-items:center;gap:5px}
-.global-activity-feed .global-drop-message{flex:1;min-width:0;font-size:.68rem;line-height:1.3;font-weight:600;letter-spacing:.025em}
-.global-activity-feed .global-drop-message strong{font-weight:700}
-.global-activity-feed .global-drop-line .global-activity-event-time{font-size:.55rem}
+.global-activity-feed .global-drop-line{display:flex;flex-direction:column;align-items:stretch;gap:6px;min-width:0}
+.global-activity-feed .global-drop-line .global-activity-event-top{margin:0}
+.global-activity-feed .global-drop-line .global-activity-event-player{color:#c6c7ca;font-size:.67rem;font-weight:700;letter-spacing:.06em}
+.global-activity-feed .global-drop-line .global-activity-event-time{color:#929499;font-size:.59rem;line-height:1.4}
+.global-activity-feed .global-drop-message{display:flex;align-items:center;gap:8px;min-width:0;line-height:1.4}
+.global-activity-feed .global-drop-message .feed-weapon-trigger{width:29px;height:29px;background:#242628;border-color:#505257}
+.global-activity-feed .global-drop-copy{display:flex;flex-direction:column;gap:2px;min-width:0}
+.global-activity-feed .global-drop-label{color:#bfc1c5;font-size:.64rem;font-weight:800;letter-spacing:.07em}
+.global-activity-feed .global-drop-source{color:#9fa1a6;font-size:.73rem;font-weight:500;letter-spacing:normal;overflow-wrap:anywhere}
