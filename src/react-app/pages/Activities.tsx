@@ -984,6 +984,8 @@ export default function Activities() {
   const [claimTimerError, setClaimTimerError] = useState('');
   const [directoryKind, setDirectoryKind] = useState<'raids' | 'dungeons' | null>(null);
   const [cacheBusy,setCacheBusy] = useState(false);
+  const [openingCache,setOpeningCache] = useState("");
+  const [cacheReveal,setCacheReveal] = useState<{kind:string;leaves:number;weapon?:string}|null>(null);
   const [cacheMessage,setCacheMessage] = useState("");
   const directoryRef = useRef<HTMLDialogElement>(null);
   useEffect(() => { const dialog = directoryRef.current; if (directoryKind && dialog && !dialog.open) dialog.showModal(); }, [directoryKind]);
@@ -2766,16 +2768,17 @@ export default function Activities() {
                   {data.pinnacleCaches.map(cache => {
                     const kind = cache.kind === "raid" ? "raids" : "dungeons";
                     const ready = cache.completed.length >= 3;
-                    return <div className="director-cache-card" key={cache.kind+cache.day}>
-                      <div className="director-cache-heading"><strong>{cache.kind === "raid" ? "Raid Cache" : "Dungeon Cache"}</strong><small>{Math.min(3,cache.completed.length)}/3</small></div>
-                      <progress max={3} value={Math.min(3,cache.completed.length)} />
+                    return <div className={`director-cache-card cache-${cache.kind}${cache.claimed?" cache-claimed":ready?" cache-ready":""}${openingCache===cache.kind+cache.day?" cache-opening":""}`} key={cache.kind+cache.day}>
+                      <div className="director-cache-hero"><img className="director-cache-icon" src={`/api/game/cache/icon?kind=${cache.kind}`} alt="" /><div><strong>{cache.kind === "raid" ? "Raid Cache" : "Dungeon Cache"}</strong><small>{cache.claimed?"REDEEMED":ready?"READY TO OPEN":"DAILY PINNACLE"}</small></div><b>{Math.min(3,cache.completed.length)}/3</b></div>
+                      <div className="director-cache-segments" aria-label={`${Math.min(3,cache.completed.length)} of 3 completed`}>{[0,1,2].map(n=><i key={n} className={n<cache.completed.length?"filled":""}/>)}</div>
                       {cache.completed.slice(0,3).map(id=><small key={id}>✓ {data.endgameDirectory?.[kind].find(a=>a.id===id)?.name ?? id}</small>)}
                       {!ready && <small>Complete {3-cache.completed.length} different {kind}</small>}
                       <small>{cache.kind === "raid" ? 500 : 250} Lumia Leaves + weapon</small><small>{cache.kind === "raid" ? "25,000 Spoils · 150,000 XP · 50,000 Glimmer" : "15,000 Plating · 20,000 Synthweave · 100,000 Glimmer"}</small>
-                      <button type="button" disabled={cache.claimed || cacheBusy} onClick={async()=>{if(!ready){setDirectoryKind(kind);return;}setCacheBusy(true);setCacheMessage("");try{const response=await fetch("/api/game/pinnacle/claim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({day:cache.day,kind:cache.kind})});const result=await response.json() as {error?:string;leaves?:number;weapon?:string};if(!response.ok)throw new Error(result.error??"Claim failed");setCacheMessage("Received "+result.leaves+" Lumia Leaves"+(result.weapon?" and a weapon":""));invalidateProfileSnapshot();void loadActivities();}catch(e){setCacheMessage(e instanceof Error?e.message:"Claim failed");}finally{setCacheBusy(false);}}}>{cache.claimed?"CLAIMED":ready?"OPEN CACHE":"VIEW ACTIVITIES"}</button>
+                      <button type="button" disabled={cache.claimed || cacheBusy} onClick={async()=>{if(!ready){setDirectoryKind(kind);return;}setCacheBusy(true);setOpeningCache(cache.kind+cache.day);setCacheMessage("");try{const response=await fetch("/api/game/pinnacle/claim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({day:cache.day,kind:cache.kind})});const result=await response.json() as {error?:string;leaves?:number;weapon?:string};if(!response.ok)throw new Error(result.error??"Claim failed");setCacheReveal({kind:cache.kind,leaves:result.leaves??0,weapon:result.weapon});invalidateProfileSnapshot();void loadActivities();}catch(e){setCacheMessage(e instanceof Error?e.message:"Claim failed");}finally{setCacheBusy(false);setOpeningCache("");}}}>{cache.claimed?"CLAIMED":openingCache===cache.kind+cache.day?"OPENING…":ready?"OPEN CACHE":"VIEW ACTIVITIES"}</button>
                     </div>;
                   })}
                   {cacheMessage && <small role="status">{cacheMessage}</small>}
+                  {cacheReveal && <div className="director-cache-reveal-backdrop" onClick={()=>setCacheReveal(null)}><section role="dialog" aria-modal="true" aria-label="Cache rewards" className={`director-cache-reveal cache-${cacheReveal.kind}`} onClick={e=>e.stopPropagation()}><img className="director-cache-icon" src={`/api/game/cache/icon?kind=${cacheReveal.kind}`} alt=""/><h2>PINNACLE CACHE OPENED</h2><strong>{cacheReveal.leaves.toLocaleString()} Lumia Leaves</strong>{cacheReveal.weapon?<div className="director-cache-reveal-weapon"><FeedWeaponIcon name={cacheReveal.weapon} adept={false} image={getWeaponImage(cacheReveal.weapon)}/><small>New weapon acquired</small></div>:<small>Collection complete · bonus Lumia Leaves</small>}<small>{cacheReveal.kind==="raid"?"25,000 Spoils · 150,000 XP · 50,000 Glimmer":"15,000 Plating · 20,000 Synthweave · 100,000 Glimmer"}</small><button type="button" autoFocus onClick={()=>setCacheReveal(null)}>CONTINUE</button></section></div>}
                 </section>}
                 <div className="global-activity-feed-heading">
                   <span>
