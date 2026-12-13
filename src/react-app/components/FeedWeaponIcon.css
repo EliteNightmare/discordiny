@@ -26,3 +26,6 @@
 /* Keep the announcement rail independently scrollable. */
 .global-activity-feed .global-activity-feed-inner .global-activity-feed-events{overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;scrollbar-width:thin;scrollbar-color:#55585e transparent;max-height:min(520px,calc(100% - 64px));padding-right:5px}
 @media(max-width:700px){.global-activity-feed .global-activity-feed-inner .global-activity-feed-events{max-height:360px}}
+
+.global-activity-feed .global-drop-icons{display:flex;flex-wrap:wrap;gap:4px;max-width:100%}
+.global-activity-feed .global-drop-message:has(.global-drop-icons .feed-weapon-preview:nth-child(2)){flex-direction:column;align-items:flex-start}
