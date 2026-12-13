@@ -1632,7 +1632,7 @@ export default function Activities() {
   async function claimExplorationRewards() {
     if (
       claimingExploration ||
-      exploreElapsed < 25
+      exploreElapsed < 300
     ) {
       return;
     }
@@ -2474,7 +2474,7 @@ export default function Activities() {
                     className="exploration-claim-button"
                     disabled={
                       claimingExploration ||
-                      exploreElapsed < 25
+                      exploreElapsed < 300
                     }
                     onClick={() =>
                       void claimExplorationRewards()
@@ -2930,16 +2930,16 @@ export default function Activities() {
                 globalFeedRef
               }
               className="global-activity-feed"
-              aria-label="Global weapon drops"
+              aria-label="Global announcements"
             >
               <div className="global-activity-feed-inner">
                 <div className="global-activity-feed-heading">
                   <span>
-                    WEAPON DROP FEED
+                    LIVE ANNOUNCEMENTS
                   </span>
 
                   <h2>
-                    Global Weapon Drops
+                    Global Announcements
                   </h2>
                 </div>
 
