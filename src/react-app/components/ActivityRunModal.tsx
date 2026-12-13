@@ -552,7 +552,7 @@ export default function ActivityRunModal({
     phase === "secret" ||
     resolvingSecret;
 
-  const canMinimize=betaEndgame&&endgame&&phase==="loading"&&remaining>0;
+  const canMinimize=false;
   const crawlSource =
     activity.weapon_source
       ?.trim()
@@ -960,7 +960,7 @@ export default function ActivityRunModal({
         const state=await start.json() as {success?:boolean;error?:string;remainingSeconds?:number;startedAt?:number};
         if(!start.ok||!state.success)throw new Error(state.error??"Unable to start activity");
         onEndgameStarted?.(state.startedAt??Math.floor(Date.now()/1000));
-        const until=Date.now()+(state.remainingSeconds??0)*1000+1200;
+        const until=Date.now()+(betaEndgame?0:(state.remainingSeconds??0)*1000+1200);
         while(Date.now()<until&&mounted.current){setRemaining(Math.max(0,Math.ceil((until-Date.now())/1000)));await new Promise<void>(resolve=>window.setTimeout(resolve,500));}
         if(!mounted.current)return;
         setRemaining(0);
