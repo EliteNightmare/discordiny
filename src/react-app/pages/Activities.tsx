@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import TopBar from "../components/TopBar";
+import EndgameSlotRunner from "../components/EndgameSlotRunner";
 import ActivityRunModal from "../components/ActivityRunModal";
 import ActivityLootOverlay, { type ActivityLootPayload, type LevelProgress } from "../components/ActivityLootOverlay";
 import "./Activities.css";
@@ -2665,7 +2666,7 @@ export default function Activities() {
                     <button type="button" className="director-directory-button" onClick={() => setDirectoryKind(kind)}>{kind === "raids" ? "All Raids" : "All Dungeons"} · {data.endgameDirectory![kind].length}<span aria-hidden="true"> ↗</span></button>
                     </div>
                   ))}
-                <div className="director-active-endgame"><h2>Active Endgame</h2><div className="director-active-grid">{endgameSlots.map((activity,index)=><div className="director-active-slot" key={index}><small>{index<2?"RAID":"DUNGEON"} SLOT {index%2+1}</small>{activity?<ActivityRunModal key={activity.id} inline betaEndgame featured={!!data.featuredEndgame?.[index<2?"raids":"dungeons"].some(a=>a.id===activity.id)} activity={activity} backgroundImage={getActivityBanner(activity)} onClose={()=>setEndgameSlots(current=>current.map((a,i)=>i===index?null:a))} onEncounterLoot={materials=>setEncounterDrops(current=>[...current,{id:++lootDropCounter.current,loot:{weapons:[],materials,xp:0}}])} onFinished={loot=>{const id=++lootDropCounter.current;setEncounterDrops(current=>[...current,{id,loot}]);void loadActivities();void loadGlobalActivityFeed();}}/>:<p>Available · select an activity</p>}</div>)}</div></div>
+                <div className="director-active-endgame"><h2>Active Endgame</h2><div className="director-active-grid">{endgameSlots.map((activity,index)=><div className="director-active-slot" key={index}><small>{index<2?"RAID":"DUNGEON"} SLOT {index%2+1}</small>{activity?<EndgameSlotRunner key={activity.id} featured={!!data.featuredEndgame?.[index<2?"raids":"dungeons"].some(a=>a.id===activity.id)} activity={activity} backgroundImage={getActivityBanner(activity)} onClose={()=>setEndgameSlots(current=>current.map((a,i)=>i===index?null:a))} onEncounterLoot={materials=>setEncounterDrops(current=>[...current,{id:++lootDropCounter.current,loot:{weapons:[],materials,xp:0}}])} onFinished={loot=>{const id=++lootDropCounter.current;setEncounterDrops(current=>[...current,{id,loot}]);invalidateProfileSnapshot();void loadActivities();window.setTimeout(()=>void loadActivities(),1200);void loadGlobalActivityFeed();}}/>:<p>Available · select an activity</p>}</div>)}</div></div>
                 </section>
               ) : (
 
