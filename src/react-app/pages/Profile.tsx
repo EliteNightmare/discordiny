@@ -1,3 +1,4 @@
+import { groupFeedEvents } from "../lib/groupFeedEvents";
 import FeedWeaponIcon from "../components/FeedWeaponIcon";
 import { fetchProfileSnapshot, invalidateProfileSnapshot } from "../lib/profileRequest";
 import { fetchGlobalActivityFeed } from "../lib/globalFeedRequest";
@@ -194,9 +195,9 @@ function Profile(){
       <div className="global-activity-feed-inner">
         <div className="global-activity-feed-heading"><span>LIVE ANNOUNCEMENTS</span><h2>Global Announcements</h2></div>
         {feedError&&<p className="profile-help">Feed temporarily unavailable. Retrying automatically.</p>}
-        {feed.slice(0,10).length>0?(
+        {groupFeedEvents(feed).slice(0,10).length>0?(
           <div className="global-activity-feed-events">
-            {feed.slice(0,10).map(event=><article className={`global-activity-event${event.activityType === "exotic_achievement" ? " global-activity-event-exotic" : event.activityType === "legendary_achievement" ? " global-activity-event-legendary" : event.activityType === "masterwork" ? " global-activity-event-achievement" : event.weapon ? " global-activity-event-drop" : ""}`} key={event.id}>
+            {groupFeedEvents(feed).slice(0,10).map(event=><article className={`global-activity-event${event.activityType === "exotic_achievement" ? " global-activity-event-exotic" : event.activityType === "legendary_achievement" ? " global-activity-event-legendary" : event.activityType === "masterwork" ? " global-activity-event-achievement" : event.weapon ? " global-activity-event-drop" : ""}`} key={event.id}>
               {event.weapon && !["masterwork", "legendary_achievement", "exotic_achievement"].includes(event.activityType) ? (
                 <div className="global-drop-line">
                   <div className="global-activity-event-top">
@@ -207,8 +208,8 @@ function Profile(){
                     <span className="global-activity-event-time">{formatFeedTime(event.createdAt, feedClock)}</span>
                   </div>
                   <div className="global-drop-message">
-                    <FeedWeaponIcon name={event.weapon.name} adept={event.weapon.adept} image={getWeaponImage(event.weapon.name)} />
-                    <div className="global-drop-copy"><span className="global-drop-label">WEAPON DROP</span><span className="global-drop-source">{event.activity}</span></div>
+                    <div className="global-drop-icons">{event.drops.map((weapon, index) => <FeedWeaponIcon key={index} name={weapon.name} adept={weapon.adept} image={getWeaponImage(weapon.name)} />)}</div>
+                    <div className="global-drop-copy"><span className="global-drop-label">{event.drops.length > 1 ? `WEAPON DROPS · ${event.drops.length}` : "WEAPON DROP"}</span><span className="global-drop-source">{event.activity}</span></div>
                   </div>
                 </div>
               ) : (<>
