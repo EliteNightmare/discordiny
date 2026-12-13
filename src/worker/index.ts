@@ -6359,7 +6359,7 @@ app.get("/api/game/activities", async (c) => {
 
     activities: ACTIVITIES,
     pinnacleCaches: c.env.DISCORDINY_ENV === "beta" ? await getPinnacleProgress(c.env.DB, session.user_id, Math.floor(nowSeconds/86400)) : undefined,
-    activeEndgame: c.env.DISCORDINY_ENV === "beta" ? await c.env.DB.prepare("SELECT substr(activity,22) AS id,timestamp AS startedAt FROM player_cooldowns WHERE user_id=? AND activity GLOB '__endgame_v2_pending_*' AND timestamp>=? ORDER BY timestamp LIMIT 1").bind(session.user_id,nowSeconds-86460).first<{id:string;startedAt:number}>() : undefined,
+    activeEndgame: c.env.DISCORDINY_ENV === "beta" ? await c.env.DB.prepare("SELECT substr(activity,22) AS id,timestamp AS startedAt FROM player_cooldowns WHERE user_id=? AND activity GLOB '__endgame_v3_pending_*' AND timestamp>=? ORDER BY timestamp LIMIT 1").bind(session.user_id,nowSeconds-86460).first<{id:string;startedAt:number}>() : undefined,
     featuredEndgame: c.env.DISCORDINY_ENV === "beta" ? {
       raids: getFeaturedEndgame({...ACTIVITIES.raids, ...ACTIVITIES.daily.raids}, nowSeconds),
       dungeons: getFeaturedEndgame({...ACTIVITIES.dungeons, ...ACTIVITIES.daily.dungeons}, nowSeconds),
@@ -9524,8 +9524,8 @@ app.post("/api/game/activity/run", async (c) => {
 
   // Raid/dungeon timers are checked on the Worker, not just in React.
   // A pending run is tied to the authenticated player and activity.
-  const runDurationSeconds = c.env.DISCORDINY_ENV === "beta" ? (activity.type === "raid" ? 180 : 120) : (activity.type === "raid" ? 60 : 30);
-  const pendingPrefix = c.env.DISCORDINY_ENV === "beta" ? "__endgame_v2_pending_" : "__endgame_pending_";
+  const runDurationSeconds = c.env.DISCORDINY_ENV === "beta" ? 0 : (activity.type === "raid" ? 60 : 30);
+  const pendingPrefix = c.env.DISCORDINY_ENV === "beta" ? "__endgame_v3_pending_" : "__endgame_pending_";
   const pendingRunKey = `${pendingPrefix}${activity.id}`;
   if (body.phase === "start") {
     // Atomically reserve a single raid/dungeon run across all destinations and scopes.
