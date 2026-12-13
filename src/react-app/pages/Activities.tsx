@@ -2476,6 +2476,7 @@ export default function Activities() {
                 <div className="activities-grid activities-grid-three">
                   <ActivityCard
                     label="DAILY SHOWDOWN"
+                    timer={rotationTimer(data.rotation.dailyShowdown)}
                     activity={
                       data.rotation
                         .dailyShowdown
@@ -2634,7 +2635,7 @@ export default function Activities() {
                 <section className="activities-section activities-endgame-directory">
                   {(["raids", "dungeons"] as const).map(kind => (
                     <div key={kind} className="activities-endgame-group">
-                    <div className="activities-section-heading"><h2>{kind === "raids" ? "Raids" : "Dungeons"}</h2><span>FEATURED · {formatCooldownTime(Math.max(0, (data.featuredEndgame?.remainingSeconds ?? 0) - clock))}</span></div>
+                    <div className="activities-section-heading"><h2>{kind === "raids" ? "Raids" : "Dungeons"}</h2><p className="activities-heading-timer"><AnimatedClock />{formatRotationTime(Math.max(0, (data.featuredEndgame?.remainingSeconds ?? 0) - clock))}</p></div>
                     <div className="activities-grid activities-grid-three">
                       {data.featuredEndgame?.[kind].map(activity => <ActivityCard key={activity.id} label="FEATURED · 2× MATERIALS" activity={activity} backgroundImage={getActivityBanner(activity)} progress={timedProgress[String(activity.id)]} onClick={() => openEndgameActivity(activity)} />)}
                     </div>
