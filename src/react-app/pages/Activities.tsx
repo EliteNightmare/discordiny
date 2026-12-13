@@ -200,6 +200,12 @@ const DESTINATIONS = [
   "Plaguelands",
 ] as const;
 
+const cacheMaterialImages=import.meta.glob("../assets/icons/currencies/*.png",{eager:true,import:"default",query:"?url"}) as Record<string,string>;
+function CacheRewardIcon({name}:{name:string}){
+ const normalize=(v:string)=>v.toLowerCase().replace(/[^a-z0-9]/g,"");
+ const src=Object.entries(cacheMaterialImages).find(([path])=>normalize(path.split("/").pop()?.replace(/\.png$/i,"")??"")===normalize(name))?.[1];
+ return <span className="cache-reward-icon" title={name} aria-label={name}>{src?<img src={src} alt={name}/>:<span aria-hidden="true">{name==="XP"?"✦":name==="Weapon"?"⚔":"◆"}</span>}</span>;
+}
 const generalImages = import.meta.glob(
   "../assets/general/*.png",
   {
@@ -985,7 +991,7 @@ export default function Activities() {
   const [directoryKind, setDirectoryKind] = useState<'raids' | 'dungeons' | null>(null);
   const [cacheBusy,setCacheBusy] = useState(false);
   const [openingCache,setOpeningCache] = useState("");
-  const [cacheReveal,setCacheReveal] = useState<{kind:string;leaves:number;weapon?:string}|null>(null);
+  const [cacheReveal,setCacheReveal] = useState<{kind:string;leaves:number;weapon?:string|null;materials:Record<string,number>;xp:number}|null>(null);
   const [cacheMessage,setCacheMessage] = useState("");
   const directoryRef = useRef<HTMLDialogElement>(null);
   useEffect(() => { const dialog = directoryRef.current; if (directoryKind && dialog && !dialog.open) dialog.showModal(); }, [directoryKind]);
@@ -2773,12 +2779,12 @@ export default function Activities() {
                       <div className="director-cache-segments" aria-label={`${Math.min(3,cache.completed.length)} of 3 completed`}>{[0,1,2].map(n=><i key={n} className={n<cache.completed.length?"filled":""}/>)}</div>
                       {cache.completed.slice(0,3).map(id=><small key={id}>✓ {data.endgameDirectory?.[kind].find(a=>a.id===id)?.name ?? id}</small>)}
                       {!ready && <small>Complete {3-cache.completed.length} different {kind}</small>}
-                      <small>{cache.kind === "raid" ? 500 : 250} Lumia Leaves + weapon</small><small>{cache.kind === "raid" ? "25,000 Spoils · 150,000 XP · 50,000 Glimmer" : "15,000 Plating · 20,000 Synthweave · 100,000 Glimmer"}</small>
-                      <button type="button" disabled={cache.claimed || cacheBusy} onClick={async()=>{if(!ready){setDirectoryKind(kind);return;}setCacheBusy(true);setOpeningCache(cache.kind+cache.day);setCacheMessage("");try{const response=await fetch("/api/game/pinnacle/claim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({day:cache.day,kind:cache.kind})});const result=await response.json() as {error?:string;leaves?:number;weapon?:string};if(!response.ok)throw new Error(result.error??"Claim failed");setCacheReveal({kind:cache.kind,leaves:result.leaves??0,weapon:result.weapon});invalidateProfileSnapshot();void loadActivities();}catch(e){setCacheMessage(e instanceof Error?e.message:"Claim failed");}finally{setCacheBusy(false);setOpeningCache("");}}}>{cache.claimed?"CLAIMED":openingCache===cache.kind+cache.day?"OPENING…":ready?"OPEN CACHE":"VIEW ACTIVITIES"}</button>
+                      <div className="cache-reward-preview"><span className="cache-leaf-amount"><CacheRewardIcon name="Lumia Leaves"/><b>{cache.kind==="raid"?500:250}</b></span>{(cache.kind==="raid"?["Spoils of Conquest","Glimmer","XP","Weapon"]:["Armor Plating","Synthweave","Glimmer","Weapon"]).map(name=><CacheRewardIcon key={name} name={name}/>)}</div>
+                      <button type="button" disabled={cache.claimed || cacheBusy} onClick={async()=>{if(!ready){setDirectoryKind(kind);return;}setCacheBusy(true);setOpeningCache(cache.kind+cache.day);setCacheMessage("");try{const response=await fetch("/api/game/pinnacle/claim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({day:cache.day,kind:cache.kind})});const result=await response.json() as {error?:string;leaves?:number;weapon?:string|null;materials?:Record<string,number>;xp?:number};if(!response.ok)throw new Error(result.error??"Claim failed");setCacheReveal({kind:cache.kind,leaves:result.leaves??0,weapon:result.weapon,materials:result.materials??{},xp:result.xp??0});invalidateProfileSnapshot();void loadActivities();}catch(e){setCacheMessage(e instanceof Error?e.message:"Claim failed");}finally{setCacheBusy(false);setOpeningCache("");}}}>{cache.claimed?"CLAIMED":openingCache===cache.kind+cache.day?"OPENING…":ready?"OPEN CACHE":"VIEW ACTIVITIES"}</button>
                     </div>;
                   })}
                   {cacheMessage && <small role="status">{cacheMessage}</small>}
-                  {cacheReveal && <div className="director-cache-reveal-backdrop" onClick={()=>setCacheReveal(null)}><section role="dialog" aria-modal="true" aria-label="Cache rewards" className={`director-cache-reveal cache-${cacheReveal.kind}`} onClick={e=>e.stopPropagation()}><img className="director-cache-icon" src={`/api/game/cache/icon?kind=${cacheReveal.kind}`} alt=""/><h2>PINNACLE CACHE OPENED</h2><strong>{cacheReveal.leaves.toLocaleString()} Lumia Leaves</strong>{cacheReveal.weapon?<div className="director-cache-reveal-weapon"><FeedWeaponIcon name={cacheReveal.weapon} adept={false} image={getWeaponImage(cacheReveal.weapon)}/><small>New weapon acquired</small></div>:<small>Collection complete · bonus Lumia Leaves</small>}<small>{cacheReveal.kind==="raid"?"25,000 Spoils · 150,000 XP · 50,000 Glimmer":"15,000 Plating · 20,000 Synthweave · 100,000 Glimmer"}</small><button type="button" autoFocus onClick={()=>setCacheReveal(null)}>CONTINUE</button></section></div>}
+                  {cacheReveal && <div className="director-cache-reveal-backdrop" onClick={()=>setCacheReveal(null)}><section role="dialog" aria-modal="true" aria-label="Cache rewards" className={`director-cache-reveal cache-${cacheReveal.kind}`} onClick={e=>e.stopPropagation()}><img className="director-cache-icon" src={`/api/game/cache/icon?kind=${cacheReveal.kind}`} alt=""/><h2>PINNACLE CACHE OPENED</h2><strong>{cacheReveal.leaves.toLocaleString()} Lumia Leaves</strong>{cacheReveal.weapon?<div className="director-cache-reveal-weapon"><FeedWeaponIcon name={cacheReveal.weapon} adept={false} image={getWeaponImage(cacheReveal.weapon)}/><small>New weapon acquired</small></div>:<small>Collection complete · bonus Lumia Leaves</small>}<div className="cache-reward-preview cache-reward-actual">{Object.entries({...cacheReveal.materials,...(cacheReveal.xp?{XP:cacheReveal.xp}:{})}).map(([name,amount])=><span key={name} className="cache-leaf-amount"><CacheRewardIcon name={name}/><b>{amount.toLocaleString()}</b></span>)}</div><button type="button" autoFocus onClick={()=>setCacheReveal(null)}>CONTINUE</button></section></div>}
                 </section>}
                 <div className="global-activity-feed-heading">
                   <span>
