@@ -426,6 +426,8 @@ export default function ActivityRunModal({
   onEncounterLoot,
 }: Props) {
   const [remaining,setRemaining]=useState(0);
+  const mounted=useRef(true);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   const endgame=activity.type==="raid"||activity.type==="dungeon";
   const budget:Record<string,number>=activity.type==="raid"?{"Glimmer":25000,"Synthweave":1000,"Spoils of Conquest":10000,"Enhancement Core":75,"Enhancement Prism":50,"XP":75000}:{"Glimmer":40000,"Armor Plating":6000,"Synthweave":8000,"Enhancement Core":50,"Enhancement Prism":25,"XP":30000};
   const [phase, setPhase] =
@@ -550,6 +552,7 @@ export default function ActivityRunModal({
     phase === "secret" ||
     resolvingSecret;
 
+  const canMinimize=betaEndgame&&endgame&&phase==="loading"&&remaining>0;
   const crawlSource =
     activity.weapon_source
       ?.trim()
@@ -623,7 +626,7 @@ export default function ActivityRunModal({
     ) => {
       if (
         event.key === "Escape" &&
-        !busy
+        (!busy || canMinimize)
       ) {
         onClose();
       }
@@ -642,7 +645,7 @@ export default function ActivityRunModal({
 
       clearTimers();
     };
-  }, [busy]);
+  }, [busy,canMinimize]);
 
 
   useEffect(() => {
@@ -958,7 +961,8 @@ export default function ActivityRunModal({
         if(!start.ok||!state.success)throw new Error(state.error??"Unable to start activity");
         onEndgameStarted?.(state.startedAt??Math.floor(Date.now()/1000));
         const until=Date.now()+(state.remainingSeconds??0)*1000+1200;
-        while(Date.now()<until){setRemaining(Math.max(0,Math.ceil((until-Date.now())/1000)));await new Promise<void>(resolve=>window.setTimeout(resolve,500));}
+        while(Date.now()<until&&mounted.current){setRemaining(Math.max(0,Math.ceil((until-Date.now())/1000)));await new Promise<void>(resolve=>window.setTimeout(resolve,500));}
+        if(!mounted.current)return;
         setRemaining(0);
       }
       const response =
@@ -1191,7 +1195,7 @@ export default function ActivityRunModal({
         if (
           event.target ===
             event.currentTarget &&
-          !busy
+          (!busy || canMinimize)
         ) {
           onClose();
         }
@@ -1258,7 +1262,7 @@ export default function ActivityRunModal({
 
           <button
             type="button"
-            disabled={busy}
+            disabled={busy&&!canMinimize}
             onClick={onClose}
             aria-label="Close"
           >
@@ -1581,7 +1585,7 @@ export default function ActivityRunModal({
 
         {phase === "loading" && (
           <div className="activity-run-loading">
-            {endgame&&remaining>0&&<strong>{Math.floor(remaining/60)}:{String(remaining%60).padStart(2,"0")} REMAINING</strong>}
+            {endgame&&remaining>0&&<><strong>{Math.floor(remaining/60)}:{String(remaining%60).padStart(2,"0")} REMAINING</strong>{canMinimize&&<button type="button" className="activity-run-ready-button" onClick={onClose}>MINIMIZE · KEEP RUNNING</button>}</>}
             <i aria-hidden="true" />
 
             <span>
