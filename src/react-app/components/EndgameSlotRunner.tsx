@@ -17,13 +17,14 @@ export default function EndgameSlotRunner(props:Props){
   if(!request.current)request.current=post("start").then(()=>post("finish")).then(data=>{if(!data.result)throw new Error("Missing activity result");return data.result as Result;});
   request.current.then(run=>{
    if(!live)return;setResult(run);let index=0;
+   const encounterDelay=props.activity.type==="raid"?Math.round(30000/Math.max(1,run.totalEncounters||run.encounters.length)):2400;
    const next=()=>{
     if(!live)return;
-    if(index<run.encounters.length){const encounter=run.encounters[index++];setVisible(index);if(Object.values(encounter.rewards??{}).some(n=>n>0))latest.current.onEncounterLoot(encounter.rewards);timer=window.setTimeout(next,2400);return;}
+    if(index<run.encounters.length){const encounter=run.encounters[index++];setVisible(index);if(Object.values(encounter.rewards??{}).some(n=>n>0))latest.current.onEncounterLoot(encounter.rewards);timer=window.setTimeout(next,props.activity.type==="raid"&&index===run.encounters.length?0:encounterDelay);return;}
     const weapons=(run.weapons?.length?run.weapons:run.weapon?[run.weapon]:[]).filter(w=>w.dropped&&w.name);
     latest.current.onFinished({weapons,materials:run.encounters.length?{}:run.rewards??{},xp:run.xp??0});setDone(true);
     timer=window.setTimeout(()=>latest.current.onClose(),1800);
-   };next();
+   };if(props.activity.type==="raid")timer=window.setTimeout(next,encounterDelay);else next();
   }).catch(e=>{if(live)setError(e instanceof Error?e.message:"Activity failed");});
   return()=>{live=false;if(timer!==undefined)window.clearTimeout(timer);};
  },[props.activity.id]);
