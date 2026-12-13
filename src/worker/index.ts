@@ -5856,6 +5856,25 @@ function getRotatingActivity(
   );
 }
 
+async function ensurePinnacleTables(db: D1Database) {
+  await db.batch([
+    db.prepare("CREATE TABLE IF NOT EXISTS pinnacle_clears (user_id INTEGER NOT NULL, day INTEGER NOT NULL, kind TEXT NOT NULL, activity_id TEXT NOT NULL, PRIMARY KEY(user_id,day,kind,activity_id))"),
+    db.prepare("CREATE TABLE IF NOT EXISTS pinnacle_claims (user_id INTEGER NOT NULL, day INTEGER NOT NULL, kind TEXT NOT NULL, token TEXT NOT NULL, PRIMARY KEY(user_id,day,kind))")
+  ]);
+}
+async function getPinnacleProgress(db: D1Database, userId: number, day: number) {
+  await ensurePinnacleTables(db);
+  const rows = await db.prepare("SELECT p.day,p.kind,p.activity_id, CASE WHEN c.token IS NULL THEN 0 ELSE 1 END AS claimed FROM pinnacle_clears p LEFT JOIN pinnacle_claims c ON c.user_id=p.user_id AND c.day=p.day AND c.kind=p.kind WHERE p.user_id=? AND (p.day=? OR c.token IS NULL) ORDER BY p.day DESC,p.activity_id").bind(userId,day).all<{day:number;kind:string;activity_id:string;claimed:number}>();
+  const groups = new Map<string,{day:number;kind:string;completed:string[];claimed:boolean}>();
+  for (const row of rows.results ?? []) {
+    const key = row.day + ":" + row.kind;
+    if (!groups.has(key)) groups.set(key,{day:row.day,kind:row.kind,completed:[],claimed:!!row.claimed});
+    groups.get(key)!.completed.push(row.activity_id);
+  }
+  for (const kind of ["raid","dungeon"]) if (!groups.has(day+":"+kind)) groups.set(day+":"+kind,{day,kind,completed:[],claimed:false});
+  return [...groups.values()].filter(g=>g.day===day || (g.completed.length>=3 && !g.claimed));
+}
+
 function getFeaturedEndgame(pool: Readonly<Record<string, ActivityLike>>, nowSeconds: number): ActivityEntry[] {
   const raidOrder = ["lastwish","garden","deepstone","vog","vowdisciple","kf","root","ce","sedge","udp"];
   const dungeonOrder = ["shathrone","ptoh","proph","grasp","duality","sotw","gotd","warlord","vespers","sundered","eq"];
@@ -6329,6 +6348,7 @@ app.get("/api/game/activities", async (c) => {
     serverTime: nowSeconds,
 
     activities: ACTIVITIES,
+    pinnacleCaches: c.env.DISCORDINY_ENV === "beta" ? await getPinnacleProgress(c.env.DB, session.user_id, Math.floor(nowSeconds/86400)) : undefined,
     featuredEndgame: c.env.DISCORDINY_ENV === "beta" ? {
       raids: getFeaturedEndgame({...ACTIVITIES.raids, ...ACTIVITIES.daily.raids}, nowSeconds),
       dungeons: getFeaturedEndgame({...ACTIVITIES.dungeons, ...ACTIVITIES.daily.dungeons}, nowSeconds),
@@ -9895,6 +9915,11 @@ app.post("/api/game/activity/run", async (c) => {
   const writes:
     D1PreparedStatement[] = [];
 
+  if (c.env.DISCORDINY_ENV === "beta" && result.fullClear) {
+    await ensurePinnacleTables(c.env.DB);
+    writes.push(c.env.DB.prepare("INSERT OR IGNORE INTO pinnacle_clears(user_id,day,kind,activity_id) VALUES(?,?,?,?)").bind(session.user_id,Math.floor(Date.now()/86400000),activity.type,activity.id));
+  }
+
   if (endgameStateWrite) {
     writes.push(
       endgameStateWrite,
@@ -10156,6 +10181,34 @@ app.post("/api/game/activity/run", async (c) => {
 /* =========================================================
    GAME - GLOBAL ACTIVITY FEED
 ========================================================= */
+
+app.post("/api/game/pinnacle/claim", async (c) => {
+  if (c.env.DISCORDINY_ENV !== "beta") return c.json({error:"Unavailable"},404);
+  const sessionId = getCookie(c, SESSION_COOKIE, "host");
+  if (!sessionId) return c.json({error:"Not authenticated"},401);
+  const session = await c.env.DB.prepare("SELECT user_id FROM sessions WHERE id=? AND expires_at>?").bind(sessionId,new Date().toISOString()).first<{user_id:number}>();
+  if (!session) return c.json({error:"Not authenticated"},401);
+  const body = await c.req.json<{day:number;kind:string}>().catch(()=>null);
+  if (!body || !Number.isInteger(body.day) || body.day > Math.floor(Date.now()/86400000) || !["raid","dungeon"].includes(body.kind)) return c.json({error:"Invalid cache"},400);
+  const db=c.env.DB, user=session.user_id, day=body.day, kind=body.kind;
+  await ensurePinnacleTables(db);
+  const pool = kind==="raid" ? {...ACTIVITIES.raids,...ACTIVITIES.daily.raids} : {...ACTIVITIES.dungeons,...ACTIVITIES.daily.dungeons};
+  const sources = [...new Set(Object.values(pool).map(a=>a.weapon_source))];
+  const featured = new Set(getFeaturedEndgame(pool,day*86400).map(a=>a.weapon_source));
+  const candidates = await db.prepare("SELECT name,source FROM weapons WHERE source IN ("+sources.map(()=>"?").join(",")+") AND LOWER(TRIM(COALESCE(rarity,'')))='legendary' AND NOT EXISTS (SELECT 1 FROM player_weapons p WHERE p.user_id=? AND p.weapon_name=weapons.name)").bind(...sources,user).all<{name:string;source:string}>();
+  const all=candidates.results??[], preferred=all.filter(w=>featured.has(w.source)), eligible=preferred.length?preferred:all;
+  const weapon=eligible.length?eligible[Math.floor(Math.random()*eligible.length)]:null;
+  const leaves=(kind==="raid"?500:250)*(weapon?1:2);
+  const token=crypto.randomUUID();
+  const guard="EXISTS(SELECT 1 FROM pinnacle_claims WHERE user_id=? AND day=? AND kind=? AND token=?)";
+  const args=[user,day,kind,token] as const;
+  const writes=[db.prepare("INSERT OR IGNORE INTO pinnacle_claims(user_id,day,kind,token) SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM pinnacle_clears WHERE user_id=? AND day=? AND kind=?)>=3").bind(...args,user,day,kind),
+    db.prepare("INSERT INTO player_currencies(user_id,currency_name,amount) SELECT ?,'Lumia Leaves',? WHERE "+guard+" ON CONFLICT(user_id,currency_name) DO UPDATE SET amount=amount+excluded.amount").bind(user,leaves,...args)];
+  if (weapon) writes.push(db.prepare("INSERT OR IGNORE INTO player_weapons(user_id,weapon_name,masterwork) SELECT ?,?,0 WHERE "+guard).bind(user,weapon.name,...args));
+  const results=await db.batch(writes);
+  if (!results[0].meta.changes) return c.json({error:"Cache already claimed or incomplete"},409);
+  return c.json({success:true,leaves,weapon:weapon?.name??null});
+});
 
 app.get("/api/game/activity/feed", async (c) => {
   const sessionId = getCookie(
