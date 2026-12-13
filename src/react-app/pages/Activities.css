@@ -2397,3 +2397,48 @@
 .global-activity-feed .global-activity-event:not(.global-activity-event-achievement):not(.global-activity-event-legendary):not(.global-activity-event-exotic) .global-activity-event-weapon{padding:3px 5px;gap:6px;min-height:0}
 .global-activity-feed .global-activity-event:not(.global-activity-event-achievement):not(.global-activity-event-legendary):not(.global-activity-event-exotic) .global-activity-event-weapon-icon{width:28px;height:28px}
 .global-activity-feed .global-activity-event-avatar{width:20px;height:20px}
+
+/* Activities 2.0: compact director tiles, retaining original banner artwork. */
+.activities-screen .activities-page{padding-top:84px;padding-bottom:24px;padding-inline:18px}
+.activities-screen .activities-container{max-width:1800px}
+.activities-screen .activities-header{margin-bottom:14px}
+.activities-screen .activities-header h1{font-size:clamp(1.65rem,3vw,2.4rem)}
+.activities-screen .activities-header p{margin-top:5px;font-size:.78rem}
+.activities-screen .activities-section{margin-bottom:14px}
+.activities-screen .activities-section-heading{margin-bottom:6px;gap:8px}
+.activities-screen .activities-section-heading h2{font-size:1rem}
+.activities-screen .activities-grid{gap:7px}
+.activities-screen .activity-dashboard-card{min-height:84px;padding:8px 10px;border-radius:6px}
+.activities-screen .activity-dashboard-card-image{background-size:cover!important;background-repeat:no-repeat}
+.activities-screen .activity-dashboard-card-top{gap:5px}
+.activities-screen .activity-dashboard-label{font-size:.55rem;letter-spacing:.07em;gap:5px}
+.activities-screen .activity-dashboard-card-content{margin-top:8px}
+.activities-screen .activity-dashboard-card h3{font-size:.88rem;line-height:1.2}
+.activities-screen .activity-dashboard-destination{margin-top:2px;font-size:.65rem}
+.activities-screen .activity-dashboard-status,.activities-screen .activity-dashboard-charges{margin-top:4px}
+.activities-screen .exploration-activity-row{margin:8px 0 15px;gap:8px}
+.activities-screen .exploration-activity-row .exploration-rewards{padding:10px 12px}
+.activities-screen .exploration-activity-row .exploration-rewards-heading h2{font-size:1.2rem}
+.activities-screen .exploration-activity-row .exploration-rewards-time strong{font-size:1.3rem}
+.activities-screen .fishing-activity-card{min-height:110px;padding:10px}
+.activities-screen .fishing-activity-card-content{left:10px;right:10px;bottom:28px}
+.activities-screen .fishing-activity-card-content>strong{font-size:1.1rem}
+.activities-screen .fishing-activity-status{bottom:8px;right:10px}
+@media(min-width:1100px){
+ .activities-screen .activities-layout{grid-template-columns:minmax(0,1fr) 260px;gap:14px}
+ .activities-screen .activities-grid-three,.activities-screen .activities-grid-two{grid-template-columns:repeat(auto-fit,minmax(145px,1fr))}
+}
+@media(max-width:700px){
+ .activities-screen .activities-page{padding-inline:10px}
+ .activities-screen .activities-grid-three,.activities-screen .activities-grid-two{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .activities-screen .activity-dashboard-card{min-height:90px}
+ .activities-screen .activity-dashboard-card-top{flex-wrap:wrap}
+}
+/* One neutral announcement treatment for every weapon variant. */
+.global-activity-feed .global-activity-event.global-activity-event-drop{padding:7px 8px;min-height:0;border:0;border-bottom:1px solid rgba(255,255,255,.09);border-radius:0;background:transparent;box-shadow:none}
+.global-drop-line{display:flex;align-items:flex-start;gap:6px;min-width:0}
+.global-drop-line .global-activity-event-avatar{width:22px;height:22px;flex:0 0 22px;border-radius:50%}
+.global-drop-message{flex:1;min-width:0;font-size:.73rem;line-height:1.45;overflow-wrap:anywhere;color:rgba(255,255,255,.76)}
+.global-drop-message strong{color:inherit;font-weight:650}
+.global-drop-icon{display:inline-block;width:19px;height:19px;object-fit:contain;vertical-align:middle;border-radius:2px}
+.global-drop-line .global-activity-event-time{flex:0 0 auto;font-size:.58rem;white-space:nowrap;line-height:1.8}
