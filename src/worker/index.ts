@@ -4223,7 +4223,7 @@ app.post("/api/game/explore/claim", async (c) => {
     Math.max(0, nowSeconds - lastClaim),
   );
 
-  if (elapsedSeconds < 25) {
+  if (elapsedSeconds < 300) {
     return c.json({ error: "No exploration rewards are ready yet." }, 409);
   }
 
@@ -9447,21 +9447,20 @@ app.post("/api/game/activity/run", async (c) => {
   const runDurationSeconds = activity.type === "raid" ? 60 : 30;
   const pendingRunKey = `__endgame_pending_${activity.id}`;
   if (body.phase === "start") {
-    // Preserve a run that is already underway rather than restarting its clock.
+    // Atomically reserve a single raid/dungeon run across all destinations and scopes.
+    await c.env.DB.prepare(
+      "DELETE FROM player_cooldowns WHERE user_id = ? AND activity LIKE '__endgame_pending_%' AND timestamp < ?"
+    ).bind(session.user_id, nowSeconds - 86460).run();
+    await c.env.DB.prepare(
+      "INSERT INTO player_cooldowns (user_id, activity, timestamp) SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM player_cooldowns WHERE user_id = ? AND activity LIKE '__endgame_pending_%') ON CONFLICT(user_id, activity) DO NOTHING"
+    ).bind(session.user_id, pendingRunKey, nowSeconds, session.user_id).run();
     const existing = await c.env.DB.prepare(
-      `SELECT timestamp FROM player_cooldowns WHERE user_id = ? AND activity = ? LIMIT 1`,
-    ).bind(session.user_id, pendingRunKey).first<{ timestamp: number }>();
-    const existingStartedAt = Number(existing?.timestamp ?? 0);
-    const stillActive = existingStartedAt > 0 &&
-      nowSeconds - existingStartedAt >= 0 &&
-      nowSeconds - existingStartedAt < runDurationSeconds + 86400;
-    if (!stillActive) {
-      await c.env.DB.prepare(
-        `INSERT INTO player_cooldowns (user_id, activity, timestamp) VALUES (?, ?, ?)
-         ON CONFLICT(user_id, activity) DO UPDATE SET timestamp = excluded.timestamp`,
-      ).bind(session.user_id, pendingRunKey, nowSeconds).run();
+      "SELECT activity, timestamp FROM player_cooldowns WHERE user_id = ? AND activity LIKE '__endgame_pending_%' ORDER BY timestamp ASC LIMIT 1"
+    ).bind(session.user_id).first<{ activity: string; timestamp: number }>();
+    if (!existing || existing.activity !== pendingRunKey) {
+      return c.json({ success: false, error: "Another raid or dungeon is already running. Finish and claim it first." }, 409);
     }
-    const startedAt = stillActive ? existingStartedAt : nowSeconds;
+    const startedAt = Number(existing.timestamp);
     return c.json({
       success: true, startedAt,
       durationSeconds: runDurationSeconds,
