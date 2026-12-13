@@ -5857,11 +5857,15 @@ function getRotatingActivity(
 }
 
 function getFeaturedEndgame(pool: Readonly<Record<string, ActivityLike>>, nowSeconds: number): ActivityEntry[] {
-  const entries = Object.entries(pool);
-  const day = Math.floor(nowSeconds / 86400);
-  return Array.from({length: Math.min(2, entries.length)}, (_, i) => {
-    const [id, entry] = entries[(day * 2 + i) % entries.length];
-    return makeActivityEntry(id, entry);
+  const raidOrder = ["lastwish","garden","deepstone","vog","vowdisciple","kf","root","ce","sedge","udp"];
+  const dungeonOrder = ["shathrone","ptoh","proph","grasp","duality","sotw","gotd","warlord","vespers","sundered","eq"];
+  const order = ("lastwish" in pool ? raidOrder : dungeonOrder).filter(id => id in pool);
+  if (!order.length) return [];
+  // First rotation day: 2026-12-13 UTC. Each slot advances independently by one daily position.
+  const day = Math.floor(nowSeconds / 86400) - Math.floor(Date.UTC(2026, 11, 13) / 86400000);
+  return [0,5].map(offset => {
+    const id = order[((day + offset) % order.length + order.length) % order.length];
+    return makeActivityEntry(id, pool[id]);
   });
 }
 
