@@ -5868,13 +5868,13 @@ function getRotatingActivity(
 
 async function ensurePinnacleTables(db: D1Database) {
   await db.batch([
-    db.prepare("CREATE TABLE IF NOT EXISTS pinnacle_clears (user_id INTEGER NOT NULL, day INTEGER NOT NULL, kind TEXT NOT NULL, activity_id TEXT NOT NULL, PRIMARY KEY(user_id,day,kind,activity_id))"),
-    db.prepare("CREATE TABLE IF NOT EXISTS pinnacle_claims (user_id INTEGER NOT NULL, day INTEGER NOT NULL, kind TEXT NOT NULL, token TEXT NOT NULL, PRIMARY KEY(user_id,day,kind))")
+    db.prepare("CREATE TABLE IF NOT EXISTS pinnacle_clears_reset1 (user_id INTEGER NOT NULL, day INTEGER NOT NULL, kind TEXT NOT NULL, activity_id TEXT NOT NULL, PRIMARY KEY(user_id,day,kind,activity_id))"),
+    db.prepare("CREATE TABLE IF NOT EXISTS pinnacle_claims_reset1 (user_id INTEGER NOT NULL, day INTEGER NOT NULL, kind TEXT NOT NULL, token TEXT NOT NULL, PRIMARY KEY(user_id,day,kind))")
   ]);
 }
 async function getPinnacleProgress(db: D1Database, userId: number, day: number) {
   await ensurePinnacleTables(db);
-  const rows = await db.prepare("SELECT p.day,p.kind,p.activity_id, CASE WHEN c.token IS NULL THEN 0 ELSE 1 END AS claimed FROM pinnacle_clears p LEFT JOIN pinnacle_claims c ON c.user_id=p.user_id AND c.day=p.day AND c.kind=p.kind WHERE p.user_id=? AND (p.day=? OR c.token IS NULL) ORDER BY p.day DESC,p.activity_id").bind(userId,day).all<{day:number;kind:string;activity_id:string;claimed:number}>();
+  const rows = await db.prepare("SELECT p.day,p.kind,p.activity_id, CASE WHEN c.token IS NULL THEN 0 ELSE 1 END AS claimed FROM pinnacle_clears_reset1 p LEFT JOIN pinnacle_claims_reset1 c ON c.user_id=p.user_id AND c.day=p.day AND c.kind=p.kind WHERE p.user_id=? AND (p.day=? OR c.token IS NULL) ORDER BY p.day DESC,p.activity_id").bind(userId,day).all<{day:number;kind:string;activity_id:string;claimed:number}>();
   const groups = new Map<string,{day:number;kind:string;completed:string[];claimed:boolean}>();
   for (const row of rows.results ?? []) {
     const key = row.day + ":" + row.kind;
@@ -9967,7 +9967,7 @@ app.post("/api/game/activity/run", async (c) => {
 
   if (c.env.DISCORDINY_ENV === "beta" && result.fullClear) {
     await ensurePinnacleTables(c.env.DB);
-    writes.push(c.env.DB.prepare("INSERT OR IGNORE INTO pinnacle_clears(user_id,day,kind,activity_id) VALUES(?,?,?,?)").bind(session.user_id,Math.floor(Date.now()/86400000),activity.type,activity.id));
+    writes.push(c.env.DB.prepare("INSERT OR IGNORE INTO pinnacle_clears_reset1(user_id,day,kind,activity_id) VALUES(?,?,?,?)").bind(session.user_id,Math.floor(Date.now()/86400000),activity.type,activity.id));
   }
 
   if (endgameStateWrite) {
@@ -10251,9 +10251,9 @@ app.post("/api/game/pinnacle/claim", async (c) => {
   const weapon=eligible.length?eligible[Math.floor(Math.random()*eligible.length)]:null;
   const leaves=(kind==="raid"?500:250)*(weapon?1:2);
   const token=crypto.randomUUID();
-  const guard="EXISTS(SELECT 1 FROM pinnacle_claims WHERE user_id=? AND day=? AND kind=? AND token=?)";
+  const guard="EXISTS(SELECT 1 FROM pinnacle_claims_reset1 WHERE user_id=? AND day=? AND kind=? AND token=?)";
   const args=[user,day,kind,token] as const;
-  const writes=[db.prepare("INSERT OR IGNORE INTO pinnacle_claims(user_id,day,kind,token) SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM pinnacle_clears WHERE user_id=? AND day=? AND kind=?)>=3").bind(...args,user,day,kind),
+  const writes=[db.prepare("INSERT OR IGNORE INTO pinnacle_claims_reset1(user_id,day,kind,token) SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM pinnacle_clears_reset1 WHERE user_id=? AND day=? AND kind=?)>=3").bind(...args,user,day,kind),
     db.prepare("INSERT INTO player_currencies(user_id,currency_name,amount) SELECT ?,'Lumia Leaves',? WHERE "+guard+" ON CONFLICT(user_id,currency_name) DO UPDATE SET amount=amount+excluded.amount").bind(user,leaves,...args)];
   const roll = (min:number,max:number) => min+Math.floor(Math.random()*(max-min+1));
   const bonus: Record<string,number> = kind==="raid"?{"Spoils of Conquest":roll(20000,30000),"Glimmer":roll(40000,60000)}:{"Armor Plating":roll(12000,18000),"Synthweave":roll(16000,24000),"Glimmer":roll(80000,120000)};
