@@ -132,6 +132,7 @@ type RunResponse = {
 type Props = {
   activity: Activity;
   betaEndgame?: boolean;
+  inline?: boolean;
   onEndgameStarted?: (startedAt:number)=>void;
   featured?: boolean;
   backgroundImage?: string;
@@ -418,6 +419,7 @@ const SHOWDOWN_REWARD_PREVIEW = [
 export default function ActivityRunModal({
   activity,
   betaEndgame=false,
+  inline=false,
   onEndgameStarted,
   featured=false,
   backgroundImage,
@@ -626,7 +628,7 @@ export default function ActivityRunModal({
     ) => {
       if (
         event.key === "Escape" &&
-        (!busy || canMinimize)
+        (!inline && (!busy || canMinimize))
       ) {
         onClose();
       }
@@ -1190,12 +1192,12 @@ export default function ActivityRunModal({
 
   return (
     <div
-      className="activity-run-backdrop"
+      className={inline?"activity-run-inline":"activity-run-backdrop"}
       onMouseDown={(event) => {
         if (
           event.target ===
             event.currentTarget &&
-          (!busy || canMinimize)
+          (!inline && (!busy || canMinimize))
         ) {
           onClose();
         }
@@ -1203,8 +1205,8 @@ export default function ActivityRunModal({
     >
       <section
         className={`activity-run-modal phase-${phase}`}
-        role="dialog"
-        aria-modal="true"
+        role={inline?"region":"dialog"}
+        aria-modal={inline?undefined:true}
         aria-label={
           activity.name
         }
