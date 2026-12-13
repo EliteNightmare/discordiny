@@ -129,7 +129,7 @@ function GuardianDashboard({ user }: { user: User }) {
     } finally { setTraveling(false); }
   }
   async function claimExploration() {
-    if (!exploration || claiming || elapsed < 25) return;
+    if (!exploration || claiming || elapsed < 300) return;
     setClaiming(true); setClaimMessage("");
     let before: LevelProgress | null = null;
     try {
@@ -200,7 +200,7 @@ function GuardianDashboard({ user }: { user: User }) {
         <div className="dh-exploration-time"><strong>{exploration ? explorationTime : "--:--:--"}</strong><span> / 24h</span></div>
         <div className="exploration-progress"><div className="exploration-progress-fill" style={{ width: `${explorePercentage}%` }}><span /></div></div>
         <div className="dh-exploration-footer"><span>{exploration ? (explorePercentage >= 100 ? "MAXIMUM REWARDS READY" : "EXPLORING") : "LOADING EXPLORATION"} · {Math.floor(explorePercentage)}%</span>
-          <button type="button" className="exploration-claim-button" disabled={!exploration || claiming || elapsed < 25} onClick={() => void claimExploration()}>{claiming ? "CLAIMING..." : "CLAIM"}</button>
+          <button type="button" className="exploration-claim-button" disabled={!exploration || claiming || elapsed < 300} onClick={() => void claimExploration()}>{claiming ? "CLAIMING..." : "CLAIM"}</button>
         </div>
         {explorationError && <p className="dh-exploration-message" role="alert">{explorationError}</p>}
         {claimMessage && <p className="dh-exploration-message" role="status">{claimMessage}</p>}
