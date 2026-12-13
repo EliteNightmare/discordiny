@@ -10261,6 +10261,7 @@ app.post("/api/game/pinnacle/claim", async (c) => {
   for(const [name,amount] of Object.entries(bonus)) writes.push(db.prepare("INSERT INTO player_currencies(user_id,currency_name,amount) SELECT ?,?,? WHERE "+guard+" ON CONFLICT(user_id,currency_name) DO UPDATE SET amount=amount+excluded.amount").bind(user,name,amount,...args));
   if(kind==="raid") writes.push(db.prepare("UPDATE player_profiles SET exp=exp+? WHERE user_id=? AND "+guard).bind(xp,user,...args));
   if (weapon) writes.push(db.prepare("INSERT OR IGNORE INTO player_weapons(user_id,weapon_name,masterwork) SELECT ?,?,0 WHERE "+guard).bind(user,weapon.name,...args));
+  if(weapon) writes.push(db.prepare("INSERT INTO global_activity_feed(user_id,activity_name,activity_type,result,weapon_name,weapon_adept) SELECT ?,?,?,'DROP',?,0 WHERE "+guard).bind(user,kind==="raid"?"Raid Cache":"Dungeon Cache",kind==="raid"?"raid_cache":"dungeon_cache",weapon.name,...args));
   const results=await db.batch(writes);
   if (!results[0].meta.changes) return c.json({error:"Cache already claimed or incomplete"},409);
   return c.json({success:true,leaves,weapon:weapon?.name??null,materials:bonus,xp});
