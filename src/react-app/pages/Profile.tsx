@@ -14,6 +14,7 @@ import spoilsIcon from "../assets/icons/currencies/spoils-of-conquest.png";
 
 type ProfileResponse = {
   authenticated: boolean;
+  activityStats?: {runs:number;activeDays:number;activitySeconds:number};
   user: { id:number; discord_id:string; username:string; global_name:string|null; avatar:string|null };
   profile: { level:number; exp:number; power:number; zone:string };
   level: { current:number; max:number|null; powerBonusCap?:number; totalXp:number; currentXp:number; nextXp:number; percentage:number };
@@ -182,8 +183,8 @@ function Profile(){
     <div className="profile-duo"><section className="profile-block"><div className="profile-block-header"><div><div className="profile-eyebrow">RESOURCES</div><h2>Upgrade Materials</h2></div><span className="profile-chip">{materials.length} TYPES</span></div>
       {materials.length?<div className="currency-grid">{materials.map(([name,amount])=><div className="currency-card" key={name}><span className="currency-card-label">{getUpgradeMaterialIcon(name) && <img className="currency-icon" src={getUpgradeMaterialIcon(name)} alt="" loading="lazy" />}<span className="currency-name">{pretty(name)}</span></span><strong>{fmt(amount)}</strong></div>)}</div>:<p className="profile-help">No upgrade materials recorded.</p>}
     </section>
-    <section className="profile-block"><div className="profile-block-header"><div><div className="profile-eyebrow">COLLECTIONS</div><h2>Fishing Catalogue</h2></div><span className="profile-chip">COMING SOON</span></div>
-      <div className="profile-coming-soon"><strong>Coming Soon</strong><p>Fishing Catalogue is not available yet.</p></div>
+    <section className="profile-block"><div className="profile-block-header"><div><div className="profile-eyebrow">GUARDIAN STATISTICS</div><h2>Playtime &amp; Activity</h2></div><span className="profile-chip">ESTIMATED</span></div>
+      <div className="guardian-metrics power-metrics"><div><span>RECORDED ACTIVITY TIME</span><strong>{data.activityStats ? Math.floor(data.activityStats.activitySeconds/3600)+"h "+Math.floor(data.activityStats.activitySeconds%3600/60)+"m" : "—"}</strong></div><div><span>ACTIVE DAYS</span><strong>{data.activityStats ? fmt(data.activityStats.activeDays) : "—"}</strong></div><div><span>RECORDED RUNS</span><strong>{data.activityStats ? fmt(data.activityStats.runs) : "—"}</strong></div></div><p className="profile-help">Estimated from recorded raid and dungeon durations. Active days and runs include other recorded activities.</p>
     </section></div></div>
     <aside ref={globalFeedRef} className="global-activity-feed profile-live-feed" aria-label="Global announcements">
       <div className="global-activity-feed-inner">
