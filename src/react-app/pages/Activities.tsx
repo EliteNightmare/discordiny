@@ -1,3 +1,4 @@
+import { groupFeedEvents } from "../lib/groupFeedEvents";
 import FeedWeaponIcon from "../components/FeedWeaponIcon";
 import { fetchProfileSnapshot, invalidateProfileSnapshot } from "../lib/profileRequest";
 import { fetchGlobalActivityFeed } from "../lib/globalFeedRequest";
@@ -2012,7 +2013,7 @@ export default function Activities() {
     (event) => Boolean(event.weapon?.name?.trim()) || event.activityType === "legendary_achievement" || event.activityType === "exotic_achievement",
   );
 
-  const visibleGlobalActivityEvents = weaponDropEvents.slice(0, 10);
+  const visibleGlobalActivityEvents = groupFeedEvents(weaponDropEvents).slice(0, 10);
 
   return (
     <div className="activities-screen">
@@ -2975,8 +2976,8 @@ export default function Activities() {
                     <span className="global-activity-event-time">{formatFeedTime(event.createdAt, feedClock)}</span>
                   </div>
                   <div className="global-drop-message">
-                    <FeedWeaponIcon name={event.weapon.name} adept={event.weapon.adept} image={getWeaponImage(event.weapon.name)} />
-                    <div className="global-drop-copy"><span className="global-drop-label">WEAPON DROP</span><span className="global-drop-source">{event.activity}</span></div>
+                    <div className="global-drop-icons">{event.drops.map((weapon, index) => <FeedWeaponIcon key={index} name={weapon.name} adept={weapon.adept} image={getWeaponImage(weapon.name)} />)}</div>
+                    <div className="global-drop-copy"><span className="global-drop-label">{event.drops.length > 1 ? `WEAPON DROPS · ${event.drops.length}` : "WEAPON DROP"}</span><span className="global-drop-source">{event.activity}</span></div>
                   </div>
                 </div>
               ) : (<>
