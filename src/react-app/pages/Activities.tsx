@@ -1069,17 +1069,6 @@ export default function Activities() {
     Date.now(),
   );
 
-  const [
-    isMobileFeed,
-    setIsMobileFeed,
-  ] = useState(
-    () =>
-      typeof window !==
-        "undefined" &&
-      window.matchMedia(
-        "(max-width: 650px)",
-      ).matches,
-  );
 
   const feedRefreshingRef =
     useRef(false);
@@ -1373,33 +1362,7 @@ export default function Activities() {
     };
   }, [data]);
 
-  useEffect(() => {
-    const media =
-      window.matchMedia(
-        "(max-width: 650px)",
-      );
 
-    const updateMobileFeed =
-      () => {
-        setIsMobileFeed(
-          media.matches,
-        );
-      };
-
-    updateMobileFeed();
-
-    media.addEventListener(
-      "change",
-      updateMobileFeed,
-    );
-
-    return () => {
-      media.removeEventListener(
-        "change",
-        updateMobileFeed,
-      );
-    };
-  }, []);
 
   useEffect(() => {
     function handleOutsideClick(
@@ -1931,15 +1894,9 @@ export default function Activities() {
         clock,
     );
 
-  const dailyDungeonCharges =
-    data.player
-      .endgame
-      .dailyDungeon;
 
-  const dailyRaidCharges =
-    data.player
-      .endgame
-      .dailyRaid;
+
+
 
   const dailyShowdownCharges =
     data.player
@@ -2222,7 +2179,7 @@ export default function Activities() {
                   </div>
 
                   <div className="exploration-rewards-time">
-                    <AnimatedClock />
+                    
 
                     <strong>
                       {formatExploreTime(
@@ -2264,23 +2221,11 @@ export default function Activities() {
                       </span>
 
                       {!exploreCapped && (
-                        <span
-                          className="exploring-dots"
-                          aria-hidden="true"
-                        >
-                          <i />
-                          <i />
-                          <i />
-                        </span>
+                        <span className="exploration-radar" aria-hidden="true"><i /><b /><em /></span>
                       )}
                     </div>
 
-                    <strong>
-                      {Math.floor(
-                        explorePercentage,
-                      )}
-                      %
-                    </strong>
+                    
                   </div>
 
                   <div className="exploration-claim-actions">
