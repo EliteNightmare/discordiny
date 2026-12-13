@@ -36,6 +36,7 @@ type ActivitiesResponse = {
   serverTime: number;
   canSetExplorationTimer?: boolean;
   featuredEndgame?: { raids: Activity[]; dungeons: Activity[]; remainingSeconds: number };
+  pinnacleCaches?: {day:number;kind:string;completed:string[];claimed:boolean}[];
   endgameDirectory?: { raids: Activity[]; dungeons: Activity[] };
 
   player: {
@@ -982,6 +983,8 @@ export default function Activities() {
   const [savingClaimTimer, setSavingClaimTimer] = useState(false);
   const [claimTimerError, setClaimTimerError] = useState('');
   const [directoryKind, setDirectoryKind] = useState<'raids' | 'dungeons' | null>(null);
+  const [cacheBusy,setCacheBusy] = useState(false);
+  const [cacheMessage,setCacheMessage] = useState("");
   const directoryRef = useRef<HTMLDialogElement>(null);
   useEffect(() => { const dialog = directoryRef.current; if (directoryKind && dialog && !dialog.open) dialog.showModal(); }, [directoryKind]);
 
@@ -2758,6 +2761,22 @@ export default function Activities() {
               aria-label="Global announcements"
             >
               <div className="global-activity-feed-inner">
+                {data.pinnacleCaches && <section className="director-pinnacle-caches">
+                  <div className="director-cache-heading"><h2>Pinnacle Caches</h2><small>{formatRotationTime(Math.max(0,(data.featuredEndgame?.remainingSeconds ?? 0)-clock))}</small></div>
+                  {data.pinnacleCaches.map(cache => {
+                    const kind = cache.kind === "raid" ? "raids" : "dungeons";
+                    const ready = cache.completed.length >= 3;
+                    return <div className="director-cache-card" key={cache.kind+cache.day}>
+                      <div className="director-cache-heading"><strong>{cache.kind === "raid" ? "Raid Cache" : "Dungeon Cache"}</strong><small>{Math.min(3,cache.completed.length)}/3</small></div>
+                      <progress max={3} value={Math.min(3,cache.completed.length)} />
+                      {cache.completed.slice(0,3).map(id=><small key={id}>✓ {data.endgameDirectory?.[kind].find(a=>a.id===id)?.name ?? id}</small>)}
+                      {!ready && <small>Complete {3-cache.completed.length} different {kind}</small>}
+                      <small>{cache.kind === "raid" ? 500 : 250} Lumia Leaves + weapon</small>
+                      <button type="button" disabled={cache.claimed || cacheBusy} onClick={async()=>{if(!ready){setDirectoryKind(kind);return;}setCacheBusy(true);setCacheMessage("");try{const response=await fetch("/api/game/pinnacle/claim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({day:cache.day,kind:cache.kind})});const result=await response.json() as {error?:string;leaves?:number;weapon?:string};if(!response.ok)throw new Error(result.error??"Claim failed");setCacheMessage("Received "+result.leaves+" Lumia Leaves"+(result.weapon?" and a weapon":""));void loadActivities();}catch(e){setCacheMessage(e instanceof Error?e.message:"Claim failed");}finally{setCacheBusy(false);}}}>{cache.claimed?"CLAIMED":ready?"OPEN CACHE":"VIEW ACTIVITIES"}</button>
+                    </div>;
+                  })}
+                  {cacheMessage && <small role="status">{cacheMessage}</small>}
+                </section>}
                 <div className="global-activity-feed-heading">
                   <span>
                     LIVE ANNOUNCEMENTS
