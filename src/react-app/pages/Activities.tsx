@@ -2947,9 +2947,17 @@ export default function Activities() {
                         >
                           {event.weapon && !["masterwork", "legendary_achievement", "exotic_achievement"].includes(event.activityType) ? (
                 <div className="global-drop-line">
-                  {event.avatarUrl && <img className="global-activity-event-avatar" src={event.avatarUrl} alt="" />}
-                  <span className="global-drop-message"><strong>{event.player}</strong> dropped <FeedWeaponIcon name={event.weapon.name} adept={event.weapon.adept} image={getWeaponImage(event.weapon.name)} /> from {event.activity}!</span>
-                  <span className="global-activity-event-time">{formatFeedTime(event.createdAt, feedClock)}</span>
+                  <div className="global-activity-event-top">
+                    <div className="global-activity-event-player-row">
+                      {event.avatarUrl && <img className="global-activity-event-avatar" src={event.avatarUrl} alt="" />}
+                      <strong className="global-activity-event-player">{event.player}</strong>
+                    </div>
+                    <span className="global-activity-event-time">{formatFeedTime(event.createdAt, feedClock)}</span>
+                  </div>
+                  <div className="global-drop-message">
+                    <FeedWeaponIcon name={event.weapon.name} adept={event.weapon.adept} image={getWeaponImage(event.weapon.name)} />
+                    <div className="global-drop-copy"><span className="global-drop-label">WEAPON DROP</span><span className="global-drop-source">{event.activity}</span></div>
+                  </div>
                 </div>
               ) : (<>
 <div className="global-activity-event-top">
