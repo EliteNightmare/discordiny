@@ -519,14 +519,17 @@ export default function ActivityRunModal({
       .toLowerCase() ?? "",
   );
 
-  const vanguardRewardPreview =
-    getVanguardRewardPreview(
-      activity.type,
-    );
+  const vanguardRewardPreview = betaEndgame
+    ? activity.type==="strike" ? ["Glimmer","Enhancement Core"]
+      : activity.type==="nightfall" ? ["Glimmer","Armor Plating","Enhancement Core","Enhancement Prism"]
+      : ["Enhancement Prism","Ascendant Alloy","Ascendant Shard"]
+    : getVanguardRewardPreview(activity.type);
+  const crawlRewardPreview=CRAWL_REWARD_PREVIEW.filter(name=>!betaEndgame||name!=="Lumia Leaves");
+  const infiltrationRewardPreview=INFILTRATION_REWARD_PREVIEW.filter(name=>!betaEndgame||name!=="Lumia Leaves");
 
   const endgameRewardPreview =
     isShowdown
-      ? SHOWDOWN_REWARD_PREVIEW
+      ? SHOWDOWN_REWARD_PREVIEW.filter(name=>!betaEndgame||name!=="Lumia Leaves")
       : betaEndgame && endgame ? Object.keys(budget) : getEndgameRewardPreview(
           activity.type,
         );
@@ -1290,7 +1293,7 @@ export default function ActivityRunModal({
                 </span>
 
                 <div className="activity-run-vanguard-reward-grid">
-                  {CRAWL_REWARD_PREVIEW.map(
+                  {crawlRewardPreview.map(
                     (name) => {
                       const icon =
                         getMaterialImage(name);
@@ -1307,7 +1310,7 @@ export default function ActivityRunModal({
 
                           <small>
                             {name.toUpperCase()}
-                          </small>{betaEndgame&&endgame&&<strong>{number(budget[name]*(featured&&name!=="XP"?2:1))}</strong>}
+                          </small>
                         </article>
                       );
                     },
@@ -1363,7 +1366,7 @@ export default function ActivityRunModal({
                 </span>
 
                 <div className="activity-run-vanguard-reward-grid">
-                  {INFILTRATION_REWARD_PREVIEW.map(
+                  {infiltrationRewardPreview.map(
                     (name) => {
                       const icon =
                         getMaterialImage(
@@ -1544,7 +1547,7 @@ export default function ActivityRunModal({
 
                           <small>
                             {name.toUpperCase()}
-                          </small>
+                          </small>{betaEndgame&&endgame&&!isShowdown&&<strong>{number(budget[name]*(featured&&name!=="XP"?2:1))}</strong>}
                         </article>
                       );
                     },
