@@ -2462,3 +2462,21 @@
 @keyframes exploration-sweep{to{transform:rotate(360deg)}}
 @keyframes exploration-signal{0%,100%{opacity:.2}40%{opacity:1}}
 @media(prefers-reduced-motion:reduce){.exploration-radar i,.exploration-radar b,.exploration-radar em{animation:none}}
+
+/* Paired vertical playlists and endgame directories */
+.activities-screen .director-operation-columns,.activities-screen .activities-endgame-directory{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.activities-screen .director-operation-columns>.activities-section{min-width:0;margin:0}
+.activities-screen .director-operation-columns .activities-grid,.activities-screen .activities-endgame-group>.activities-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;grid-column:auto}
+.activities-screen .activities-endgame-group{display:flex;flex-direction:column;gap:6px;min-width:0;margin:0}
+.activities-screen .director-operation-columns .activities-heading-title-row{flex-wrap:wrap;gap:4px}
+.activities-screen .director-operation-columns .activity-dashboard-card,.activities-screen .activities-endgame-group .activity-dashboard-card{min-height:72px}
+.activities-screen .director-directory-button{width:100%;min-height:38px;border:1px solid #485363;border-radius:5px;background:#202936;color:inherit;font:inherit;font-size:.8rem;font-weight:700;cursor:pointer}
+.activities-screen .director-directory-button:hover{background:#303c4b}
+.director-directory-dialog{width:min(760px,calc(100vw - 32px));max-height:85dvh;overflow:auto;box-sizing:border-box;padding:18px;border:1px solid #485363;border-radius:8px;background:#171e29;color:#e5eaf2}
+.director-directory-dialog::backdrop{background:#05070bc9;backdrop-filter:blur(4px)}
+.director-directory-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.director-directory-header h2{margin:0;font-size:1.15rem}
+.director-directory-header button{background:transparent;color:inherit;border:1px solid #485363;border-radius:4px;padding:6px 10px;cursor:pointer}
+.director-directory-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.director-directory-grid .activity-dashboard-card{min-height:84px;width:100%}
+@media(max-width:520px){.activities-screen .director-operation-columns,.activities-screen .activities-endgame-directory,.director-directory-grid{grid-template-columns:minmax(0,1fr)}}
