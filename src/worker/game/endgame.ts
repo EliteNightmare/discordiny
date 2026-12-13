@@ -728,6 +728,7 @@ export function runEndgameActivity(
   player: EndgamePlayer,
   weaponPool:
     readonly WeaponCatalogEntry[],
+  attrition = false,
 ): EndgameRunResult {
   if (
     activity.type !== "raid"
@@ -830,9 +831,8 @@ export function runEndgameActivity(
      *
      * means encounter zero cannot wipe.
      */
-    const wiped =
-      index > 0
-      && roll > successChance;
+    const encounterChance = attrition ? Math.max(5, successChance - Math.min(index,4)*5) : successChance;
+    const wiped = (attrition || index > 0) && roll > encounterChance;
 
     if (wiped) {
       const partialRewards =
@@ -855,7 +855,7 @@ export function runEndgameActivity(
 
         roll,
 
-        successChance,
+        successChance: encounterChance,
 
         rewards:
           partialRewards,
@@ -886,7 +886,7 @@ export function runEndgameActivity(
 
       roll,
 
-      successChance,
+      successChance: encounterChance,
 
       rewards:
         generatedRewards,
