@@ -34,6 +34,7 @@ type ActivitiesResponse = {
   authenticated: boolean;
   serverTime: number;
   canSetExplorationTimer?: boolean;
+  featuredEndgame?: { raids: Activity[]; dungeons: Activity[]; remainingSeconds: number };
   endgameDirectory?: { raids: Activity[]; dungeons: Activity[] };
 
   player: {
@@ -2116,6 +2117,7 @@ export default function Activities() {
                     daily
                   />
 
+                  {!data.featuredEndgame && <>
                   <ActivityCard
                     label="DAILY DUNGEON"
                     progress={timedProgress[String(data.rotation.dailyDungeon.activity?.id ?? "")]}
@@ -2213,6 +2215,7 @@ export default function Activities() {
                     }
                     daily
                   />
+                  </>}
                 </div>
               </section>
 
@@ -2812,12 +2815,18 @@ export default function Activities() {
               {data.endgameDirectory ? (
                 <section className="activities-section activities-endgame-directory">
                   {(["raids", "dungeons"] as const).map(kind => (
-                    <details key={kind} className="activities-endgame-list">
-                      <summary>{kind === "raids" ? "All Raids" : "All Dungeons"} · {data.endgameDirectory![kind].length}</summary>
+                    <div key={kind} className="activities-endgame-group">
+                    <div className="activities-section-heading"><h2>{kind === "raids" ? "Raids" : "Dungeons"}</h2><span>FEATURED · {formatCooldownTime(Math.max(0, (data.featuredEndgame?.remainingSeconds ?? 0) - clock))}</span></div>
+                    <div className="activities-grid activities-grid-three">
+                      {data.featuredEndgame?.[kind].map(activity => <ActivityCard key={activity.id} label="FEATURED · 2× MATERIALS" activity={activity} backgroundImage={getActivityBanner(activity)} progress={timedProgress[String(activity.id)]} onClick={() => openEndgameActivity(activity)} />)}
+                    </div>
+                    <details className="activities-endgame-list">
+                      <summary>{kind === "raids" ? "All Raids" : "All Dungeons"} · {data.endgameDirectory![kind].filter(a => !data.featuredEndgame?.[kind].some(f => f.id === a.id)).length}</summary>
                       <div className="activities-grid activities-grid-three">
-                        {data.endgameDirectory![kind].map(activity => <ActivityCard key={activity.id} label={kind === "raids" ? "RAID" : "DUNGEON"} activity={activity} backgroundImage={getActivityBanner(activity)} progress={timedProgress[String(activity.id)]} onClick={() => openEndgameActivity(activity)} />)}
+                        {data.endgameDirectory![kind].filter(a => !data.featuredEndgame?.[kind].some(f => f.id === a.id)).map(activity => <ActivityCard key={activity.id} label={kind === "raids" ? "RAID" : "DUNGEON"} activity={activity} backgroundImage={getActivityBanner(activity)} progress={timedProgress[String(activity.id)]} onClick={() => openEndgameActivity(activity)} />)}
                       </div>
                     </details>
+                    </div>
                   ))}
                 </section>
               ) : (
