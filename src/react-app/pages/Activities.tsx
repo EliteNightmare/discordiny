@@ -2043,181 +2043,6 @@ export default function Activities() {
               </header>
 
 
-              {/* DAILY ROTATION */}
-
-              <section className="activities-section activities-daily-section">
-                <div className="activities-section-heading">
-                  <div>
-                    <span>
-                      DAILY ROTATION
-                    </span>
-
-                    <div className="activities-heading-title-row">
-                      <h2>
-                      Daily Activities
-                      </h2>
-                      <p className="activities-heading-timer">
-                        <AnimatedClock />
-
-                        {rotationTimer(
-                      data.rotation
-                        .dailyRaid,
-                    )}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="activities-grid activities-grid-three">
-                  <ActivityCard
-                    label="DAILY SHOWDOWN"
-                    activity={
-                      data.rotation
-                        .dailyShowdown
-                        .activity
-                    }
-                    backgroundImage={
-                      getDailyShowdownBanner(
-                        data.rotation
-                          .dailyShowdown
-                          .activity,
-                      )
-                    }
-                    charges={{
-                      remaining:
-                        dailyShowdownCharges
-                          .remainingCharges,
-
-                      max:
-                        dailyShowdownCharges
-                          .maxCharges,
-                      nextChargeAt: dailyShowdownCharges.nextChargeAt,
-                    }}
-                    disabled={
-                      dailyShowdownCharges
-                        .remainingCharges <=
-                      0
-                    }
-                    status={
-                      dailyShowdownCharges
-                        .remainingCharges <=
-                      0
-                        ? "DAILY LIMIT REACHED"
-                        : undefined
-                    }
-                    onClick={() =>
-                      openShowdownActivity(
-                        data.rotation
-                          .dailyShowdown
-                          .activity,
-                      )
-                    }
-                    daily
-                  />
-
-                  {!data.featuredEndgame && <>
-                  <ActivityCard
-                    label="DAILY DUNGEON"
-                    progress={timedProgress[String(data.rotation.dailyDungeon.activity?.id ?? "")]}
-                    activity={
-                      data.rotation
-                        .dailyDungeon
-                        .activity
-                    }
-                    backgroundImage={
-                      getActivityBanner(
-                        data.rotation
-                          .dailyDungeon
-                          .activity,
-                      )
-                    }
-                    backgroundPosition="center"
-                    backgroundSize="85% auto"
-                    charges={{
-                      remaining:
-                        dailyDungeonCharges
-                          .remainingCharges,
-
-                      max:
-                        dailyDungeonCharges
-                          .maxCharges,
-                      nextChargeAt: dailyDungeonCharges.nextChargeAt,
-                    }}
-                    disabled={
-                      dailyDungeonCharges
-                        .remainingCharges <=
-                      0
-                    }
-                    status={
-                      dailyDungeonCharges
-                        .remainingCharges <=
-                      0
-                        ? "DAILY LIMIT REACHED"
-                        : undefined
-                    }
-                    onClick={() =>
-                      openEndgameActivity(
-                        data.rotation
-                          .dailyDungeon
-                          .activity,
-                      )
-                    }
-                    daily
-                  />
-
-                  <ActivityCard
-                    label="DAILY RAID"
-                    progress={timedProgress[String(data.rotation.dailyRaid.activity?.id ?? "")]}
-                    activity={
-                      data.rotation
-                        .dailyRaid
-                        .activity
-                    }
-                    backgroundImage={
-                      getActivityBanner(
-                        data.rotation
-                          .dailyRaid
-                          .activity,
-                      )
-                    }
-                    backgroundPosition="center"
-                    backgroundSize="85% auto"
-                    charges={{
-                      remaining:
-                        dailyRaidCharges
-                          .remainingCharges,
-
-                      max:
-                        dailyRaidCharges
-                          .maxCharges,
-                      nextChargeAt: dailyRaidCharges.nextChargeAt,
-                    }}
-                    disabled={
-                      dailyRaidCharges
-                        .remainingCharges <=
-                      0
-                    }
-                    status={
-                      dailyRaidCharges
-                        .remainingCharges <=
-                      0
-                        ? "DAILY LIMIT REACHED"
-                        : undefined
-                    }
-                    onClick={() =>
-                      openEndgameActivity(
-                        data.rotation
-                          .dailyRaid
-                          .activity,
-                      )
-                    }
-                    daily
-                  />
-                  </>}
-                </div>
-              </section>
-
-
               {/* EXPLORATION REWARDS + FISHING */}
 
               <div className="exploration-activity-row">
@@ -2702,6 +2527,52 @@ export default function Activities() {
 
                 <div className="activities-grid activities-grid-three">
                   <ActivityCard
+                    label="DAILY SHOWDOWN"
+                    activity={
+                      data.rotation
+                        .dailyShowdown
+                        .activity
+                    }
+                    backgroundImage={
+                      getDailyShowdownBanner(
+                        data.rotation
+                          .dailyShowdown
+                          .activity,
+                      )
+                    }
+                    charges={{
+                      remaining:
+                        dailyShowdownCharges
+                          .remainingCharges,
+
+                      max:
+                        dailyShowdownCharges
+                          .maxCharges,
+                      nextChargeAt: dailyShowdownCharges.nextChargeAt,
+                    }}
+                    disabled={
+                      dailyShowdownCharges
+                        .remainingCharges <=
+                      0
+                    }
+                    status={
+                      dailyShowdownCharges
+                        .remainingCharges <=
+                      0
+                        ? "DAILY LIMIT REACHED"
+                        : undefined
+                    }
+                    onClick={() =>
+                      openShowdownActivity(
+                        data.rotation
+                          .dailyShowdown
+                          .activity,
+                      )
+                    }
+                    daily
+                  />
+
+                  <ActivityCard
                     label="INFILTRATE"
                     activity={
                       data.rotation
@@ -3023,10 +2894,10 @@ export default function Activities() {
                               " ",
                             )}
                           >
-                            {event.activityType === "masterwork" ? "✦ FULLY MASTERWORKED ✦" : event.activityType === "legendary_achievement" ? `SOURCE COMPLETED · ${event.activity}` : event.activityType === "exotic_achievement" ? `CATEGORY COMPLETED · ${event.activity}` : event.result}
+                            {event.activityType === "masterwork" ? (event.drops.length > 1 ? `✦ ${event.drops.length} WEAPONS MASTERWORKED ✦` : "✦ FULLY MASTERWORKED ✦") : event.activityType === "legendary_achievement" ? `SOURCE COMPLETED · ${event.activity}` : event.activityType === "exotic_achievement" ? `CATEGORY COMPLETED · ${event.activity}` : event.result}
                           </span>
 
-                          {event.weapon && <div className="global-activity-event-weapon"><FeedWeaponIcon name={event.weapon.name} adept={event.weapon.adept} image={getWeaponImage(event.weapon.name)} /></div>}
+                          {event.weapon && <div className="global-activity-event-weapon global-drop-icons">{event.drops.map((weapon, index) => <FeedWeaponIcon key={index} name={weapon.name} adept={weapon.adept} image={getWeaponImage(weapon.name)} />)}</div>}
                         
               </>)}
 </article>
