@@ -189,9 +189,9 @@ function Profile(){
     <section className="profile-block"><div className="profile-block-header"><div><div className="profile-eyebrow">COLLECTIONS</div><h2>Fishing Catalogue</h2></div><span className="profile-chip">COMING SOON</span></div>
       <div className="profile-coming-soon"><strong>Coming Soon</strong><p>Fishing Catalogue is not available yet.</p></div>
     </section></div></div>
-    <aside ref={globalFeedRef} className="global-activity-feed profile-live-feed" aria-label="Global weapon drops">
+    <aside ref={globalFeedRef} className="global-activity-feed profile-live-feed" aria-label="Global announcements">
       <div className="global-activity-feed-inner">
-        <div className="global-activity-feed-heading"><span>LIVE DROPS</span><h2>Global Weapon Drops</h2></div>
+        <div className="global-activity-feed-heading"><span>LIVE ANNOUNCEMENTS</span><h2>Global Announcements</h2></div>
         {feedError&&<p className="profile-help">Feed temporarily unavailable. Retrying automatically.</p>}
         {(isMobileFeed?feed.slice(0,5):feed).length>0?(
           <div className="global-activity-feed-events">
