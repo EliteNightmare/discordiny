@@ -2389,3 +2389,11 @@
   .global-activity-feed .global-activity-event-exotic::before,
   .global-activity-feed .global-activity-event-exotic::after { animation: none !important; }
 }
+
+/* Compact global announcements; preserve achievement styling. */
+.global-activity-feed .global-activity-event:not(.global-activity-event-achievement):not(.global-activity-event-legendary):not(.global-activity-event-exotic){padding:6px 9px;gap:3px;min-height:0}
+.global-activity-feed .global-activity-event:not(.global-activity-event-achievement):not(.global-activity-event-legendary):not(.global-activity-event-exotic) .global-activity-event-result,.global-activity-feed .global-activity-event-weapon span:empty{display:none}
+.global-activity-feed .global-activity-event:not(.global-activity-event-achievement):not(.global-activity-event-legendary):not(.global-activity-event-exotic) .global-activity-event-weapon span{display:none}
+.global-activity-feed .global-activity-event:not(.global-activity-event-achievement):not(.global-activity-event-legendary):not(.global-activity-event-exotic) .global-activity-event-weapon{padding:3px 5px;gap:6px;min-height:0}
+.global-activity-feed .global-activity-event:not(.global-activity-event-achievement):not(.global-activity-event-legendary):not(.global-activity-event-exotic) .global-activity-event-weapon-icon{width:28px;height:28px}
+.global-activity-feed .global-activity-event-avatar{width:20px;height:20px}
