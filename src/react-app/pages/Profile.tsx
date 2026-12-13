@@ -194,9 +194,9 @@ function Profile(){
       <div className="global-activity-feed-inner">
         <div className="global-activity-feed-heading"><span>LIVE ANNOUNCEMENTS</span><h2>Global Announcements</h2></div>
         {feedError&&<p className="profile-help">Feed temporarily unavailable. Retrying automatically.</p>}
-        {(isMobileFeed?feed.slice(0,5):feed).length>0?(
+        {feed.slice(0,10).length>0?(
           <div className="global-activity-feed-events">
-            {(isMobileFeed?feed.slice(0,5):feed).map(event=><article className={`global-activity-event${event.activityType === "exotic_achievement" ? " global-activity-event-exotic" : event.activityType === "legendary_achievement" ? " global-activity-event-legendary" : event.activityType === "masterwork" ? " global-activity-event-achievement" : event.weapon ? " global-activity-event-drop" : ""}`} key={event.id}>
+            {feed.slice(0,10).map(event=><article className={`global-activity-event${event.activityType === "exotic_achievement" ? " global-activity-event-exotic" : event.activityType === "legendary_achievement" ? " global-activity-event-legendary" : event.activityType === "masterwork" ? " global-activity-event-achievement" : event.weapon ? " global-activity-event-drop" : ""}`} key={event.id}>
               {event.weapon && !["masterwork", "legendary_achievement", "exotic_achievement"].includes(event.activityType) ? (
                 <div className="global-drop-line">
                   <div className="global-activity-event-top">
