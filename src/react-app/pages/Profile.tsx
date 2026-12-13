@@ -221,8 +221,8 @@ function Profile(){
                 <span className="global-activity-event-time">{formatFeedTime(event.createdAt,feedClock)}</span>
               </div>
               <span className="global-activity-event-activity">{event.activityType === "masterwork" ? "✦ ACHIEVEMENT ✦" : event.activityType === "legendary_achievement" ? "✦ LEGENDARY ACHIEVEMENT ✦" : event.activityType === "exotic_achievement" ? "✦ EXOTIC ACHIEVEMENT ✦" : event.activity}</span>
-              <span className={`global-activity-event-result ${event.result.toLowerCase()}`}>{event.activityType === "masterwork" ? "✦ FULLY MASTERWORKED ✦" : event.activityType === "legendary_achievement" ? `SOURCE COMPLETED · ${event.activity}` : event.activityType === "exotic_achievement" ? `CATEGORY COMPLETED · ${event.activity}` : event.result}</span>
-              {event.weapon&&<div className="global-activity-event-weapon"><FeedWeaponIcon name={event.weapon.name} adept={event.weapon.adept} image={getWeaponImage(event.weapon.name)} /></div>}
+              <span className={`global-activity-event-result ${event.result.toLowerCase()}`}>{event.activityType === "masterwork" ? (event.drops.length > 1 ? `✦ ${event.drops.length} WEAPONS MASTERWORKED ✦` : "✦ FULLY MASTERWORKED ✦") : event.activityType === "legendary_achievement" ? `SOURCE COMPLETED · ${event.activity}` : event.activityType === "exotic_achievement" ? `CATEGORY COMPLETED · ${event.activity}` : event.result}</span>
+              {event.weapon&&<div className="global-activity-event-weapon global-drop-icons">{event.drops.map((weapon, index) => <FeedWeaponIcon key={index} name={weapon.name} adept={weapon.adept} image={getWeaponImage(weapon.name)} />)}</div>}
             
               </>)}
 </article>)}
