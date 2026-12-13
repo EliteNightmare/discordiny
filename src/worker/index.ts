@@ -3965,8 +3965,10 @@ app.get("/api/game/profile", async (c) => {
      RESPONSE
   ======================================================= */
 
+  const activityStats = await c.env.DB.prepare(`SELECT COUNT(*) AS runs, COUNT(DISTINCT date(created_at)) AS activeDays, COALESCE(SUM(CASE WHEN activity_type='raid' THEN 60 WHEN activity_type='dungeon' THEN 30 ELSE 0 END),0) AS activitySeconds FROM (SELECT DISTINCT activity_type,activity_name,result,created_at FROM global_activity_feed WHERE user_id=? AND activity_type IN ('raid','dungeon','strike','nightfall','gm','infiltration','showdown','crawl','pinnacle') AND UPPER(result) IN ('CLEAR','WIPE'))`).bind(session.user_id).first<{runs:number;activeDays:number;activitySeconds:number}>();
   return c.json({
     authenticated: true,
+    activityStats,
 
     user,
 
