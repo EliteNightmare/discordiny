@@ -10163,7 +10163,7 @@ app.get("/api/game/activity/feed", async (c) => {
   // Workers Cache API is per data center; it prevents repeated D1 reads within
   // a colo without sharing private profile/session information.
   const feedCache = caches.default;
-  const feedCacheKey = new Request(new URL("/__discordiny_cache/global_weapon_feed_v5", c.req.url).toString());
+  const feedCacheKey = new Request(new URL("/__discordiny_cache/global_weapon_feed_v6", c.req.url).toString());
   const cachedFeed = await feedCache.match(feedCacheKey);
   if (cachedFeed) {
     return c.json(await cachedFeed.json());
@@ -10225,15 +10225,20 @@ app.get("/api/game/activity/feed", async (c) => {
     events:
       (events.results ?? []).filter((event, index, all) => {
         // Ignore accidental double writes, not distinct legitimate drops.
-        const eventTime = Date.parse(event.created_at.replace(" ", "T") + (event.created_at.includes("Z") ? "" : "Z"));
+        const parseFeedTime = (value: string) => {
+          const iso = value.replace(" ", "T");
+          return Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(iso) ? iso : iso + "Z");
+        };
+        const eventTime = parseFeedTime(event.created_at);
         return !all.slice(0, index).some((previous) => {
-          const previousTime = Date.parse(previous.created_at.replace(" ", "T") + (previous.created_at.includes("Z") ? "" : "Z"));
-          return previous.user_id === event.user_id &&
+          const previousTime = parseFeedTime(previous.created_at);
+          return previous.id === event.id || (previous.user_id === event.user_id &&
+            previous.activity_type === event.activity_type &&
             previous.activity_name === event.activity_name &&
             previous.weapon_name === event.weapon_name &&
             previous.weapon_adept === event.weapon_adept &&
             previous.result === event.result &&
-            Math.abs(previousTime - eventTime) <= 2000;
+            Math.abs(previousTime - eventTime) <= 2000);
         });
       }).map(
         (event) => ({
