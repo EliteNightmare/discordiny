@@ -2454,3 +2454,11 @@
 .activities-screen .activities-endgame-list>summary:hover{background:#303c4b}
 .global-activity-feed .global-activity-event-weapon.global-drop-icons{display:flex;flex-wrap:wrap;gap:5px}
 @media(max-width:650px){.activities-screen .activities-endgame-group{grid-template-columns:repeat(2,minmax(0,1fr))}.activities-screen .activities-endgame-list{grid-column:1/-1}.activities-screen .activities-endgame-list>summary{min-height:38px}}
+
+.exploration-radar{display:inline-block;position:relative;width:30px;height:30px;flex:0 0 30px;border:1px solid currentColor;border-radius:50%;overflow:hidden;color:#a6c4d6;background:repeating-radial-gradient(circle,transparent 0 5px,#a6c4d633 6px 7px,transparent 8px 10px);vertical-align:middle}
+.exploration-radar i{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,transparent 0deg,transparent 270deg,#a6c4d655 359deg,#d7e9f4 360deg);animation:exploration-sweep 3s linear infinite}
+.exploration-radar b,.exploration-radar em{position:absolute;width:3px;height:3px;border-radius:50%;background:#d7e9f4;box-shadow:0 0 5px #a6c4d6;animation:exploration-signal 3s ease-in-out infinite}
+.exploration-radar b{top:7px;left:19px}.exploration-radar em{top:20px;left:8px;animation-delay:1.5s}
+@keyframes exploration-sweep{to{transform:rotate(360deg)}}
+@keyframes exploration-signal{0%,100%{opacity:.2}40%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.exploration-radar i,.exploration-radar b,.exploration-radar em{animation:none}}
