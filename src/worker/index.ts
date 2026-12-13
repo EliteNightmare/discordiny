@@ -9923,6 +9923,7 @@ app.post("/api/game/activity/run", async (c) => {
       },
 
       weaponCatalog.results ?? [],
+      c.env.DISCORDINY_ENV === "beta",
     );
 
   // Beta economy: 60% distributed across encounters, 40% for full completion.
@@ -9936,7 +9937,7 @@ app.post("/api/game/activity/run", async (c) => {
       for (const [key,total] of Object.entries(budget)) {
         const n=Math.max(1,result.totalEncounters);
         const portion=Math.floor(total*.6*(encounter.index+1)/n)-Math.floor(total*.6*encounter.index/n);
-        const amount=(encounter.cleared?portion:Math.floor(portion/2))+(result.fullClear && encounter.index===n-1 ? total-Math.floor(total*.6):0);
+        const amount=(encounter.cleared?portion:0)+(result.fullClear && encounter.index===n-1 ? total-Math.floor(total*.6):0);
         if(amount>0){encounter.rewards[key]=amount;result.rewards[key]=(result.rewards[key]??0)+amount;}
       }
     }
