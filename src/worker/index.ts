@@ -7266,6 +7266,7 @@ app.post(
             expired,
           );
 
+    if(c.env.DISCORDINY_ENV==="beta") delete finalResult.rewards["Lumia Leaves"];
     const writes =
       buildCrawlFinalWrites(
         c.env.DB,
@@ -7718,6 +7719,7 @@ app.post("/api/game/activity/run", async (c) => {
 
         ownedWeaponNames,
       );
+    if(c.env.DISCORDINY_ENV==="beta") delete result.rewards["Lumia Leaves"];
 
 
     /* =====================================================
@@ -8137,6 +8139,20 @@ app.post("/api/game/activity/run", async (c) => {
         );
 
     const rewardRoll = rollVanguardRewards(vanguardActivity.type);
+    if(c.env.DISCORDINY_ENV==="beta"){
+      delete rewardRoll.rewards["Lumia Leaves"];
+      if(vanguardActivity.type==="strike"){
+        rewardRoll.rewards["Enhancement Core"]*=2;
+        delete rewardRoll.rewards["Enhancement Prism"];
+      }else if(vanguardActivity.type==="nightfall"){
+        rewardRoll.rewards["Enhancement Prism"]*=4;
+        delete rewardRoll.rewards["Ascendant Alloy"];
+      }else{
+        delete rewardRoll.rewards["Synthweave"];
+        delete rewardRoll.rewards["Spoils of Conquest"];
+        rewardRoll.rewards["Enhancement Prism"]=50;
+      }
+    }
     const weapon = rollVanguardWeapon(
       weaponCatalog.results ?? [],
       ownedWeaponNames,
@@ -8558,6 +8574,7 @@ app.post("/api/game/activity/run", async (c) => {
 
         showdownWeaponCatalog.results ?? [],
       );
+    if(c.env.DISCORDINY_ENV==="beta") delete showdownResult.rewards["Lumia Leaves"];
 
 
     /* =====================================================
@@ -9310,6 +9327,7 @@ app.post("/api/game/activity/run", async (c) => {
         ownedWeaponNames,
       );
 
+    if(c.env.DISCORDINY_ENV==="beta") delete finalResult.rewards["Lumia Leaves"];
     const writes =
       buildCrawlFinalWrites(
         c.env.DB,
@@ -9497,7 +9515,7 @@ app.post("/api/game/activity/run", async (c) => {
 
   // Raid/dungeon timers are checked on the Worker, not just in React.
   // A pending run is tied to the authenticated player and activity.
-  const runDurationSeconds = activity.type === "raid" ? 60 : 30;
+  const runDurationSeconds = c.env.DISCORDINY_ENV === "beta" ? (activity.type === "raid" ? 180 : 120) : (activity.type === "raid" ? 60 : 30);
   const pendingRunKey = `__endgame_pending_${activity.id}`;
   if (body.phase === "start") {
     // Atomically reserve a single raid/dungeon run across all destinations and scopes.
@@ -9899,6 +9917,24 @@ app.post("/api/game/activity/run", async (c) => {
       weaponCatalog.results ?? [],
     );
 
+  // Beta economy: 60% distributed across encounters, 40% for full completion.
+  if (c.env.DISCORDINY_ENV === "beta") {
+    const budget: Record<string,number> = activity.type === "raid"
+      ? {"Glimmer":25000,"Synthweave":1000,"Spoils of Conquest":10000,"Enhancement Core":75,"Enhancement Prism":50}
+      : {"Glimmer":40000,"Armor Plating":6000,"Synthweave":8000,"Enhancement Core":50,"Enhancement Prism":25};
+    for (const key of Object.keys(result.rewards)) delete result.rewards[key];
+    for (const encounter of result.encounters) {
+      for (const key of Object.keys(encounter.rewards)) delete encounter.rewards[key];
+      for (const [key,total] of Object.entries(budget)) {
+        const n=Math.max(1,result.totalEncounters);
+        const portion=Math.floor(total*.6*(encounter.index+1)/n)-Math.floor(total*.6*encounter.index/n);
+        const amount=(encounter.cleared?portion:Math.floor(portion/2))+(result.fullClear && encounter.index===n-1 ? total-Math.floor(total*.6):0);
+        if(amount>0){encounter.rewards[key]=amount;result.rewards[key]=(result.rewards[key]??0)+amount;}
+      }
+    }
+    result.xp=result.fullClear?(activity.type==="raid"?75000:30000):0;
+  }
+
   // Determine featured status at the server-recorded start, including runs crossing reset.
   if (c.env.DISCORDINY_ENV === "beta") {
     const pool = activity.type === "raid" ? {...ACTIVITIES.raids, ...ACTIVITIES.daily.raids} : {...ACTIVITIES.dungeons, ...ACTIVITIES.daily.dungeons};
@@ -9937,6 +9973,7 @@ app.post("/api/game/activity/run", async (c) => {
       "Lumia Leaves",
       "Spoils of Conquest",
       "Synthweave",
+      "Armor Plating",
     ]);
 
   const upgradeMaterialNames =
@@ -10197,7 +10234,7 @@ app.post("/api/game/pinnacle/claim", async (c) => {
   const pool = kind==="raid" ? {...ACTIVITIES.raids,...ACTIVITIES.daily.raids} : {...ACTIVITIES.dungeons,...ACTIVITIES.daily.dungeons};
   const sources = [...new Set(Object.values(pool).map(a=>a.weapon_source))];
   const featured = new Set(getFeaturedEndgame(pool,day*86400).map(a=>a.weapon_source));
-  const candidates = await db.prepare("SELECT name,source FROM weapons WHERE source IN ("+sources.map(()=>"?").join(",")+") AND LOWER(TRIM(COALESCE(rarity,'')))='legendary' AND NOT EXISTS (SELECT 1 FROM player_weapons p WHERE p.user_id=? AND p.weapon_name=weapons.name)").bind(...sources,user).all<{name:string;source:string}>();
+  const candidates = await db.prepare("SELECT name,source FROM weapons WHERE source IN ("+sources.map(()=>"?").join(",")+") AND LOWER(TRIM(COALESCE(rarity,'')))='legendary' AND LOWER(name) NOT LIKE '%(adept)' AND NOT EXISTS (SELECT 1 FROM player_weapons p WHERE p.user_id=? AND p.weapon_name=weapons.name)").bind(...sources,user).all<{name:string;source:string}>();
   const all=candidates.results??[], preferred=all.filter(w=>featured.has(w.source)), eligible=preferred.length?preferred:all;
   const weapon=eligible.length?eligible[Math.floor(Math.random()*eligible.length)]:null;
   const leaves=(kind==="raid"?500:250)*(weapon?1:2);
@@ -10206,6 +10243,9 @@ app.post("/api/game/pinnacle/claim", async (c) => {
   const args=[user,day,kind,token] as const;
   const writes=[db.prepare("INSERT OR IGNORE INTO pinnacle_claims(user_id,day,kind,token) SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM pinnacle_clears WHERE user_id=? AND day=? AND kind=?)>=3").bind(...args,user,day,kind),
     db.prepare("INSERT INTO player_currencies(user_id,currency_name,amount) SELECT ?,'Lumia Leaves',? WHERE "+guard+" ON CONFLICT(user_id,currency_name) DO UPDATE SET amount=amount+excluded.amount").bind(user,leaves,...args)];
+  const bonus: Record<string,number> = kind==="raid"?{"Spoils of Conquest":25000,"Glimmer":50000}:{"Armor Plating":15000,"Synthweave":20000,"Glimmer":100000};
+  for(const [name,amount] of Object.entries(bonus)) writes.push(db.prepare("INSERT INTO player_currencies(user_id,currency_name,amount) SELECT ?,?,? WHERE "+guard+" ON CONFLICT(user_id,currency_name) DO UPDATE SET amount=amount+excluded.amount").bind(user,name,amount,...args));
+  if(kind==="raid") writes.push(db.prepare("UPDATE player_profiles SET exp=exp+150000 WHERE user_id=? AND "+guard).bind(user,...args));
   if (weapon) writes.push(db.prepare("INSERT OR IGNORE INTO player_weapons(user_id,weapon_name,masterwork) SELECT ?,?,0 WHERE "+guard).bind(user,weapon.name,...args));
   const results=await db.batch(writes);
   if (!results[0].meta.changes) return c.json({error:"Cache already claimed or incomplete"},409);
