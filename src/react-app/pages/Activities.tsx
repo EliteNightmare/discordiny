@@ -1025,6 +1025,7 @@ export default function Activities() {
     null,
   );
 
+  const [endgameSlots,setEndgameSlots]=useState<(Activity|null)[]>([null,null,null,null]);
   const [timedActivities, setTimedActivities] = useState<Activity[]>([]);
   const [timedProgress, setTimedProgress] = useState<Record<string, { remaining: number; percentage: number; checkpoints: number; total: number }>>({});
   const timedStorageKey = "discordiny:timed-activities:v2";
@@ -1719,7 +1720,10 @@ export default function Activities() {
       return;
     }
 
-    if (data?.activeEndgame && ["raid","dungeon"].includes(activity.type) && data.activeEndgame.id!==activity.id) return;
+    if(data?.featuredEndgame&&["raid","dungeon"].includes(activity.type)){
+      setEndgameSlots(current=>{if(current.some(a=>a?.id===activity.id))return current;const offset=activity.type==="raid"?0:2;const index=current[offset]===null?offset:current[offset+1]===null?offset+1:-1;if(index<0)return current;return current.map((a,i)=>i===index?activity:a);});
+      return;
+    }
     if (!data?.featuredEndgame && (activity.type === "raid" || activity.type === "dungeon")) {
       startTimedActivity(activity);
       return;
@@ -2315,7 +2319,6 @@ export default function Activities() {
 
               {/* VANGUARD */}
 
-              {data.featuredEndgame && <div className="director-endgame-slot"><strong>ENDGAME SLOT · {data.activeEndgame?"1/1":"0/1"}</strong>{data.activeEndgame ? <button type="button" onClick={()=>{const active=[...(data.endgameDirectory?.raids??[]),...(data.endgameDirectory?.dungeons??[])].find(a=>a.id===data.activeEndgame?.id);if(active)openEndgameActivity(active);}}>RESUME {([... (data.endgameDirectory?.raids??[]),...(data.endgameDirectory?.dungeons??[])].find(a=>a.id===data.activeEndgame?.id)?.name??"ACTIVITY").toUpperCase()}</button>:<small>One raid or dungeon at a time</small>}</div>}
               <div className="director-operation-columns"><section className="activities-section">
                 <div className="activities-section-heading">
                   <div>
@@ -2657,11 +2660,12 @@ export default function Activities() {
                     <div key={kind} className="activities-endgame-group">
                     <div className="activities-section-heading"><h2>{kind === "raids" ? "Raids" : "Dungeons"}</h2><p className="activities-heading-timer"><AnimatedClock />{formatRotationTime(Math.max(0, (data.featuredEndgame?.remainingSeconds ?? 0) - clock))}</p></div>
                     <div className="activities-grid activities-grid-three">
-                      {data.featuredEndgame?.[kind].map(activity => <ActivityCard key={activity.id} label={data.activeEndgame?.id===activity.id?"ACTIVE · RESUME":"FEATURED · 2× MATERIALS"} disabled={!!data.activeEndgame&&data.activeEndgame.id!==activity.id} activity={activity} backgroundImage={getActivityBanner(activity)} onClick={() => openEndgameActivity(activity)} />)}
+                      {data.featuredEndgame?.[kind].map(activity => <ActivityCard key={activity.id} label={endgameSlots.some(a=>a?.id===activity.id)?"IN SLOT":"FEATURED · 2× MATERIALS"} disabled={endgameSlots.some(a=>a?.id===activity.id)||endgameSlots.filter(a=>a?.type===activity.type).length>=2} activity={activity} backgroundImage={getActivityBanner(activity)} onClick={() => openEndgameActivity(activity)} />)}
                     </div>
                     <button type="button" className="director-directory-button" onClick={() => setDirectoryKind(kind)}>{kind === "raids" ? "All Raids" : "All Dungeons"} · {data.endgameDirectory![kind].length}<span aria-hidden="true"> ↗</span></button>
                     </div>
                   ))}
+                <div className="director-active-endgame"><h2>Active Endgame</h2><div className="director-active-grid">{endgameSlots.map((activity,index)=><div className="director-active-slot" key={index}><small>{index<2?"RAID":"DUNGEON"} SLOT {index%2+1}</small>{activity?<ActivityRunModal key={activity.id} inline betaEndgame featured={!!data.featuredEndgame?.[index<2?"raids":"dungeons"].some(a=>a.id===activity.id)} activity={activity} backgroundImage={getActivityBanner(activity)} onClose={()=>setEndgameSlots(current=>current.map((a,i)=>i===index?null:a))} onEncounterLoot={materials=>setEncounterDrops(current=>[...current,{id:++lootDropCounter.current,loot:{weapons:[],materials,xp:0}}])} onFinished={loot=>{setLootDrop({id:++lootDropCounter.current,loot,before:beforeLevelRef.current});void loadActivities();void loadGlobalActivityFeed();}}/>:<p>Available · select an activity</p>}</div>)}</div></div>
                 </section>
               ) : (
 
@@ -3023,7 +3027,7 @@ export default function Activities() {
           <div className="director-directory-grid">
             {[...data.endgameDirectory[directoryKind]].sort((a,b) => Number(!!data.featuredEndgame?.[directoryKind].some(f => f.id === b.id)) - Number(!!data.featuredEndgame?.[directoryKind].some(f => f.id === a.id))).map(activity => {
               const featured = data.featuredEndgame?.[directoryKind].some(f => f.id === activity.id);
-              return <ActivityCard key={activity.id} disabled={!!data.activeEndgame&&data.activeEndgame.id!==activity.id} label={data.activeEndgame?.id===activity.id?"ACTIVE · RESUME":featured ? "FEATURED · 2× MATERIALS" : directoryKind === "raids" ? "RAID" : "DUNGEON"} activity={activity} backgroundImage={getActivityBanner(activity)} onClick={() => { directoryRef.current?.close(); setDirectoryKind(null); openEndgameActivity(activity); }} />;
+              return <ActivityCard key={activity.id} disabled={endgameSlots.some(a=>a?.id===activity.id)||endgameSlots.filter(a=>a?.type===activity.type).length>=2} label={endgameSlots.some(a=>a?.id===activity.id)?"IN SLOT":featured ? "FEATURED · 2× MATERIALS" : directoryKind === "raids" ? "RAID" : "DUNGEON"} activity={activity} backgroundImage={getActivityBanner(activity)} onClick={() => { directoryRef.current?.close(); setDirectoryKind(null); openEndgameActivity(activity); }} />;
             })}
           </div>
         </dialog>
