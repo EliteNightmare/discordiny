@@ -1029,7 +1029,13 @@ export default function Activities() {
   const [timedProgress, setTimedProgress] = useState<Record<string, { remaining: number; percentage: number; checkpoints: number; total: number }>>({});
   const timedStorageKey = "discordiny:timed-activities:v2";
   useEffect(() => {
-    if (!data || data.featuredEndgame) return;
+    if (!data) return;
+    if (data.featuredEndgame) {
+      setTimedActivities([]);
+      setTimedProgress({});
+      try { localStorage.removeItem(timedStorageKey); } catch { /* optional storage */ }
+      return;
+    }
     try {
       const saved = JSON.parse(localStorage.getItem(timedStorageKey) || "[]") as Array<{id: string; expires: number}>;
       const active = saved.filter(entry => entry.expires > Date.now() - 300000);
@@ -1039,7 +1045,7 @@ export default function Activities() {
         return additions.length ? [...current, ...additions] : current;
       });
     } catch { /* local storage may be unavailable */ }
-  }, [data?.current.raid?.id, data?.current.dungeon?.id, data?.rotation.dailyRaid.activity?.id, data?.rotation.dailyDungeon.activity?.id]);
+  }, [!!data?.featuredEndgame, data?.current.raid?.id, data?.current.dungeon?.id, data?.rotation.dailyRaid.activity?.id, data?.rotation.dailyDungeon.activity?.id]);
 
   function startTimedActivity(activity: Activity) {
     setTimedActivities(current => current.some(item => item.id === activity.id)
@@ -2651,7 +2657,7 @@ export default function Activities() {
                     <div key={kind} className="activities-endgame-group">
                     <div className="activities-section-heading"><h2>{kind === "raids" ? "Raids" : "Dungeons"}</h2><p className="activities-heading-timer"><AnimatedClock />{formatRotationTime(Math.max(0, (data.featuredEndgame?.remainingSeconds ?? 0) - clock))}</p></div>
                     <div className="activities-grid activities-grid-three">
-                      {data.featuredEndgame?.[kind].map(activity => <ActivityCard key={activity.id} label={data.activeEndgame?.id===activity.id?"ACTIVE · RESUME":"FEATURED · 2× MATERIALS"} disabled={!!data.activeEndgame&&data.activeEndgame.id!==activity.id} activity={activity} backgroundImage={getActivityBanner(activity)} progress={timedProgress[String(activity.id)]} onClick={() => openEndgameActivity(activity)} />)}
+                      {data.featuredEndgame?.[kind].map(activity => <ActivityCard key={activity.id} label={data.activeEndgame?.id===activity.id?"ACTIVE · RESUME":"FEATURED · 2× MATERIALS"} disabled={!!data.activeEndgame&&data.activeEndgame.id!==activity.id} activity={activity} backgroundImage={getActivityBanner(activity)} onClick={() => openEndgameActivity(activity)} />)}
                     </div>
                     <button type="button" className="director-directory-button" onClick={() => setDirectoryKind(kind)}>{kind === "raids" ? "All Raids" : "All Dungeons"} · {data.endgameDirectory![kind].length}<span aria-hidden="true"> ↗</span></button>
                     </div>
@@ -2926,7 +2932,7 @@ export default function Activities() {
         />
       )}
 
-      {timedActivities.map(activity => (
+      {!data.featuredEndgame && timedActivities.map(activity => (
         <EndgameProgressBar
           key={activity.id}
           activity={activity}
@@ -3017,7 +3023,7 @@ export default function Activities() {
           <div className="director-directory-grid">
             {[...data.endgameDirectory[directoryKind]].sort((a,b) => Number(!!data.featuredEndgame?.[directoryKind].some(f => f.id === b.id)) - Number(!!data.featuredEndgame?.[directoryKind].some(f => f.id === a.id))).map(activity => {
               const featured = data.featuredEndgame?.[directoryKind].some(f => f.id === activity.id);
-              return <ActivityCard key={activity.id} disabled={!!data.activeEndgame&&data.activeEndgame.id!==activity.id} label={data.activeEndgame?.id===activity.id?"ACTIVE · RESUME":featured ? "FEATURED · 2× MATERIALS" : directoryKind === "raids" ? "RAID" : "DUNGEON"} activity={activity} backgroundImage={getActivityBanner(activity)} progress={timedProgress[String(activity.id)]} onClick={() => { directoryRef.current?.close(); setDirectoryKind(null); openEndgameActivity(activity); }} />;
+              return <ActivityCard key={activity.id} disabled={!!data.activeEndgame&&data.activeEndgame.id!==activity.id} label={data.activeEndgame?.id===activity.id?"ACTIVE · RESUME":featured ? "FEATURED · 2× MATERIALS" : directoryKind === "raids" ? "RAID" : "DUNGEON"} activity={activity} backgroundImage={getActivityBanner(activity)} onClick={() => { directoryRef.current?.close(); setDirectoryKind(null); openEndgameActivity(activity); }} />;
             })}
           </div>
         </dialog>
