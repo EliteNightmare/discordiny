@@ -157,7 +157,7 @@ function Profile(){
     </header>
     {error&&<div className="travel-error" role="alert">{error}</div>}
     <div className="profile-duo">
-      <section className="profile-block guardian-level"><div className="profile-block-header"><div><div className="profile-eyebrow">PROGRESSION</div><h2>Level {fmt(data.level.current)}</h2></div><span className="profile-chip">NO LEVEL CAP</span></div>
+      <section className="profile-block guardian-level"><div className="profile-block-header"><div><div className="profile-eyebrow">PROGRESSION</div><h2>Level {fmt(data.level.current)}</h2></div></div>
         <div className="xp-header"><span>XP TO LEVEL {fmt(data.level.current+1)}</span><span>{fmt(data.level.currentXp)} / {fmt(data.level.nextXp)}</span></div>
         <div className="xp-bar"><div className="xp-bar-fill" style={{width:`${Math.min(100,Math.max(0,data.level.percentage))}%`}}/></div>
         <div className="guardian-metrics"><div><span>TOTAL XP</span><strong>{fmt(data.level.totalXp)}</strong></div><div><span>LEVEL POWER</span><strong>+{fmt(data.power.breakdown.level)}</strong></div></div>
@@ -167,7 +167,7 @@ function Profile(){
         <div className="guardian-metrics power-metrics">{Object.entries(data.power.breakdown).map(([key,value])=><div key={key}><span>{pretty(key)}</span><strong>{fmt(value)}</strong></div>)}</div>
       </section>
     </div>
-    <section className="profile-block travel-director"><div className="profile-block-header"><div><div className="profile-eyebrow">DESTINATION DIRECTOR</div><h2>Travel</h2></div><span className="profile-chip">CURRENT: {data.profile.zone}</span></div>
+    <section className="profile-block travel-director"><div className="profile-block-header"><div><div className="profile-eyebrow">DESTINATION DIRECTOR</div><h2>Travel</h2></div></div>
       <button className="travel-director-trigger" type="button" aria-expanded={travelOpen} onClick={()=>setTravelOpen(open=>!open)}>
         <span className="travel-trigger-image" style={{backgroundImage:`linear-gradient(90deg,rgba(5,12,22,.1),rgba(5,12,22,.85)),url("${destinationImage(data.profile.zone)}")`}}/>
         <span className="travel-trigger-copy"><small>CURRENT DESTINATION</small><strong>{data.profile.zone}</strong><em>{travelOpen?"CLOSE DIRECTOR ↑":"SELECT DESTINATION ↓"}</em></span>
@@ -177,15 +177,16 @@ function Profile(){
       </button>)}</div>
       <div className="travel-director-footer"><span>{traveling?"Traveling…":"Select a destination to travel immediately."}</span></div></div>}
     </section>
-    <section className="profile-block"><div className="profile-block-header"><div><div className="profile-eyebrow">WALLET</div><h2>All Currencies</h2></div><span className="profile-chip">{currencies.length} TYPES</span></div>
+    <div className="profile-duo profile-resource-duo"><section className="profile-block"><div className="profile-block-header"><div><div className="profile-eyebrow">WALLET</div><h2>All Currencies</h2></div></div>
       {currencies.length?<div className="currency-grid">{currencies.map(([name,amount])=><div className="currency-card" key={name}><div className="currency-card-label">{CURRENCY_ICONS[name]?<img className="currency-icon" src={CURRENCY_ICONS[name]} alt=""/>:<span className="currency-fallback">◆</span>}<span className="currency-name">{name}</span></div><strong>{fmt(amount)}</strong></div>)}</div>:<p className="profile-help">No currency balances recorded.</p>}
     </section>
-    <div className="profile-duo"><section className="profile-block"><div className="profile-block-header"><div><div className="profile-eyebrow">RESOURCES</div><h2>Upgrade Materials</h2></div><span className="profile-chip">{materials.length} TYPES</span></div>
+    <section className="profile-block"><div className="profile-block-header"><div><div className="profile-eyebrow">RESOURCES</div><h2>Upgrade Materials</h2></div></div>
       {materials.length?<div className="currency-grid">{materials.map(([name,amount])=><div className="currency-card" key={name}><span className="currency-card-label">{getUpgradeMaterialIcon(name) && <img className="currency-icon" src={getUpgradeMaterialIcon(name)} alt="" loading="lazy" />}<span className="currency-name">{pretty(name)}</span></span><strong>{fmt(amount)}</strong></div>)}</div>:<p className="profile-help">No upgrade materials recorded.</p>}
     </section>
-    <section className="profile-block"><div className="profile-block-header"><div><div className="profile-eyebrow">GUARDIAN STATISTICS</div><h2>Playtime &amp; Activity</h2></div><span className="profile-chip">ESTIMATED</span></div>
+    </div>
+    <section className="profile-block"><div className="profile-block-header"><div><div className="profile-eyebrow">GUARDIAN STATISTICS</div><h2>Playtime &amp; Activity</h2></div></div>
       <div className="guardian-metrics power-metrics"><div><span>RECORDED ACTIVITY TIME</span><strong>{data.activityStats ? Math.floor(data.activityStats.activitySeconds/3600)+"h "+Math.floor(data.activityStats.activitySeconds%3600/60)+"m" : "—"}</strong></div><div><span>ACTIVE DAYS</span><strong>{data.activityStats ? fmt(data.activityStats.activeDays) : "—"}</strong></div><div><span>RECORDED RUNS</span><strong>{data.activityStats ? fmt(data.activityStats.runs) : "—"}</strong></div></div><p className="profile-help">Estimated from recorded raid and dungeon durations. Active days and runs include other recorded activities.</p>
-    </section></div></div>
+    </section></div>
     <aside ref={globalFeedRef} className="global-activity-feed profile-live-feed" aria-label="Global announcements">
       <div className="global-activity-feed-inner">
         <div className="global-activity-feed-heading"><span>LIVE ANNOUNCEMENTS</span><h2>Global Announcements</h2></div>
