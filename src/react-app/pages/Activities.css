@@ -2442,3 +2442,15 @@
 .global-drop-message strong{color:inherit;font-weight:650}
 .global-drop-icon{display:inline-block;width:19px;height:19px;object-fit:contain;vertical-align:middle;border-radius:2px}
 .global-drop-line .global-activity-event-time{flex:0 0 auto;font-size:.58rem;white-space:nowrap;line-height:1.8}
+
+/* Featured-first Director: compact artwork tiles and directory tile. */
+.activities-screen .activities-endgame-group{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:12px;align-items:stretch}
+.activities-screen .activities-endgame-group>.activities-section-heading{grid-column:1/-1;margin:0}
+.activities-screen .activities-endgame-group>.activities-grid{grid-column:span 2;grid-template-columns:repeat(2,minmax(0,1fr))}
+.activities-screen .activities-endgame-list{min-width:0;align-self:stretch}
+.activities-screen .activities-endgame-list>summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:center;min-height:84px;padding:8px;border:1px solid #485363;border-radius:6px;background:#202936;font-weight:700;font-size:.8rem;text-align:center}
+.activities-screen .activities-endgame-list[open]{grid-column:1/-1}
+.activities-screen .activities-endgame-list[open]>.activities-grid{margin-top:7px}
+.activities-screen .activities-endgame-list>summary:hover{background:#303c4b}
+.global-activity-feed .global-activity-event-weapon.global-drop-icons{display:flex;flex-wrap:wrap;gap:5px}
+@media(max-width:650px){.activities-screen .activities-endgame-group{grid-template-columns:repeat(2,minmax(0,1fr))}.activities-screen .activities-endgame-list{grid-column:1/-1}.activities-screen .activities-endgame-list>summary{min-height:38px}}
