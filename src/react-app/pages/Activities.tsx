@@ -2952,12 +2952,19 @@ export default function Activities() {
                         event,
                       ) => (
                         <article
-                          className={`global-activity-event${event.activityType === "exotic_achievement" ? " global-activity-event-exotic" : event.activityType === "legendary_achievement" ? " global-activity-event-legendary" : event.activityType === "masterwork" ? " global-activity-event-achievement" : event.weapon?.adept ? " global-activity-event-adept" : ""}`}
+                          className={`global-activity-event${event.activityType === "exotic_achievement" ? " global-activity-event-exotic" : event.activityType === "legendary_achievement" ? " global-activity-event-legendary" : event.activityType === "masterwork" ? " global-activity-event-achievement" : event.weapon ? " global-activity-event-drop" : ""}`}
                           key={
                             event.id
                           }
                         >
-                          <div className="global-activity-event-top">
+                          {event.weapon && !["masterwork", "legendary_achievement", "exotic_achievement"].includes(event.activityType) ? (
+                <div className="global-drop-line">
+                  {event.avatarUrl && <img className="global-activity-event-avatar" src={event.avatarUrl} alt="" />}
+                  <span className="global-drop-message"><strong>{event.player}</strong> dropped {getWeaponImage(event.weapon.name) && <img className="global-drop-icon" src={getWeaponImage(event.weapon.name)} alt="" />} <strong>{event.weapon.name}{event.weapon.adept && !/\((adept|timelost|harrowed)\)/i.test(event.weapon.name) ? " (Adept)" : ""}</strong> from {event.activity}!</span>
+                  <span className="global-activity-event-time">{formatFeedTime(event.createdAt, feedClock)}</span>
+                </div>
+              ) : (<>
+<div className="global-activity-event-top">
                             <div className="global-activity-event-player-row">
                               {event.avatarUrl && (
                                 <img
@@ -3046,7 +3053,9 @@ export default function Activities() {
                               </div>
                             </div>
                           )}
-                        </article>
+                        
+              </>)}
+</article>
                       ),
                     )}
                   </div>
