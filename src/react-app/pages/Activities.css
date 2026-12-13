@@ -2488,3 +2488,14 @@
 .activities-screen .activities-endgame-group>.activities-section-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .activities-screen .activities-endgame-group .activities-heading-timer{margin:0;white-space:nowrap}
 @media(max-width:520px){.activities-screen .director-operation-columns,.activities-screen .activities-endgame-directory{padding-inline:0;row-gap:16px}.activities-screen .director-operation-columns .activity-dashboard-card,.activities-screen .activities-endgame-group .activity-dashboard-card,.activities-screen .director-directory-button{width:100%}}
+
+.director-pinnacle-caches{display:grid;gap:8px;margin-bottom:20px}
+.director-cache-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.director-cache-heading h2{font-size:1rem;margin:0}
+.director-cache-card{display:grid;gap:5px;padding:10px;border:1px solid #485363;border-radius:6px;background:#202936}
+.director-cache-card small,.director-cache-heading small{font-size:.7rem;color:#bac6d5}
+.director-cache-card progress{width:100%;height:6px;accent-color:#b8cce1}
+.director-cache-card button{border:1px solid #58687a;border-radius:4px;background:#303e4d;color:#e5edf5;padding:6px;font-size:.7rem;cursor:pointer}
+.director-cache-card button:disabled{opacity:.5;cursor:default}
+.global-activity-feed-inner:has(.director-pinnacle-caches){display:flex;flex-direction:column;max-height:100%;overflow:auto}
+.global-activity-feed-inner:has(.director-pinnacle-caches) .global-activity-feed-events{flex:1;min-height:120px;overflow-y:auto}
