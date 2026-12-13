@@ -1706,7 +1706,7 @@ export default function Activities() {
       return;
     }
 
-    if (activity.type === "raid" || activity.type === "dungeon") {
+    if (!data?.featuredEndgame && (activity.type === "raid" || activity.type === "dungeon")) {
       startTimedActivity(activity);
       return;
     }
@@ -2939,8 +2939,10 @@ export default function Activities() {
           }}
         />
       ))}
-      {selectedEndgameActivity && !["raid", "dungeon"].includes(selectedEndgameActivity.type) && (
+      {selectedEndgameActivity && (data.featuredEndgame || !["raid", "dungeon"].includes(selectedEndgameActivity.type)) && (
         <ActivityRunModal
+          betaEndgame={!!data.featuredEndgame}
+          featured={!!data.featuredEndgame?.[selectedEndgameActivity.type==="raid"?"raids":"dungeons"].some(a=>a.id===selectedEndgameActivity.id)}
           activity={
             selectedEndgameActivity
           }
