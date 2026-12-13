@@ -981,6 +981,9 @@ export default function Activities() {
   
   const [savingClaimTimer, setSavingClaimTimer] = useState(false);
   const [claimTimerError, setClaimTimerError] = useState('');
+  const [directoryKind, setDirectoryKind] = useState<'raids' | 'dungeons' | null>(null);
+  const directoryRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => { const dialog = directoryRef.current; if (directoryKind && dialog && !dialog.open) dialog.showModal(); }, [directoryKind]);
 
   const [
     travelOpen,
@@ -2293,7 +2296,7 @@ export default function Activities() {
 
               {/* VANGUARD */}
 
-              <section className="activities-section">
+              <div className="director-operation-columns"><section className="activities-section">
                 <div className="activities-section-heading">
                   <div>
                     <span>
@@ -2625,6 +2628,7 @@ export default function Activities() {
               </section>
 
 
+              </div>
               {/* DESTINATION DUNGEON / RAID */}
               {data.endgameDirectory ? (
                 <section className="activities-section activities-endgame-directory">
@@ -2634,12 +2638,7 @@ export default function Activities() {
                     <div className="activities-grid activities-grid-three">
                       {data.featuredEndgame?.[kind].map(activity => <ActivityCard key={activity.id} label="FEATURED · 2× MATERIALS" activity={activity} backgroundImage={getActivityBanner(activity)} progress={timedProgress[String(activity.id)]} onClick={() => openEndgameActivity(activity)} />)}
                     </div>
-                    <details className="activities-endgame-list">
-                      <summary>{kind === "raids" ? "All Raids" : "All Dungeons"} · {data.endgameDirectory![kind].filter(a => !data.featuredEndgame?.[kind].some(f => f.id === a.id)).length}</summary>
-                      <div className="activities-grid activities-grid-three">
-                        {data.endgameDirectory![kind].filter(a => !data.featuredEndgame?.[kind].some(f => f.id === a.id)).map(activity => <ActivityCard key={activity.id} label={kind === "raids" ? "RAID" : "DUNGEON"} activity={activity} backgroundImage={getActivityBanner(activity)} progress={timedProgress[String(activity.id)]} onClick={() => openEndgameActivity(activity)} />)}
-                      </div>
-                    </details>
+                    <button type="button" className="director-directory-button" onClick={() => setDirectoryKind(kind)}>{kind === "raids" ? "All Raids" : "All Dungeons"} · {data.endgameDirectory![kind].length}<span aria-hidden="true"> ↗</span></button>
                     </div>
                   ))}
                 </section>
@@ -2975,6 +2974,17 @@ export default function Activities() {
             void loadGlobalActivityFeed();
           }}
         />
+      )}
+      {directoryKind && data.endgameDirectory && (
+        <dialog ref={directoryRef} className="director-directory-dialog" onClose={() => setDirectoryKind(null)} onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
+          <div className="director-directory-header"><h2>{directoryKind === "raids" ? "All Raids" : "All Dungeons"}</h2><button type="button" onClick={() => directoryRef.current?.close()} aria-label="Close directory">✕</button></div>
+          <div className="director-directory-grid">
+            {[...data.endgameDirectory[directoryKind]].sort((a,b) => Number(!!data.featuredEndgame?.[directoryKind].some(f => f.id === b.id)) - Number(!!data.featuredEndgame?.[directoryKind].some(f => f.id === a.id))).map(activity => {
+              const featured = data.featuredEndgame?.[directoryKind].some(f => f.id === activity.id);
+              return <ActivityCard key={activity.id} label={featured ? "FEATURED · 2× MATERIALS" : directoryKind === "raids" ? "RAID" : "DUNGEON"} activity={activity} backgroundImage={getActivityBanner(activity)} progress={timedProgress[String(activity.id)]} onClick={() => { directoryRef.current?.close(); setDirectoryKind(null); openEndgameActivity(activity); }} />;
+            })}
+          </div>
+        </dialog>
       )}
     </div>
   );
