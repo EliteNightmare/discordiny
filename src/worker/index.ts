@@ -10252,13 +10252,15 @@ app.post("/api/game/pinnacle/claim", async (c) => {
   const args=[user,day,kind,token] as const;
   const writes=[db.prepare("INSERT OR IGNORE INTO pinnacle_claims(user_id,day,kind,token) SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM pinnacle_clears WHERE user_id=? AND day=? AND kind=?)>=3").bind(...args,user,day,kind),
     db.prepare("INSERT INTO player_currencies(user_id,currency_name,amount) SELECT ?,'Lumia Leaves',? WHERE "+guard+" ON CONFLICT(user_id,currency_name) DO UPDATE SET amount=amount+excluded.amount").bind(user,leaves,...args)];
-  const bonus: Record<string,number> = kind==="raid"?{"Spoils of Conquest":25000,"Glimmer":50000}:{"Armor Plating":15000,"Synthweave":20000,"Glimmer":100000};
+  const roll = (min:number,max:number) => min+Math.floor(Math.random()*(max-min+1));
+  const bonus: Record<string,number> = kind==="raid"?{"Spoils of Conquest":roll(20000,30000),"Glimmer":roll(40000,60000)}:{"Armor Plating":roll(12000,18000),"Synthweave":roll(16000,24000),"Glimmer":roll(80000,120000)};
+  const xp=kind==="raid"?roll(120000,180000):0;
   for(const [name,amount] of Object.entries(bonus)) writes.push(db.prepare("INSERT INTO player_currencies(user_id,currency_name,amount) SELECT ?,?,? WHERE "+guard+" ON CONFLICT(user_id,currency_name) DO UPDATE SET amount=amount+excluded.amount").bind(user,name,amount,...args));
-  if(kind==="raid") writes.push(db.prepare("UPDATE player_profiles SET exp=exp+150000 WHERE user_id=? AND "+guard).bind(user,...args));
+  if(kind==="raid") writes.push(db.prepare("UPDATE player_profiles SET exp=exp+? WHERE user_id=? AND "+guard).bind(xp,user,...args));
   if (weapon) writes.push(db.prepare("INSERT OR IGNORE INTO player_weapons(user_id,weapon_name,masterwork) SELECT ?,?,0 WHERE "+guard).bind(user,weapon.name,...args));
   const results=await db.batch(writes);
   if (!results[0].meta.changes) return c.json({error:"Cache already claimed or incomplete"},409);
-  return c.json({success:true,leaves,weapon:weapon?.name??null});
+  return c.json({success:true,leaves,weapon:weapon?.name??null,materials:bonus,xp});
 });
 
 app.get("/api/game/activity/feed", async (c) => {
