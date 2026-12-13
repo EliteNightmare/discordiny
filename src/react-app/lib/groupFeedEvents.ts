@@ -8,7 +8,7 @@ export function groupFeedEvents<T extends Event>(events: readonly T[]) {
     if (seen.has(event.id)) continue;
     seen.add(event.id);
     const previous = groups[groups.length-1];
-    if (previous && isDrop(event) && isDrop(previous) && previous.player === event.player && previous.avatarUrl === event.avatarUrl && previous.activity === event.activity && previous.activityType === event.activityType && Math.abs(time(previous.createdAt)-time(event.createdAt)) <= 600000) {
+    if (previous && ((isDrop(event) && isDrop(previous) && previous.activity === event.activity && previous.activityType === event.activityType) || (event.activityType === "masterwork" && previous.activityType === "masterwork" && !!event.weapon && !!previous.weapon)) && previous.player === event.player && previous.avatarUrl === event.avatarUrl && Math.abs(time(previous.createdAt)-time(event.createdAt)) <= 600000) {
       previous.drops.push(event.weapon! as NonNullable<T["weapon"]>);
     } else {
       groups.push({...event,drops: event.weapon ? [event.weapon as NonNullable<T["weapon"]>] : []});
