@@ -2012,10 +2012,7 @@ export default function Activities() {
     (event) => Boolean(event.weapon?.name?.trim()) || event.activityType === "legendary_achievement" || event.activityType === "exotic_achievement",
   );
 
-  const visibleGlobalActivityEvents =
-    isMobileFeed
-      ? weaponDropEvents.slice(0, 5)
-      : weaponDropEvents;
+  const visibleGlobalActivityEvents = weaponDropEvents.slice(0, 10);
 
   return (
     <div className="activities-screen">
