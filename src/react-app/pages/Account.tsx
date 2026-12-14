@@ -159,6 +159,9 @@ export default function Account() {
     loadAccount();
   }, []);
 
+  const [tracker,setTracker]=useState<{state?:{synced:number|null;characters:number;error:string|null};total:number;recent:{instance:string;mode:number;period:string;completed:number}[]}|null>(null);
+  const [trackerError,setTrackerError]=useState("");
+  useEffect(()=>{if(!bungieAccount){setTracker(null);return;}let alive=true;let busy=false;const refresh=async()=>{if(busy)return;busy=true;try{const response=await fetch("/api/bungie/tracker",{credentials:"include"});if(!response.ok)throw Error("Tracker unavailable");const data=await response.json();if(alive){setTracker(data.linked?data:null);setTrackerError("");}}catch{if(alive)setTrackerError("Tracker unavailable. Retrying in one minute.");}finally{busy=false;}};void refresh();const timer=window.setInterval(refresh,60000);return()=>{alive=false;clearInterval(timer);};},[bungieAccount]);
   if (loading) {
     return (
       <>
@@ -301,9 +304,11 @@ export default function Account() {
                   <small>LINKING BENEFITS · UPCOMING</small>
                   {["Character detection","Activity history synchronization","Major Armory evolutions","Verified Destiny 2 statistics","D2 → Discordiny Activity Rewards"].map(benefit=><div key={benefit}><span aria-hidden="true">✓</span>{benefit}</div>)}
                 </div>
-                {!bungieLoading&&(bungieAccount?<button className="account-link-button account-bungie-disconnect" type="button" onClick={unlinkBungieAccount} disabled={unlinking}>{unlinking?"Disconnecting…":"Disconnect Bungie account"}</button>:<button className="account-link-button account-bungie-connect" type="button" onClick={linkBungieAccount}>CONNECT BUNGIE ACCOUNT</button>)}
+                {!betaHost&&!bungieLoading&&(bungieAccount?<button className="account-link-button account-bungie-disconnect" type="button" onClick={unlinkBungieAccount} disabled={unlinking}>{unlinking?"Disconnecting…":"Disconnect Bungie account"}</button>:<button className="account-link-button account-bungie-connect" type="button" onClick={linkBungieAccount}>CONNECT BUNGIE ACCOUNT</button>)}
+                {betaHost&&<a href="https://discordiny.com/account">Manage Bungie linking on the main website</a>}
                 <small className="account-bungie-security">Secure authentication through Bungie.net</small>
               </div>
+              {bungieAccount&&<div className="account-bungie-card" style={{marginTop:12}}><h2>DESTINY 2 ACTIVITY TRACKER</h2><p>Refreshes every 60 seconds while this page is open.</p>{trackerError&&<p role="status">{trackerError}</p>}{tracker?<><div className="account-bungie-benefits"><div>Characters detected: {tracker.state?.characters??0}</div><div>Tracked activities: {tracker.total}</div><div>Last synchronized: {tracker.state?.synced?new Date(tracker.state.synced).toLocaleString():"Pending"}</div></div>{tracker.state?.error&&<p role="status">{tracker.state.error}</p>}<small>RECENT VERIFIED ACTIVITIES</small>{tracker.recent.map(a=><div className="account-information-item" key={a.instance}><div className="account-information-text"><strong>{({2:"Story",3:"Strike",4:"Raid",5:"Crucible",6:"Patrol",7:"All PvE",46:"Scored Nightfall",63:"Gambit",82:"Dungeon",84:"Trials of Osiris",92:"Dares of Eternity"} as Record<number,string>)[a.mode]??"Activity mode "+a.mode}</strong><span>{new Date(a.period).toLocaleString()}</span><a href={"https://www.bungie.net/en/PGCR/"+a.instance} target="_blank" rel="noreferrer">View PGCR</a></div><span style={{color:a.completed?"#8eddb0":"#aab5c5"}}>{a.completed?"COMPLETED":"INCOMPLETE"}</span></div>)}</>:<p>Waiting for first synchronization…</p>}</div>}
             </section>
 
             <div className="account-information-item">
