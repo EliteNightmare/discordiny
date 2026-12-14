@@ -123,3 +123,5 @@
 .armory-audit-missing{border-color:#e35d5d;background:#42242b}
 .armory-audit-placeholder{display:grid;place-items:center;color:#ff9a9a;font-size:10px;font-weight:700}
 @media(max-width:800px){.armory-audit-button,.armory-audit-overlay{display:none}}
+
+.armory-preview-label{font-size:11px;letter-spacing:.12em;opacity:.7}.armory-piece .armory-material-costs{display:flex;flex-direction:column;align-items:flex-end;gap:4px;min-width:0;white-space:normal;text-align:right}.armory-material-costs small{font-size:10px;overflow-wrap:anywhere}.armory-evolution-preview{display:flex;flex-direction:column;gap:9px;padding:14px;margin-top:12px;border:1px solid #ffffff24;background:#ffffff08;border-radius:8px}.armory-evolution-preview small,.armory-evolution-preview label{font-size:12px}.armory-evolution-preview button,.armory-material-costs button{background:#ffffff12;color:inherit;border:1px solid #ffffff35;border-radius:4px;padding:6px 10px;cursor:pointer;font-size:11px;font-weight:700}.armory-evolution-preview button:disabled,.armory-material-costs button:disabled{opacity:.45;cursor:default}.armory-evolution-preview label{display:flex;align-items:center;gap:6px}
