@@ -17,7 +17,7 @@ export default function EndgameSlotRunner(props:Props){
   if(!request.current)request.current=post("start").then(()=>post("finish")).then(data=>{if(!data.result)throw new Error("Missing activity result");return data.result as Result;});
   request.current.then(run=>{
    if(!live)return;setResult(run);let index=0;
-   const encounterDelay=props.activity.type==="raid"?Math.round(30000/Math.max(1,run.totalEncounters||run.encounters.length)):2400;
+   const encounterDelay=props.activity.type==="raid"?Math.round(90000/Math.max(1,run.totalEncounters||run.encounters.length)):7200;
    const next=()=>{
     if(!live)return;
     if(index<run.encounters.length){const encounter=run.encounters[index++];setVisible(index);if(Object.values(encounter.rewards??{}).some(n=>n>0))latest.current.onEncounterLoot(encounter.rewards);timer=window.setTimeout(next,props.activity.type==="raid"&&index===run.encounters.length?0:encounterDelay);return;}
