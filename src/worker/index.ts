@@ -98,7 +98,7 @@ const app = new Hono<{ Bindings: Env }>();
 app.use("/api/*", async (c, next) => {
   if (c.env.DISCORDINY_ENV !== "beta") return next();
   const path = c.req.path;
-  if (path.startsWith("/api/bungie/")) return c.json({ error: "Bungie linking is not yet supported on beta" }, 403);
+  if (path.startsWith("/api/bungie/") && !["/api/bungie/tracker","/api/bungie/me"].includes(path)) return c.json({ error: "Bungie linking is not yet supported on beta" }, 403);
   if (path === "/api/auth/login" || path === "/api/auth/callback" ||
       path === "/api/auth/logout" || path === "/api/auth/me" ||
       path === "/api/beta/status" || path === "/api/beta/redeem") return next();
@@ -2516,7 +2516,43 @@ app.get("/api/bungie/callback", async (c) => {
    CURRENT BUNGIE ACCOUNT
 ========================================================= */
 
+async function trackerAccount(env:Env,user:{discord_id:string}){
+ const db=env.DISCORDINY_ENV==="beta"?env.ACCESS_DB:env.DB;
+ return db?db.prepare("SELECT b.membership_id,b.membership_type,b.bungie_name FROM bungie_accounts b JOIN users u ON u.id=b.user_id WHERE u.discord_id=?").bind(user.discord_id).first<{membership_id:string;membership_type:number;bungie_name:string}>():null;
+}
+app.get("/api/bungie/tracker",async c=>{
+ const user=await getTerminalUser(c);if(!user)return c.json({error:"Not authenticated"},401);
+ const account=await trackerAccount(c.env,user);if(!account)return c.json({linked:false});
+ const db=c.env.DB;
+ await db.prepare("CREATE TABLE IF NOT EXISTS d2_tracker_reports (membership TEXT, instance TEXT, character TEXT, mode INTEGER, period TEXT, completed INTEGER, PRIMARY KEY(membership,instance,character))").run();
+ await db.prepare("CREATE TABLE IF NOT EXISTS d2_tracker_sync (membership TEXT PRIMARY KEY, attempted INTEGER NOT NULL DEFAULT 0, synced INTEGER, characters INTEGER DEFAULT 0, error TEXT)").run();
+ const membership=account.membership_type+":"+account.membership_id,now=Date.now();
+ await db.prepare("INSERT OR IGNORE INTO d2_tracker_sync(membership) VALUES(?)").bind(membership).run();
+ const lock=await db.prepare("UPDATE d2_tracker_sync SET attempted=? WHERE membership=? AND attempted<=?").bind(now,membership,now-60000).run();
+ if(lock.meta.changes){try{
+ const api=async(path:string)=>{const res=await fetch("https://www.bungie.net/Platform/"+path,{headers:{"X-API-Key":c.env.BUNGIE_API_KEY}});const data=await res.json() as {ErrorCode:number;Response:any};if(!res.ok||data.ErrorCode!==1)throw Error("Bungie API unavailable");return data.Response;};
+ const profile=await api("Destiny2/"+account.membership_type+"/Profile/"+account.membership_id+"/?components=200");
+ if(!profile.characters?.data)throw Error("Character data unavailable");
+ const characters=Object.values(profile.characters.data) as {characterId:string}[];
+ for(const character of characters){
+ const history=await api("Destiny2/"+account.membership_type+"/Account/"+account.membership_id+"/Character/"+character.characterId+"/Stats/Activities/?count=10&page=0&mode=0");
+ for(const activity of history.activities??[]){
+ const instance=activity.activityDetails?.instanceId;if(typeof instance!=="string")continue;
+ if(await db.prepare("SELECT 1 FROM d2_tracker_reports WHERE membership=? AND instance=? AND character=?").bind(membership,instance,character.characterId).first())continue;
+ const report=await api("Destiny2/Stats/PostGameCarnageReport/"+instance+"/");
+ const entry=report.entries?.find((e:any)=>e.characterId===character.characterId&&e.player?.destinyUserInfo?.membershipId===account.membership_id);
+ const completed=entry?.values?.completed?.basic?.value;if(completed!==0&&completed!==1)continue;
+ await db.prepare("INSERT OR IGNORE INTO d2_tracker_reports VALUES(?,?,?,?,?,?)").bind(membership,instance,character.characterId,Number(report.activityDetails?.mode??0),String(report.period??activity.period),completed).run();
+ }}
+ await db.prepare("UPDATE d2_tracker_sync SET synced=?,characters=?,error=NULL WHERE membership=?").bind(Date.now(),characters.length,membership).run();
+ }catch{await db.prepare("UPDATE d2_tracker_sync SET error=? WHERE membership=?").bind("Synchronization incomplete; retrying on next refresh.",membership).run();}}
+ const state=await db.prepare("SELECT synced,characters,error FROM d2_tracker_sync WHERE membership=?").bind(membership).first();
+ const count=await db.prepare("SELECT COUNT(DISTINCT instance) AS total FROM d2_tracker_reports WHERE membership=?").bind(membership).first<{total:number}>();
+ const recent=await db.prepare("SELECT instance,mode,period,MAX(completed) AS completed FROM d2_tracker_reports WHERE membership=? GROUP BY instance ORDER BY period DESC LIMIT 10").bind(membership).all();
+ return c.json({linked:true,state,total:count?.total??0,recent:recent.results});
+});
 app.get("/api/bungie/me", async (c) => {
+ if(c.env.DISCORDINY_ENV==="beta"){const user=await getTerminalUser(c);if(!user)return c.json({linked:false},401);const account=await trackerAccount(c.env,user);return c.json({linked:!!account,account});}
   const sessionId = getCookie(
     c,
     SESSION_COOKIE,
