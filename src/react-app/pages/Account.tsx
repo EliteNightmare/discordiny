@@ -285,55 +285,26 @@ export default function Account() {
           )}
 
           <div className="account-information">
-            <div className="account-information-item">
-              <div className="account-information-text">
-                <span>
-                  Bungie Account
-                </span>
-
-                {bungieLoading ? (
-                  <strong>
-                    Loading...
-                  </strong>
-                ) : bungieAccount ? (
-                  <strong>
-                    {
-                      bungieAccount.bungie_name
-                    }
-                  </strong>
-                ) : (
-                  <strong>
-                    Not linked
-                  </strong>
-                )}
+            <section className="account-connections" aria-label="Bungie account connection">
+              <h2>ACCOUNT CONNECTIONS</h2>
+              <div className="account-bungie-card">
+                <div className="account-bungie-heading">
+                  <div className="account-bungie-emblem" aria-hidden="true">✦</div>
+                  <div className="account-bungie-identity">
+                    <strong>{bungieAccount?.bungie_name || "Bungie.net"}</strong>
+                    <span>Destiny 2 integration</span>
+                  </div>
+                  <span className={"account-connection-status"+(bungieAccount?" connected":"")} role="status">{bungieLoading?"Loading…":bungieAccount?"Connected":"Not connected"}</span>
+                </div>
+                <p>{bungieAccount?"Your Bungie account is linked to Discordiny.":"Connect your Guardian to Discordiny and prepare for Destiny 2 integration."}</p>
+                <div className="account-bungie-benefits">
+                  <small>LINKING BENEFITS · UPCOMING</small>
+                  {["Character detection","Activity history synchronization","Major Armory evolutions","Verified Destiny 2 statistics","D2 → Discordiny Activity Rewards"].map(benefit=><div key={benefit}><span aria-hidden="true">✓</span>{benefit}</div>)}
+                </div>
+                {!bungieLoading&&(bungieAccount?<button className="account-link-button account-bungie-disconnect" type="button" onClick={unlinkBungieAccount} disabled={unlinking}>{unlinking?"Disconnecting…":"Disconnect Bungie account"}</button>:<button className="account-link-button account-bungie-connect" type="button" onClick={linkBungieAccount}>CONNECT BUNGIE ACCOUNT</button>)}
+                <small className="account-bungie-security">Secure authentication through Bungie.net</small>
               </div>
-
-              {!bungieLoading &&
-                (bungieAccount ? (
-                  <button
-                    className="account-link-button"
-                    type="button"
-                    onClick={
-                      unlinkBungieAccount
-                    }
-                    disabled={unlinking}
-                  >
-                    {unlinking
-                      ? "Unlinking..."
-                      : "Unlink"}
-                  </button>
-                ) : (
-                  <button
-                    className="account-link-button"
-                    type="button"
-                    onClick={
-                      linkBungieAccount
-                    }
-                  >
-                    Link
-                  </button>
-                ))}
-            </div>
+            </section>
 
             <div className="account-information-item">
               <div className="account-information-text">
