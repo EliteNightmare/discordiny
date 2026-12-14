@@ -2537,7 +2537,7 @@ app.get("/api/bungie/tracker",async c=>{
  await db.prepare("UPDATE d2_tracker_sync SET characters=? WHERE membership=?").bind(characters.length,membership).run();
  for(const character of characters){
  stage="activity history";
- const history=await api("Destiny2/"+account.membership_type+"/Account/"+account.membership_id+"/Character/"+character.characterId+"/Stats/Activities/?count=10&page=0&mode=0");
+ const history=await api("Destiny2/"+account.membership_type+"/Account/"+account.membership_id+"/Character/"+character.characterId+"/Stats/Activities/?count=20&page=0&mode=0");
  discovered+=(history.activities??[]).length;
  for(const activity of history.activities??[]){
  stage="PGCR verification";
@@ -2552,7 +2552,7 @@ app.get("/api/bungie/tracker",async c=>{
  }catch(error){await db.prepare("UPDATE d2_tracker_sync SET error=? WHERE membership=?").bind(stage+": "+(error instanceof Error?error.message:"Unknown error")+" (history records found: "+discovered+")",membership).run();}}
  const state=await db.prepare("SELECT synced,characters,error FROM d2_tracker_sync WHERE membership=?").bind(membership).first();
  const count=await db.prepare("SELECT COUNT(DISTINCT instance) AS total FROM d2_tracker_reports WHERE membership=?").bind(membership).first<{total:number}>();
- const recent=await db.prepare("SELECT instance,mode,period,MAX(completed) AS completed FROM d2_tracker_reports WHERE membership=? GROUP BY instance ORDER BY period DESC LIMIT 10").bind(membership).all();
+ const recent=await db.prepare("SELECT instance,mode,period,MAX(completed) AS completed FROM d2_tracker_reports WHERE membership=? GROUP BY instance ORDER BY period DESC LIMIT 20").bind(membership).all();
  return c.json({linked:true,state,total:count?.total??0,recent:recent.results});
 });
 app.get("/api/bungie/me", async (c) => {
