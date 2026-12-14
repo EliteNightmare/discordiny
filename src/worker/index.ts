@@ -2535,11 +2535,16 @@ app.get("/api/bungie/tracker",async c=>{
  if(!profile.characters?.data)throw Error("Character data unavailable");
  const characters=Object.values(profile.characters.data) as {characterId:string}[];
  await db.prepare("UPDATE d2_tracker_sync SET characters=? WHERE membership=?").bind(characters.length,membership).run();
+ const candidates:{character:{characterId:string};activity:any}[]=[];
  for(const character of characters){
  stage="activity history";
  const history=await api("Destiny2/"+account.membership_type+"/Account/"+account.membership_id+"/Character/"+character.characterId+"/Stats/Activities/?count=20&page=0&mode=0");
  discovered+=(history.activities??[]).length;
- for(const activity of history.activities??[]){
+ for(const activity of history.activities??[])candidates.push({character,activity});
+ }
+ const seen=new Set<string>();
+ const newest=candidates.sort((a,b)=>Date.parse(b.activity.period)-Date.parse(a.activity.period)).filter(({activity})=>{const id=activity.activityDetails?.instanceId;if(typeof id!=="string"||seen.has(id))return false;seen.add(id);return true;}).slice(0,20);
+ for(const {character,activity} of newest){
  stage="PGCR verification";
  const instance=activity.activityDetails?.instanceId;if(typeof instance!=="string")continue;
  if(await db.prepare("SELECT 1 FROM d2_tracker_reports WHERE membership=? AND instance=? AND character=?").bind(membership,instance,character.characterId).first())continue;
@@ -2547,7 +2552,7 @@ app.get("/api/bungie/tracker",async c=>{
  const entry=report.entries?.find((e:any)=>e.characterId===character.characterId&&e.player?.destinyUserInfo?.membershipId===account.membership_id);
  const completed=entry?.values?.completed?.basic?.value;if(completed!==0&&completed!==1){unmatched++;continue;}
  await db.prepare("INSERT OR IGNORE INTO d2_tracker_reports VALUES(?,?,?,?,?,?)").bind(membership,instance,character.characterId,Number(report.activityDetails?.mode??0),String(report.period??activity.period),completed).run();
- }}
+ }
  await db.prepare("UPDATE d2_tracker_sync SET synced=?,characters=?,error=? WHERE membership=?").bind(Date.now(),characters.length,discovered===0?"Bungie returned no activity history for this membership.":unmatched?"Found "+discovered+" activities; "+unmatched+" reports lacked matching completion data.":null,membership).run();
  }catch(error){await db.prepare("UPDATE d2_tracker_sync SET error=? WHERE membership=?").bind(stage+": "+(error instanceof Error?error.message:"Unknown error")+" (history records found: "+discovered+")",membership).run();}}
  const state=await db.prepare("SELECT synced,characters,error FROM d2_tracker_sync WHERE membership=?").bind(membership).first();
