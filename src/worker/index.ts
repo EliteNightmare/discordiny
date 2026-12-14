@@ -2526,6 +2526,7 @@ app.get("/api/bungie/tracker",async c=>{
  const db=c.env.DB;
  await db.prepare("CREATE TABLE IF NOT EXISTS d2_tracker_reports (membership TEXT, instance TEXT, character TEXT, mode INTEGER, period TEXT, completed INTEGER, PRIMARY KEY(membership,instance,character))").run();
  await db.prepare("CREATE TABLE IF NOT EXISTS d2_tracker_sync (membership TEXT PRIMARY KEY, attempted INTEGER NOT NULL DEFAULT 0, synced INTEGER, characters INTEGER DEFAULT 0, error TEXT)").run();
+ await db.prepare("CREATE TABLE IF NOT EXISTS d2_tracker_match_details (membership TEXT, instance TEXT, character TEXT, mode INTEGER, outcome TEXT, PRIMARY KEY(membership,instance,character))").run();
  const membership=account.membership_type+":"+account.membership_id,now=Date.now();
  await db.prepare("INSERT OR IGNORE INTO d2_tracker_sync(membership) VALUES(?)").bind(membership).run();
  const lock=await db.prepare("UPDATE d2_tracker_sync SET attempted=? WHERE membership=? AND attempted<=?").bind(now,membership,now-60000).run();
@@ -2547,17 +2548,25 @@ app.get("/api/bungie/tracker",async c=>{
  for(const {character,activity} of newest){
  stage="PGCR verification";
  const instance=activity.activityDetails?.instanceId;if(typeof instance!=="string")continue;
- if(await db.prepare("SELECT 1 FROM d2_tracker_reports WHERE membership=? AND instance=? AND character=?").bind(membership,instance,character.characterId).first())continue;
+ if(await db.prepare("SELECT 1 FROM d2_tracker_match_details WHERE membership=? AND instance=? AND character=?").bind(membership,instance,character.characterId).first())continue;
  const report=await api("Destiny2/Stats/PostGameCarnageReport/"+instance+"/");
  const entry=report.entries?.find((e:any)=>e.characterId===character.characterId&&e.player?.destinyUserInfo?.membershipId===account.membership_id);
  const completed=entry?.values?.completed?.basic?.value;if(completed!==0&&completed!==1){unmatched++;continue;}
- await db.prepare("INSERT OR IGNORE INTO d2_tracker_reports VALUES(?,?,?,?,?,?)").bind(membership,instance,character.characterId,Number(report.activityDetails?.mode??0),String(report.period??activity.period),completed).run();
+ const modes:number[]=report.activityDetails?.modes??activity.activityDetails?.modes??[];
+ const specific=[84,83,80,79,73,72,71,70,69,68,67,66,65,64,62,61,60,59,58,56,55,54,53,52,51,50,48,45,43,42,41,40,39,38,37,35,34,32,31,25,19,15,12,10];
+ const base=Number(report.activityDetails?.mode??activity.activityDetails?.mode??0);
+ const pvp=modes.includes(5)||modes.includes(63)||modes.includes(64)||base===5||base===63||base===64;
+ const mode=pvp&&(base===5||base===0)?specific.find(m=>modes.includes(m))??base:base;
+ const standing=entry?.standing??entry?.values?.standing?.basic?.value;
+ const outcome=pvp&&completed===1?(standing===0?"Victory":standing===1?"Defeat":null):null;
+ await db.prepare("INSERT OR IGNORE INTO d2_tracker_reports VALUES(?,?,?,?,?,?)").bind(membership,instance,character.characterId,mode,String(report.period??activity.period),completed).run();
+ await db.prepare("INSERT OR REPLACE INTO d2_tracker_match_details VALUES(?,?,?,?,?)").bind(membership,instance,character.characterId,mode,outcome).run();
  }
  await db.prepare("UPDATE d2_tracker_sync SET synced=?,characters=?,error=? WHERE membership=?").bind(Date.now(),characters.length,discovered===0?"Bungie returned no activity history for this membership.":unmatched?"Found "+discovered+" activities; "+unmatched+" reports lacked matching completion data.":null,membership).run();
  }catch(error){await db.prepare("UPDATE d2_tracker_sync SET error=? WHERE membership=?").bind(stage+": "+(error instanceof Error?error.message:"Unknown error")+" (history records found: "+discovered+")",membership).run();}}
  const state=await db.prepare("SELECT synced,characters,error FROM d2_tracker_sync WHERE membership=?").bind(membership).first();
  const count=await db.prepare("SELECT COUNT(DISTINCT instance) AS total FROM d2_tracker_reports WHERE membership=?").bind(membership).first<{total:number}>();
- const recent=await db.prepare("SELECT instance,mode,period,MAX(completed) AS completed FROM d2_tracker_reports WHERE membership=? GROUP BY instance ORDER BY period DESC LIMIT 20").bind(membership).all();
+ const recent=await db.prepare("SELECT r.instance,COALESCE(d.mode,r.mode) AS mode,r.period,r.completed,d.outcome FROM d2_tracker_reports r LEFT JOIN d2_tracker_match_details d ON d.membership=r.membership AND d.instance=r.instance AND d.character=r.character WHERE r.membership=? GROUP BY r.instance ORDER BY r.period DESC LIMIT 20").bind(membership).all();
  return c.json({linked:true,state,total:count?.total??0,recent:recent.results});
 });
 app.get("/api/bungie/me", async (c) => {
