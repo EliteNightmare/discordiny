@@ -2532,7 +2532,7 @@ app.get("/api/bungie/tracker",async c=>{
  const membership=account.membership_type+":"+account.membership_id,now=Date.now();
  await db.prepare("INSERT OR IGNORE INTO d2_tracker_sync(membership) VALUES(?)").bind(membership).run();
  const lock=await db.prepare("UPDATE d2_tracker_sync SET attempted=? WHERE membership=? AND attempted<=?").bind(now,membership,now-60000).run();
- if(lock.meta.changes){let stage="profile";let discovered=0, unmatched=0;try{
+ if(lock.meta.changes){let stage="profile";let discovered=0, unmatched=0, missingNames=0;let nameError="";try{
  const api=async(path:string)=>{const res=await fetch((path.includes("PostGameCarnageReport")?"https://stats.bungie.net/Platform/":"https://www.bungie.net/Platform/")+path,{headers:{"X-API-Key":c.env.BUNGIE_API_KEY}});const data=await res.json() as {ErrorCode:number;Response:any};if(!res.ok||data.ErrorCode!==1)throw Error("HTTP "+res.status+" / Bungie code "+data.ErrorCode);return data.Response;};
  const profile=await api("Destiny2/"+account.membership_type+"/Profile/"+account.membership_id+"/?components=200");
  if(!profile.characters?.data)throw Error("Character data unavailable");
@@ -2550,15 +2550,24 @@ app.get("/api/bungie/tracker",async c=>{
  for(const {character,activity} of newest){
  stage="PGCR verification";
  const instance=activity.activityDetails?.instanceId;if(typeof instance!=="string")continue;
- const hash=String(activity.activityDetails?.directorActivityHash||activity.activityDetails?.referenceId||0);
- if(hash!=="0"){
- await db.prepare("INSERT OR REPLACE INTO d2_tracker_activity_refs VALUES(?,?,?)").bind(membership,instance,hash).run();
- const modes:number[]=activity.activityDetails?.modes??[];
- const mode=Number(activity.activityDetails?.mode??0);
- if(!modes.includes(5)&&!modes.includes(63)&&!modes.includes(64)&&![5,63,64].includes(mode)){
- const cached=await db.prepare("SELECT name FROM d2_tracker_activity_names WHERE hash=?").bind(hash).first();
- if(!cached){try{const definition=await api("Destiny2/Manifest/DestinyActivityDefinition/"+hash+"/");const name=definition?.displayProperties?.name;if(typeof name==="string"&&name.trim())await db.prepare("INSERT OR IGNORE INTO d2_tracker_activity_names VALUES(?,?)").bind(hash,name.trim()).run();}catch{/* Name lookup must not block PGCR verification. */}}
- }}
+ const modesFromHistory:number[]=activity.activityDetails?.modes??[];
+ const historyMode=Number(activity.activityDetails?.mode??0);
+ const isMatch=modesFromHistory.includes(5)||modesFromHistory.includes(63)||modesFromHistory.includes(64)||[5,63,64].includes(historyMode);
+ if(!isMatch){
+ const hashes=[...new Set([activity.activityDetails?.referenceId,activity.activityDetails?.directorActivityHash].filter(h=>Number(h)>0).map(String))];
+ let resolved=false;
+ for(const hash of hashes){
+ try{
+ const cached=await db.prepare("SELECT name FROM d2_tracker_activity_names WHERE hash=?").bind(hash).first<{name:string}>();
+ let name=cached?.name;
+ if(!name){const definition=await api("Destiny2/Manifest/DestinyActivityDefinition/"+hash+"/");name=definition?.displayProperties?.name?.trim();}
+ if(!name||/^(strike|raid|dungeon|story|activity|nightfall|patrol|all pve)$/i.test(name))continue;
+ await db.batch([db.prepare("INSERT OR REPLACE INTO d2_tracker_activity_names VALUES(?,?)").bind(hash,name),db.prepare("INSERT OR REPLACE INTO d2_tracker_activity_refs VALUES(?,?,?)").bind(membership,instance,hash)]);
+ resolved=true;break;
+ }catch(error){nameError=error instanceof Error?error.message:String(error);}
+ }
+ if(!resolved){missingNames++;if(!nameError)nameError="No specific activity definition for "+hashes.join(", ");}
+ }
  if(await db.prepare("SELECT 1 FROM d2_tracker_match_details WHERE membership=? AND instance=? AND character=?").bind(membership,instance,character.characterId).first())continue;
  const report=await api("Destiny2/Stats/PostGameCarnageReport/"+instance+"/");
  const entry=report.entries?.find((e:any)=>e.characterId===character.characterId&&e.player?.destinyUserInfo?.membershipId===account.membership_id);
@@ -2573,7 +2582,7 @@ app.get("/api/bungie/tracker",async c=>{
  await db.prepare("INSERT OR IGNORE INTO d2_tracker_reports VALUES(?,?,?,?,?,?)").bind(membership,instance,character.characterId,mode,String(report.period??activity.period),completed).run();
  await db.prepare("INSERT OR REPLACE INTO d2_tracker_match_details VALUES(?,?,?,?,?)").bind(membership,instance,character.characterId,mode,outcome).run();
  }
- await db.prepare("UPDATE d2_tracker_sync SET synced=?,characters=?,error=? WHERE membership=?").bind(Date.now(),characters.length,discovered===0?"Bungie returned no activity history for this membership.":unmatched?"Found "+discovered+" activities; "+unmatched+" reports lacked matching completion data.":null,membership).run();
+ await db.prepare("UPDATE d2_tracker_sync SET synced=?,characters=?,error=? WHERE membership=?").bind(Date.now(),characters.length,discovered===0?"Bungie returned no activity history for this membership.":[unmatched?unmatched+" reports lacked matching completion data.":"",missingNames?missingNames+" activity names unresolved: "+nameError:""].filter(Boolean).join(" ")||null,membership).run();
  }catch(error){await db.prepare("UPDATE d2_tracker_sync SET error=? WHERE membership=?").bind(stage+": "+(error instanceof Error?error.message:"Unknown error")+" (history records found: "+discovered+")",membership).run();}}
  const state=await db.prepare("SELECT synced,characters,error FROM d2_tracker_sync WHERE membership=?").bind(membership).first();
  const count=await db.prepare("SELECT COUNT(DISTINCT instance) AS total FROM d2_tracker_reports WHERE membership=?").bind(membership).first<{total:number}>();
