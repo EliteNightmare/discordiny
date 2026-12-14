@@ -8,7 +8,7 @@ const COSTS=[[15000,20000,25000,100000],[35000,45000,60000,250000],[75000,100000
 const RARITIES=["Common","Uncommon","Rare","Legendary","Exotic","Prismatic"];
 const tier=(rank:number)=>rank<=10?0:rank<=20?1:rank<=30?2:rank<=40?3:rank<=49?4:5;
 const leaves:Record<number,number>={11:1000,21:2500,31:5000,41:7500,50:10000};
-const shares=[[0,.4,0],[.4,0,0],[.4,.4,0],[0,0,.8],[.2,.2,.2]];
+const shares=[[.2,.15,.25],[.25,.15,.15],[.3,.25,.25],[.15,.2,.2],[.1,.25,.15]];
 const materials=["Armor Plating","Synthweave","Spoils of Conquest"];
 const currencyIcons=import.meta.glob("../assets/icons/currencies/*.png",{eager:true,query:"?url",import:"default"}) as Record<string,string>;
 function Cost({name,amount}:{name:string;amount:number}){const key=Object.keys(currencyIcons).find(k=>k.split("/").pop()?.replace(/\.png$/i,"").replace(/[^a-z0-9]/gi,"").toLowerCase()===name.replace(/[^a-z0-9]/gi,"").toLowerCase());return <span className="armory-cost" title={name}>{key?<img src={currencyIcons[key]} alt={name}/>:<span>{name}</span>}<b>{fmt(amount)}</b></span>;}
