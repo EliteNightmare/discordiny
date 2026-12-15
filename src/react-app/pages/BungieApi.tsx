@@ -1,23 +1,40 @@
 import {useEffect,useMemo,useState} from "react";
 type Definition={displayProperties?:{name?:string;description?:string};activityTypeHash?:number;activityModeHashes?:number[];directActivityModeHash?:number;activityModeTypes?:number[];activityLightLevel?:number;originalDisplayProperties?:{name?:string};redacted?:boolean};
 type Row={hash:string;name:string;category:string;modes:string;modeIds:string;power:number;description:string;redacted:boolean};
+const CATEGORY_ORDER=["Solo Ops","Fireteam Ops","Arena Ops","Pinnacle Ops","Crucible Ops","Trials of Osiris","Iron Banner","Gambit","Dungeons","Raids","Patrol","Story Missions","Misc"];
+function classify(a:Definition,type:string,modeNames:string){
+ const ids=a.activityModeTypes??[];
+ const label=(type+" "+modeNames+" "+(a.displayProperties?.name??"")).toLowerCase();
+ if(ids.includes(84)||/trials of osiris/.test(label))return "Trials of Osiris";
+ if(ids.includes(19)||/iron banner/.test(label))return "Iron Banner";
+ if(ids.includes(63)||ids.includes(64)||/gambit/.test(label))return "Gambit";
+ if(ids.includes(82)||/\bdungeon\b/.test(type.toLowerCase()))return "Dungeons";
+ if(ids.includes(4)||/\braid\b/.test(type.toLowerCase()))return "Raids";
+ for(const category of CATEGORY_ORDER.slice(0,5))if(label.includes(category.toLowerCase()))return category;
+ if(ids.includes(5)||/crucible|pvp/i.test(type+" "+modeNames))return "Crucible Ops";
+ if(ids.includes(6)||/patrol/i.test(type))return "Patrol";
+ if(ids.includes(2)||/story|campaign/i.test(type))return "Story Missions";
+ if(ids.includes(3)||ids.includes(46)||/strike|nightfall/i.test(type))return "Fireteam Ops";
+ return "Misc";
+}
 export default function BungieApi(){
  const [rows,setRows]=useState<Row[]>([]),[version,setVersion]=useState(""),[error,setError]=useState(""),[loading,setLoading]=useState(true),[query,setQuery]=useState(""),[category,setCategory]=useState("All"),[page,setPage]=useState(0),[reload,setReload]=useState(0);
  useEffect(()=>{const controller=new AbortController();const signal=controller.signal;setLoading(true);setError("");(async()=>{
  const res=await fetch("/api/dev/bungie-catalogue",{signal});const meta=await res.json();if(!res.ok)throw Error(meta.error||"Catalogue unavailable");
  const load=async(key:string):Promise<Record<string,Definition>>=>{const response=await fetch(meta.urls[key],{signal});if(!response.ok)throw Error(key+" HTTP "+response.status);return response.json();};
  const [activities,types,modes]=await Promise.all([load("DestinyActivityDefinition"),load("DestinyActivityTypeDefinition"),load("DestinyActivityModeDefinition")]);
- const result=Object.entries(activities).map(([hash,a])=>({hash,name:a.displayProperties?.name||a.originalDisplayProperties?.name||"(Unnamed activity)",category:types[String(a.activityTypeHash)]?.displayProperties?.name||"Unclassified",modes:[...new Set([...(a.activityModeHashes??[]),...(a.directActivityModeHash?[a.directActivityModeHash]:[])])].map(h=>modes[String(h)]?.displayProperties?.name||String(h)).join(", "),modeIds:(a.activityModeTypes??[]).join(", "),power:a.activityLightLevel??0,description:a.displayProperties?.description??"",redacted:!!a.redacted}));
- result.sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name)||a.hash.localeCompare(b.hash));if(!signal.aborted){setRows(result);setVersion(meta.version);setPage(0);}
+ const active=new Set<string>(meta.activeHashes);
+ const result=Object.entries(activities).filter(([hash,a])=>active.has(hash)&&!a.redacted&&!!(a.displayProperties?.name||a.originalDisplayProperties?.name)).map(([hash,a])=>({hash,name:a.displayProperties?.name||a.originalDisplayProperties?.name||"(Unnamed activity)",category:classify(a,types[String(a.activityTypeHash)]?.displayProperties?.name||"",[...(a.activityModeHashes??[]),...(a.directActivityModeHash?[a.directActivityModeHash]:[])].map(h=>modes[String(h)]?.displayProperties?.name||"").join(" ")),modes:[...new Set([...(a.activityModeHashes??[]),...(a.directActivityModeHash?[a.directActivityModeHash]:[])])].map(h=>modes[String(h)]?.displayProperties?.name||String(h)).join(", "),modeIds:(a.activityModeTypes??[]).join(", "),power:a.activityLightLevel??0,description:a.displayProperties?.description??"",redacted:!!a.redacted}));
+ result.sort((a,b)=>CATEGORY_ORDER.indexOf(a.category)-CATEGORY_ORDER.indexOf(b.category)||a.name.localeCompare(b.name)||a.hash.localeCompare(b.hash));if(!signal.aborted){setRows(result);setVersion(meta.version);setPage(0);}
  })().catch(e=>{if(!signal.aborted)setError(String(e.message??e));}).finally(()=>{if(!signal.aborted)setLoading(false);});return()=>controller.abort();},[reload]);
- const categories=useMemo(()=>{const counts=new Map<string,number>();for(const row of rows)counts.set(row.category,(counts.get(row.category)??0)+1);return [...counts.entries()].sort((a,b)=>a[0].localeCompare(b[0]));},[rows]);
+ const categories=useMemo(()=>{const counts=new Map<string,number>();for(const row of rows)counts.set(row.category,(counts.get(row.category)??0)+1);return CATEGORY_ORDER.map(name=>[name,counts.get(name)??0] as const);},[rows]);
  const filtered=useMemo(()=>rows.filter(r=>(category==="All"||r.category===category)&&[r.name,r.hash,r.modes,r.modeIds,r.category,r.description].join(" ").toLowerCase().includes(query.toLowerCase())),[rows,category,query]);
  const control={background:"#202936",color:"#e5edf8",border:"1px solid #485568",padding:"10px",borderRadius:6};
  return <main style={{minHeight:"100vh",background:"#10151e",color:"#e5edf8",padding:"24px",fontFamily:"system-ui,sans-serif"}}>
- <a href="/account" style={{color:"#9cc8ff"}}>Back to Account</a><h1>BUNGIE API // ACTIVITY CATALOGUE</h1><p>Developer only · English Destiny 2 Manifest · {rows.length.toLocaleString()} definitions</p><p style={{overflowWrap:"anywhere",color:"#aab8ca"}}>{version}</p>
+ <a href="/account" style={{color:"#9cc8ff"}}>Back to Account</a><h1>BUNGIE API // ACTIVITY CATALOGUE</h1><p>Developer only · Current Director availability · {rows.length.toLocaleString()} definitions</p><p style={{overflowWrap:"anywhere",color:"#aab8ca"}}>{version}</p>
  <button style={control} onClick={()=>setReload(n=>n+1)} disabled={loading}>Reload Manifest</button>
  {loading?<p>Loading Bungie activity definitions…</p>:error?<p role="alert" style={{color:"#ff9292"}}>{error}</p>:<>
- <p>Includes historical, hidden, unnamed and duplicate-name variants. Manifest presence does not imply current playability or PGCR availability.</p>
+ <p>Only named, non-redacted definitions reported available for your linked characters. Rotations, ownership and unlocks may affect this list. Portal categories are inferred from Bungie metadata; unclassified activities appear under Misc.</p>
  <div style={{display:"flex",gap:10,flexWrap:"wrap",margin:"18px 0"}}><input aria-label="Search activities" style={{...control,flex:"1 1 220px"}} placeholder="Search name, hash, mode…" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/><select aria-label="Category" style={control} value={category} onChange={e=>{setCategory(e.target.value);setPage(0);}}><option value="All">All categories ({rows.length})</option>{categories.map(([name,count])=><option key={name} value={name}>{name} ({count})</option>)}</select></div>
  <div style={{display:"flex",flexWrap:"wrap",gap:6}}>{categories.map(([name,count])=><button key={name} style={{...control,borderColor:category===name?"#9cc8ff":"#485568"}} onClick={()=>{setCategory(category===name?"All":name);setPage(0);}}>{name} · {count}</button>)}</div>
  <p>{filtered.length.toLocaleString()} matching definitions · Page {page+1} / {Math.max(1,Math.ceil(filtered.length/100))}</p>
