@@ -2520,6 +2520,25 @@ async function trackerAccount(env:Env,user:{discord_id:string}){
  const db=env.DISCORDINY_ENV==="beta"?env.ACCESS_DB:env.DB;
  return db?db.prepare("SELECT b.membership_id,b.membership_type,b.bungie_name FROM bungie_accounts b JOIN users u ON u.id=b.user_id WHERE u.discord_id=?").bind(user.discord_id).first<{membership_id:string;membership_type:number;bungie_name:string}>():null;
 }
+app.get("/api/dev/bungie-catalogue", async c => {
+ if(c.env.DISCORDINY_ENV!=="beta"||!c.env.ACCESS_DB)return c.json({error:"Beta only"},404);
+ const user=await getTerminalUser(c);
+ const owner=await c.env.ACCESS_DB.prepare("SELECT discord_id FROM users WHERE id=1").first<{discord_id:string}>();
+ if(!user||!owner||user.discord_id!==owner.discord_id)return c.json({error:"Developer access required"},403);
+ try{
+ const res=await fetch("https://www.bungie.net/Platform/Destiny2/Manifest/",{headers:{"X-API-Key":c.env.BUNGIE_API_KEY}});
+ const data=await res.json() as any;
+ if(!res.ok||data.ErrorCode!==1)throw Error("Manifest HTTP "+res.status+" / Bungie "+data.ErrorCode);
+ const paths=data.Response?.jsonWorldComponentContentPaths?.en;
+ const names=["DestinyActivityDefinition","DestinyActivityTypeDefinition","DestinyActivityModeDefinition"];
+ const urls=Object.fromEntries(names.map(name=>{
+ const path=paths?.[name];if(typeof path!=="string"||!path.startsWith("/common/"))throw Error("Missing component "+name);
+ return [name,"https://www.bungie.net"+path];
+ }));
+ return c.json({version:data.Response.version,urls});
+ }catch(e){return c.json({error:e instanceof Error?e.message:"Manifest unavailable"},502);}
+});
+
 app.get("/api/bungie/tracker",async c=>{
  const user=await getTerminalUser(c);if(!user)return c.json({error:"Not authenticated"},401);
  const account=await trackerAccount(c.env,user);if(!account)return c.json({linked:false});
