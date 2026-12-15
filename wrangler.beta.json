@@ -38,5 +38,10 @@
       "binding": "ASSETS_BUCKET",
       "bucket_name": "discordiny-assets"
     }
-  ]
+  ],
+  "triggers": {
+    "crons": [
+      "* * * * *"
+    ]
+  }
 }
