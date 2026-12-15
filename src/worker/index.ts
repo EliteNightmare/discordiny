@@ -2550,21 +2550,29 @@ async function scanGlobalPgcr(env:Env){
  let cursor=BigInt(state.cursor),processed=0,error="";
  const writes:D1PreparedStatement[]=[];
  // Probe forward with a bounded adaptive stride, then sample near the frontier.
- let stride=1024n;
+ let stride=1024n,probe=cursor;
  for(let i=0;i<30;i++){
- const id=cursor+stride;
+ const id=probe+stride;
  try{
  const report=await api("Destiny2/Stats/PostGameCarnageReport/"+id+"/",true);
  const period=String(report.period??"");
  if(!Number.isFinite(Date.parse(period)))throw Error("Invalid report period");
- cursor=id;
+ cursor=id;probe=id;
  if(Date.parse(period)>=Date.parse(state.activated)){
  const d=report.activityDetails??{};
  writes.push(db.prepare("INSERT OR IGNORE INTO d2_global_pgcr VALUES(?,?,?,?,?)").bind(String(id),String(d.referenceId??""),String(d.directorActivityHash??""),Number(d.mode??0),period));processed++;
- stride=1n;
+ stride=32n;
  }else stride=stride<1048576n?stride*2n:stride;
- }catch(e){error=String(e);if(/HTTP (429|5\d\d)|Bungie (36|Throttle)/i.test(error))break;stride=stride>1n?stride/2n:1n;if(stride===1n)break;}
+ }catch(e){
+ error=String(e);
+ if(/HTTP (401|403|429|5\d\d)|Bungie (36|Throttle)/i.test(error))break;
+ // Missing IDs are not proof that the frontier has been reached.
+ // Probe smaller offsets and alternate nearby IDs without advancing the verified cursor.
+ if(stride>1n){stride=stride/2n;probe=cursor;}
+ else {probe=id;stride=1n;}
  }
+ }
+ if(processed>0)error="";
  writes.push(db.prepare("UPDATE d2_global_scan SET cursor=?,last_scan=?,error=?,processed=processed+? WHERE id=1").bind(String(cursor),new Date().toISOString(),error||null,processed));
  await db.batch(writes);
 }
