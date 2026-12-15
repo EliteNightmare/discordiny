@@ -37,7 +37,7 @@ export default function BungieApi(){
  const load=async(key:string):Promise<Record<string,Definition>>=>{const response=await fetch(meta.urls[key],{signal});if(!response.ok)throw Error(key+" HTTP "+response.status);return response.json();};
  const [activities,types,modes]=await Promise.all([load("DestinyActivityDefinition"),load("DestinyActivityTypeDefinition"),load("DestinyActivityModeDefinition")]);
  const active=new Set<string>(meta.activeHashes);
- const result=Object.entries(activities).filter(([hash,a])=>{
+ let result=Object.entries(activities).filter(([hash,a])=>{
  const name=a.displayProperties?.name||a.originalDisplayProperties?.name||"";
  if(a.redacted||!name)return false;
  if(active.has(hash))return true;
@@ -47,6 +47,21 @@ export default function BungieApi(){
  const label=name+" "+type+" "+modeNames;
  return ["Arena Ops","Pinnacle Ops","Lawless Frontier","Conquests"].includes(group)||/\b(the message|destiny calls|veil containment)\b/i.test(name)||/savath.n.s spire|world tier|solo ops|fireteam ops/i.test(label)||(["Crucible Ops","Trials of Osiris","Iron Banner"].includes(group)&&CRUCIBLE.test(label)&&!/private match|trials of the nine|crimson doubles/i.test(label));
  }).map(([hash,a])=>({hash,name:a.displayProperties?.name||a.originalDisplayProperties?.name||"(Unnamed activity)",category:classify(a,types[String(a.activityTypeHash)]?.displayProperties?.name||"",[...(a.activityModeHashes??[]),...(a.directActivityModeHash?[a.directActivityModeHash]:[])].map(h=>modes[String(h)]?.displayProperties?.name||"").join(" ")),modes:[...new Set([...(a.activityModeHashes??[]),...(a.directActivityModeHash?[a.directActivityModeHash]:[])])].map(h=>modes[String(h)]?.displayProperties?.name||String(h)).join(", "),modeIds:(a.activityModeTypes??[]).join(", "),power:a.activityLightLevel??0,description:a.displayProperties?.description??"",redacted:!!a.redacted,available:active.has(hash)}));
+ const customizeCategories=new Set(["Solo Ops","Fireteam Ops","Arena Ops","Pinnacle Ops"]);
+ const normalize=(name:string)=>name.trim().toLowerCase().replace(/\s+/g," ");
+ const customizeBases=new Map<string,Set<string>>();
+ for(const row of result){
+ if(!customizeCategories.has(row.category)||!/:\s*customize\s*$/i.test(row.name))continue;
+ const base=normalize(row.name.replace(/:\s*customize\s*$/i,""));
+ if(!base)continue;
+ const bases=customizeBases.get(row.category)??new Set<string>();
+ bases.add(base);customizeBases.set(row.category,bases);
+ }
+ result=result.filter(row=>{
+ if(!customizeCategories.has(row.category)||/:\s*customize\s*$/i.test(row.name))return true;
+ const name=normalize(row.name);
+ return ![...(customizeBases.get(row.category)??[])].some(base=>name===base||name.startsWith(base+":")||name.startsWith(base+" - ")||name.startsWith(base+" ("));
+ });
  result.sort((a,b)=>CATEGORY_ORDER.indexOf(a.category)-CATEGORY_ORDER.indexOf(b.category)||a.name.localeCompare(b.name)||a.hash.localeCompare(b.hash));if(!signal.aborted){setRows(result);setVersion(meta.version);setPage(0);}
  })().catch(e=>{if(!signal.aborted)setError(String(e.message??e));}).finally(()=>{if(!signal.aborted)setLoading(false);});return()=>controller.abort();},[reload]);
  const categories=useMemo(()=>{const counts=new Map<string,number>();for(const row of rows)counts.set(row.category,(counts.get(row.category)??0)+1);return CATEGORY_ORDER.map(name=>[name,counts.get(name)??0] as const);},[rows]);
