@@ -1,11 +1,16 @@
 import {useEffect,useMemo,useState} from "react";
 type Definition={displayProperties?:{name?:string;description?:string};activityTypeHash?:number;activityModeHashes?:number[];directActivityModeHash?:number;activityModeTypes?:number[];activityLightLevel?:number;originalDisplayProperties?:{name?:string};redacted?:boolean};
 type Row={hash:string;name:string;category:string;modes:string;modeIds:string;power:number;description:string;redacted:boolean;available:boolean};
-const CATEGORY_ORDER=["Solo Ops","Fireteam Ops","Arena Ops","Pinnacle Ops","Crucible Ops","Trials of Osiris","Iron Banner","Gambit","Lawless Frontier","Dungeons","Raids","Patrol","Story Missions","Misc"];
+const CATEGORY_ORDER=["Solo Ops","Fireteam Ops","Arena Ops","Pinnacle Ops","Conquests","Crucible Ops","Trials of Osiris","Iron Banner","Gambit","Lawless Frontier","Dungeons","Raids","Patrol","Story Missions","Misc"];
 const ARENA=/\b(override|ketchcrash|nightmare containment|astral alignment)\b/i;
 const PINNACLE=/\b(pinnacle ops|the whisper|zero hour|presage|harbinger|operation: seraph.s shield|avalon|starcrossed|encore|kell.s fall|derealize|the message|the encore)\b/i;
-const CRUCIBLE=/\b(control|clash|supremacy|rumble|mayhem|momentum control|team scorched|scorched|countdown|survival|elimination|showdown|lockdown|breakthrough|rift|collision|hardware|checkmate|relic|trials of osiris|iron banner|competitive|crucible ops)\b/i;
+const CRUCIBLE=/\b(control|clash|supremacy|supermacy|rumble|mayhem|momentum control|team scorched|scorched|countdown|survival|elimination|showdown|lockdown|breakthrough|rift|collision|hardware|checkmate|relic|trials of osiris|iron banner|competitive|crucible ops)\b/i;
 function classify(a:Definition,type:string,modeNames:string){
+ const name=a.displayProperties?.name||a.originalDisplayProperties?.name||"";
+ if(/\bconquests?\b/i.test(name+" "+type+" "+modeNames))return "Conquests";
+ if(/\b(supremacy|supermacy)\b/i.test(name))return "Crucible Ops";
+ if(/\b(the message|destiny calls|veil containment)\b/i.test(name))return "Story Missions";
+ if(/\b(contest of elders|heliostat|oblation|vox obscura|midtown|(?:the )?coil)\b/i.test(name))return "Pinnacle Ops";
  const ids=a.activityModeTypes??[];
  const label=(type+" "+modeNames+" "+(a.displayProperties?.name??"")).toLowerCase();
  if(/lawless frontier/i.test(label))return "Lawless Frontier";
@@ -18,7 +23,7 @@ function classify(a:Definition,type:string,modeNames:string){
  if(ids.includes(63)||ids.includes(64)||/gambit/.test(label))return "Gambit";
  if(ids.includes(82)||/\bdungeon\b/.test(type.toLowerCase()))return "Dungeons";
  if(ids.includes(4)||/\braid\b/.test(type.toLowerCase()))return "Raids";
- for(const category of CATEGORY_ORDER.slice(0,5))if(label.includes(category.toLowerCase()))return category;
+ for(const category of ["Solo Ops","Fireteam Ops","Arena Ops","Pinnacle Ops","Crucible Ops"])if(label.includes(category.toLowerCase()))return category;
  if(ids.includes(5)||/crucible|pvp/i.test(type+" "+modeNames))return "Crucible Ops";
  if(ids.includes(6)||/patrol/i.test(type))return "Patrol";
  if(ids.includes(2)||/story|campaign/i.test(type))return "Story Missions";
@@ -40,7 +45,7 @@ export default function BungieApi(){
  const modeNames=[...(a.activityModeHashes??[]),...(a.directActivityModeHash?[a.directActivityModeHash]:[])].map(h=>modes[String(h)]?.displayProperties?.name||"").join(" ");
  const group=classify(a,type,modeNames);
  const label=name+" "+type+" "+modeNames;
- return ["Arena Ops","Pinnacle Ops","Lawless Frontier"].includes(group)||/savath.n.s spire|world tier|solo ops|fireteam ops/i.test(label)||(["Crucible Ops","Trials of Osiris","Iron Banner"].includes(group)&&CRUCIBLE.test(label)&&!/private match|trials of the nine|crimson doubles/i.test(label));
+ return ["Arena Ops","Pinnacle Ops","Lawless Frontier","Conquests"].includes(group)||/\b(the message|destiny calls|veil containment)\b/i.test(name)||/savath.n.s spire|world tier|solo ops|fireteam ops/i.test(label)||(["Crucible Ops","Trials of Osiris","Iron Banner"].includes(group)&&CRUCIBLE.test(label)&&!/private match|trials of the nine|crimson doubles/i.test(label));
  }).map(([hash,a])=>({hash,name:a.displayProperties?.name||a.originalDisplayProperties?.name||"(Unnamed activity)",category:classify(a,types[String(a.activityTypeHash)]?.displayProperties?.name||"",[...(a.activityModeHashes??[]),...(a.directActivityModeHash?[a.directActivityModeHash]:[])].map(h=>modes[String(h)]?.displayProperties?.name||"").join(" ")),modes:[...new Set([...(a.activityModeHashes??[]),...(a.directActivityModeHash?[a.directActivityModeHash]:[])])].map(h=>modes[String(h)]?.displayProperties?.name||String(h)).join(", "),modeIds:(a.activityModeTypes??[]).join(", "),power:a.activityLightLevel??0,description:a.displayProperties?.description??"",redacted:!!a.redacted,available:active.has(hash)}));
  result.sort((a,b)=>CATEGORY_ORDER.indexOf(a.category)-CATEGORY_ORDER.indexOf(b.category)||a.name.localeCompare(b.name)||a.hash.localeCompare(b.hash));if(!signal.aborted){setRows(result);setVersion(meta.version);setPage(0);}
  })().catch(e=>{if(!signal.aborted)setError(String(e.message??e));}).finally(()=>{if(!signal.aborted)setLoading(false);});return()=>controller.abort();},[reload]);
