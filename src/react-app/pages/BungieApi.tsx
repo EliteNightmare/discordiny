@@ -62,6 +62,8 @@ export default function BungieApi(){
  const name=normalize(row.name);
  return ![...(customizeBases.get(row.category)??[])].some(base=>name===base||name.startsWith(base+":")||name.startsWith(base+" - ")||name.startsWith(base+" ("));
  });
+ const directorNames=new Set(result.filter(row=>row.available).map(row=>row.category+"\u0000"+normalize(row.name)));
+ result=result.filter(row=>row.available||!directorNames.has(row.category+"\u0000"+normalize(row.name)));
  result.sort((a,b)=>CATEGORY_ORDER.indexOf(a.category)-CATEGORY_ORDER.indexOf(b.category)||a.name.localeCompare(b.name)||a.hash.localeCompare(b.hash));if(!signal.aborted){setRows(result);setVersion(meta.version);setPage(0);}
  })().catch(e=>{if(!signal.aborted)setError(String(e.message??e));}).finally(()=>{if(!signal.aborted)setLoading(false);});return()=>controller.abort();},[reload]);
  const categories=useMemo(()=>{const counts=new Map<string,number>();for(const row of rows)counts.set(row.category,(counts.get(row.category)??0)+1);return CATEGORY_ORDER.map(name=>[name,counts.get(name)??0] as const);},[rows]);
