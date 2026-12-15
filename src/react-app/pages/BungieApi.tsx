@@ -1,5 +1,6 @@
 import {useEffect,useMemo,useState} from "react";
 type Definition={displayProperties?:{name?:string;description?:string};activityTypeHash?:number;activityModeHashes?:number[];directActivityModeHash?:number;activityModeTypes?:number[];activityLightLevel?:number;originalDisplayProperties?:{name?:string};redacted?:boolean};
+type Assignment={hash:string;category:string;name:string;mode_ids:string};
 type Row={hash:string;name:string;category:string;modes:string;modeIds:string;power:number;description:string;redacted:boolean;available:boolean};
 const CATEGORY_ORDER=["Solo Ops","Fireteam Ops","Arena Ops","Pinnacle Ops","Conquests","Crucible Ops","Trials of Osiris","Iron Banner","Gambit","Lawless Frontier","Dungeons","Raids","Patrol","Story Missions","Misc"];
 const ARENA=/\b(override|ketchcrash|nightmare containment|astral alignment)\b/i;
@@ -31,10 +32,11 @@ function classify(a:Definition,type:string,modeNames:string){
  return "Misc";
 }
 export default function BungieApi({checklist=false}:{checklist?:boolean}){
+ const [assignments,setAssignments]=useState<Assignment[]>([]),[choices,setChoices]=useState<Record<string,string>>({}),[saving,setSaving]=useState(""),[assignmentError,setAssignmentError]=useState("");
  const [reports,setReports]=useState<{instance:string;reference_hash:string;director_hash:string;mode:number}[]>([]),[scanState,setScanState]=useState<{activated:string;cursor:string;last_scan:string|null;processed:number;error:string|null}|null>(null),[syncError,setSyncError]=useState(""),[aliases,setAliases]=useState<Record<string,string[]>>({}),[definitions,setDefinitions]=useState<Record<string,Definition>>({});
 
  const [rows,setRows]=useState<Row[]>([]),[version,setVersion]=useState(""),[error,setError]=useState(""),[loading,setLoading]=useState(true),[query,setQuery]=useState(""),[category,setCategory]=useState("All"),[page,setPage]=useState(0),[reload,setReload]=useState(0);
- useEffect(()=>{if(!checklist)return;let stopped=false,busy=false;const sync=async()=>{if(busy)return;busy=true;try{const res=await fetch("/api/dev/bungie-checklist");const data=await res.json();if(!res.ok)throw Error(data.error||"Sync failed");if(!stopped){setReports(data.reports);setScanState(data.state??null);setSyncError((data.errors??[]).join("; "));}}catch(e){if(!stopped)setSyncError(String(e));}finally{busy=false;}};void sync();const timer=setInterval(sync,60000);return()=>{stopped=true;clearInterval(timer);};},[checklist,reload]);
+ useEffect(()=>{if(!checklist)return;let stopped=false,busy=false;const sync=async()=>{if(busy)return;busy=true;try{const res=await fetch("/api/dev/bungie-checklist");const data=await res.json();if(!res.ok)throw Error(data.error||"Sync failed");if(!stopped){setReports(data.reports);setAssignments(data.assignments??[]);setScanState(data.state??null);setSyncError((data.errors??[]).join("; "));}}catch(e){if(!stopped)setSyncError(String(e));}finally{busy=false;}};void sync();const timer=setInterval(sync,60000);return()=>{stopped=true;clearInterval(timer);};},[checklist,reload]);
  useEffect(()=>{const controller=new AbortController();const signal=controller.signal;setLoading(true);setError("");(async()=>{
  const res=await fetch("/api/dev/bungie-catalogue",{signal});const meta=await res.json();if(!res.ok)throw Error(meta.error||"Catalogue unavailable");
  const load=async(key:string):Promise<Record<string,Definition>>=>{const response=await fetch(meta.urls[key],{signal});if(!response.ok)throw Error(key+" HTTP "+response.status);return response.json();};
@@ -73,11 +75,26 @@ export default function BungieApi({checklist=false}:{checklist?:boolean}){
  for(const row of result){const name=normalize(row.name),custom=/:\s*customize$/.test(name)&&customizeCategories.has(row.category),base=name.replace(/:\s*customize$/,"");index[row.hash]=all.filter(a=>a.category===row.category&&(a.name===name||(custom&&(a.name===base||a.name.startsWith(base+":")||a.name.startsWith(base+" - ")||a.name.startsWith(base+" ("))))).map(a=>a.hash);}
  if(!signal.aborted){setAliases(index);setDefinitions(activities);}
  }
- result.sort((a,b)=>CATEGORY_ORDER.indexOf(a.category)-CATEGORY_ORDER.indexOf(b.category)||a.name.localeCompare(b.name)||a.hash.localeCompare(b.hash));if(!signal.aborted){setRows(result);setVersion(meta.version);setPage(0);}
+ result.sort((a,b)=>CATEGORY_ORDER.indexOf(a.category)-CATEGORY_ORDER.indexOf(b.category)||a.name.localeCompare(b.name)||a.hash.localeCompare(b.hash));if(!signal.aborted){setRows(result);setDefinitions(activities);if(!checklist)setAssignments(meta.assignments??[]);setVersion(meta.version);setPage(0);}
  })().catch(e=>{if(!signal.aborted)setError(String(e.message??e));}).finally(()=>{if(!signal.aborted)setLoading(false);});return()=>controller.abort();},[reload,checklist]);
+ const catalogueRows=useMemo(()=>{
+ const assigned=new Set(assignments.map(a=>a.hash));
+ const merged=rows.filter(r=>!assigned.has(r.hash));
+ for(const a of assignments){
+ const existing=rows.find(r=>r.hash===a.hash),d=definitions[a.hash];
+ merged.push({hash:a.hash,name:d?.displayProperties?.name||d?.originalDisplayProperties?.name||a.name,category:a.category,modes:existing?.modes??"",modeIds:existing?.modeIds||a.mode_ids,power:d?.activityLightLevel??0,description:d?.displayProperties?.description??"Manually classified from a verified PGCR",redacted:!!d?.redacted,available:existing?.available??false});
+ }
+ return merged.sort((a,b)=>CATEGORY_ORDER.indexOf(a.category)-CATEGORY_ORDER.indexOf(b.category)||a.name.localeCompare(b.name)||a.hash.localeCompare(b.hash));
+ },[rows,assignments,definitions]);
+ const moveExtra=async(r:Row)=>{
+ const target=choices[r.hash];if(!target||saving)return;
+ setSaving(r.hash);setAssignmentError("");
+ try{const res=await fetch("/api/dev/bungie-checklist/category",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({hash:r.hash,name:r.name,category:target})});const data=await res.json();if(!res.ok)throw Error(data.error||"Assignment failed");setAssignments(data.assignments);setPage(0);}
+ catch(e){setAssignmentError(String(e));}finally{setSaving("");}
+ };
  const extras=useMemo(()=>{
  if(!checklist||loading||error)return [];
- const known=new Set(rows.flatMap(r=>[r.hash,...(aliases[r.hash]??[])]));
+ const known=new Set(catalogueRows.flatMap(r=>[r.hash,...(aliases[r.hash]??[])]));
  const found=new Map<string,Row>();
  for(const report of reports){
  const hashes=[report.reference_hash,report.director_hash].filter(h=>h&&h!=="0");
@@ -88,22 +105,22 @@ export default function BungieApi({checklist=false}:{checklist?:boolean}){
  found.set(hash,{hash,name:a?.displayProperties?.name||a?.originalDisplayProperties?.name||"Unknown activity",category:"Extras",modes:"",modeIds:String(report.mode),power:a?.activityLightLevel??0,description:(a?.displayProperties?.description??"")+" · PGCR "+report.instance+" · Reference "+report.reference_hash+" · Director "+report.director_hash,redacted:!!a?.redacted,available:false});
  }
  return [...found.values()].sort((a,b)=>a.name.localeCompare(b.name)||a.hash.localeCompare(b.hash));
- },[checklist,loading,error,rows,aliases,reports,definitions]);
- const displayRows=useMemo(()=>[...rows,...extras],[rows,extras]);
+ },[checklist,loading,error,catalogueRows,aliases,reports,definitions]);
+ const displayRows=useMemo(()=>[...catalogueRows,...extras],[catalogueRows,extras]);
  const categories=useMemo(()=>{const counts=new Map<string,number>();for(const row of displayRows)counts.set(row.category,(counts.get(row.category)??0)+1);return [...CATEGORY_ORDER,...(checklist?["Extras"]:[])].map(name=>[name,counts.get(name)??0] as const);},[displayRows,checklist]);
  const filtered=useMemo(()=>displayRows.filter(r=>(category==="All"||r.category===category)&&[r.name,r.hash,r.modes,r.modeIds,r.category,r.description].join(" ").toLowerCase().includes(query.toLowerCase())),[displayRows,category,query]);
  const detectedHashes=useMemo(()=>new Set(reports.flatMap(r=>[r.reference_hash,r.director_hash]).filter(Boolean)),[reports]);
- const detected=(r:Row)=>r.category==="Extras"||detectedHashes.has(r.hash)||(aliases[r.hash]??[]).some(h=>detectedHashes.has(h));
+ const detected=(r:Row)=>r.category==="Extras"||assignments.some(a=>a.hash===r.hash)||detectedHashes.has(r.hash)||(aliases[r.hash]??[]).some(h=>detectedHashes.has(h));
  const control={background:"#202936",color:"#e5edf8",border:"1px solid #485568",padding:"10px",borderRadius:6};
  return <main style={{minHeight:"100vh",background:"#10151e",color:"#e5edf8",padding:"24px",fontFamily:"system-ui,sans-serif"}}>
- <a href="/account" style={{color:"#9cc8ff"}}>Back to Account</a><h1>{checklist?"DESTINY 2 // ACTIVITY DETECTION CHECKLIST":"BUNGIE API // ACTIVITY CATALOGUE"}</h1>{checklist?<p>{rows.filter(detected).length} / {rows.length} detected · {extras.length} extras · {scanState?.processed??0} global PGCRs sampled · Dashboard refreshes every 60 seconds</p>:<a href="/checklist" style={{color:"#9cc8ff"}}>Open detection checklist</a>}{checklist&&<p>Global scanner · {scanState?("Activated "+scanState.activated+" · Cursor "+scanState.cursor+" · Last scan "+(scanState.last_scan??"Pending")):"Awaiting first scheduled scan"}</p>}{checklist&&syncError&&<p role="alert" style={{color:"#ff9292"}}>{syncError}</p>}<p>Developer only · Current and rotating activities · {rows.length.toLocaleString()} definitions</p><p style={{overflowWrap:"anywhere",color:"#aab8ca"}}>{version}</p>
- <button style={control} onClick={()=>setReload(n=>n+1)} disabled={loading}>Reload Manifest</button>
+ <a href="/account" style={{color:"#9cc8ff"}}>Back to Account</a><h1>{checklist?"DESTINY 2 // ACTIVITY DETECTION CHECKLIST":"BUNGIE API // ACTIVITY CATALOGUE"}</h1>{checklist?<p>{catalogueRows.filter(detected).length} / {catalogueRows.length} detected · {extras.length} extras · {scanState?.processed??0} global PGCRs sampled · Dashboard refreshes every 60 seconds</p>:<a href="/checklist" style={{color:"#9cc8ff"}}>Open detection checklist</a>}{checklist&&<p>Global scanner · {scanState?("Activated "+scanState.activated+" · Cursor "+scanState.cursor+" · Last scan "+(scanState.last_scan??"Pending")):"Awaiting first scheduled scan"}</p>}{checklist&&syncError&&<p role="alert" style={{color:"#ff9292"}}>{syncError}</p>}<p>Developer only · Current and rotating activities · {catalogueRows.length.toLocaleString()} definitions</p><p style={{overflowWrap:"anywhere",color:"#aab8ca"}}>{version}</p>
+ {!checklist&&<button style={control} onClick={()=>setReload(n=>n+1)} disabled={loading}>Reload Manifest</button>}{assignmentError&&<p role="alert" style={{color:"#ff9292"}}>{assignmentError}</p>}
  {loading?<p>Loading Bungie activity definitions…</p>:error?<p role="alert" style={{color:"#ff9292"}}>{error}</p>:<>
  <p>Includes Director availability and curated rotating activity candidates from the Manifest. Off-Director definitions may include historical variants; their current rotation eligibility is not independently verified.</p>
  <div style={{display:"flex",gap:10,flexWrap:"wrap",margin:"18px 0"}}><input aria-label="Search activities" style={{...control,flex:"1 1 220px"}} placeholder="Search name, hash, mode…" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/><select aria-label="Category" style={control} value={category} onChange={e=>{setCategory(e.target.value);setPage(0);}}><option value="All">All categories ({displayRows.length})</option>{categories.map(([name,count])=><option key={name} value={name}>{name} ({count})</option>)}</select></div>
  <div style={{display:"flex",flexWrap:"wrap",gap:6}}>{categories.map(([name,count])=><button key={name} style={{...control,borderColor:category===name?"#9cc8ff":"#485568"}} onClick={()=>{setCategory(category===name?"All":name);setPage(0);}}>{name} · {checklist?displayRows.filter(r=>r.category===name&&detected(r)).length+"/":""}{count}</button>)}</div>
  <p>{filtered.length.toLocaleString()} matching definitions · Page {page+1} / {Math.max(1,Math.ceil(filtered.length/100))}</p>
- <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",textAlign:"left"}}><thead><tr>{["Activity","Category","Modes / IDs","Hash",checklist?"Detection":"Power"].map(h=><th key={h} style={{padding:10,borderBottom:"1px solid #485568"}}>{h}</th>)}</tr></thead><tbody>{filtered.slice(page*100,page*100+100).map(r=><tr key={r.hash} style={{borderBottom:"1px solid #303b4b"}}><td style={{padding:10}}><strong>{r.name}</strong>{r.redacted?" [Redacted]":""}<div style={{fontSize:12,color:"#aab8ca",maxWidth:480}}>{r.description}</div></td><td>{r.category}<div style={{fontSize:12,color:r.available?"#9de2b2":"#aab8ca"}}>{r.category==="Extras"?"Unmatched PGCR":r.available?"In Director":"Manifest candidate"}</div></td><td>{r.modes||"—"}<div style={{fontSize:12}}>{r.modeIds}</div></td><td><button style={control} title="Copy activity hash" onClick={()=>void navigator.clipboard.writeText(r.hash).catch(()=>setError("Clipboard unavailable"))}>{r.hash}</button></td><td>{checklist?<strong style={{color:detected(r)?"#9de2b2":"#aab8ca"}}>{detected(r)?"Detected":"Undetected"}</strong>:r.power||"—"}</td></tr>)}</tbody></table></div>
+ <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",textAlign:"left"}}><thead><tr>{["Activity","Category","Modes / IDs","Hash",checklist?"Detection":"Power"].map(h=><th key={h} style={{padding:10,borderBottom:"1px solid #485568"}}>{h}</th>)}</tr></thead><tbody>{filtered.slice(page*100,page*100+100).map(r=><tr key={r.hash} style={{borderBottom:"1px solid #303b4b"}}><td style={{padding:10}}><strong>{r.name}</strong>{r.redacted?" [Redacted]":""}<div style={{fontSize:12,color:"#aab8ca",maxWidth:480}}>{r.description}</div></td><td>{r.category}<div style={{fontSize:12,color:r.available?"#9de2b2":"#aab8ca"}}>{r.category==="Extras"?"Unmatched PGCR":assignments.some(a=>a.hash===r.hash)?"Manually classified":r.available?"In Director":"Manifest candidate"}</div></td><td>{r.modes||"—"}<div style={{fontSize:12}}>{r.modeIds}</div></td><td><button style={control} title="Copy activity hash" onClick={()=>void navigator.clipboard.writeText(r.hash).catch(()=>setError("Clipboard unavailable"))}>{r.hash}</button></td><td>{checklist?<strong style={{color:detected(r)?"#9de2b2":"#aab8ca"}}>{detected(r)?"Detected":"Undetected"}</strong>:r.power||"—"}{checklist&&r.category==="Extras"&&/^\d+$/.test(r.hash)&&<div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:8}}><select aria-label={"Category for "+r.name} style={control} value={choices[r.hash]??""} onChange={e=>setChoices(prev=>({...prev,[r.hash]:e.target.value}))}><option value="">Select category</option>{CATEGORY_ORDER.map(name=><option key={name} value={name}>{name}</option>)}</select><button style={control} disabled={!choices[r.hash]||!!saving} onClick={()=>void moveExtra(r)}>{saving===r.hash?"Saving…":"Move to category"}</button></div>}</td></tr>)}</tbody></table></div>
  <div style={{display:"flex",gap:10,marginTop:16}}><button style={control} disabled={page===0} onClick={()=>setPage(p=>p-1)}>Previous</button><button style={control} disabled={(page+1)*100>=filtered.length} onClick={()=>setPage(p=>p+1)}>Next</button></div></>}
  </main>;
 }
