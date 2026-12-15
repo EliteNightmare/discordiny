@@ -290,6 +290,7 @@ function DiscordinyRoutes() {
   }
 
   if (hostname === "beta.discordiny.com" && path.replace(/\/$/, "") === "/bungieapi") return <BungieApi />;
+  if (hostname === "beta.discordiny.com" && path.replace(/\/$/, "") === "/checklist") return <BungieApi checklist />;
 
   if (path === "/account") {
     return <Account />;
