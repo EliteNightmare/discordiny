@@ -2520,6 +2520,43 @@ async function trackerAccount(env:Env,user:{discord_id:string}){
  const db=env.DISCORDINY_ENV==="beta"?env.ACCESS_DB:env.DB;
  return db?db.prepare("SELECT b.membership_id,b.membership_type,b.bungie_name FROM bungie_accounts b JOIN users u ON u.id=b.user_id WHERE u.discord_id=?").bind(user.discord_id).first<{membership_id:string;membership_type:number;bungie_name:string}>():null;
 }
+app.get("/api/dev/bungie-checklist",async c=>{
+ if(c.env.DISCORDINY_ENV!=="beta"||!c.env.ACCESS_DB)return c.json({error:"Beta only"},404);
+ const user=await getTerminalUser(c);
+ const owner=await c.env.ACCESS_DB.prepare("SELECT discord_id FROM users WHERE id=1").first<{discord_id:string}>();
+ if(!user||!owner||user.discord_id!==owner.discord_id)return c.json({error:"Developer access required"},403);
+ const account=await trackerAccount(c.env,user);if(!account)return c.json({error:"Link Bungie first"},409);
+ const db=c.env.DB,membership=account.membership_type+":"+account.membership_id;
+ await db.prepare("CREATE TABLE IF NOT EXISTS d2_checklist_pgcr (membership TEXT, instance TEXT, reference_hash TEXT, director_hash TEXT, mode INTEGER, PRIMARY KEY(membership,instance))").run();
+ await db.prepare("CREATE TABLE IF NOT EXISTS d2_checklist_sync (membership TEXT PRIMARY KEY, attempted INTEGER NOT NULL DEFAULT 0)").run();
+ await db.prepare("INSERT OR IGNORE INTO d2_checklist_sync(membership) VALUES(?)").bind(membership).run();
+ const now=Date.now();
+ const lock=await db.prepare("UPDATE d2_checklist_sync SET attempted=? WHERE membership=? AND attempted<=?").bind(now,membership,now-60000).run();
+ const errors:string[]=[];
+ if(lock.meta.changes)try{
+ const api=async(path:string,pgcr=false)=>{const res=await fetch((pgcr?"https://stats.bungie.net/Platform/":"https://www.bungie.net/Platform/")+path,{headers:{"X-API-Key":c.env.BUNGIE_API_KEY}});const data=await res.json() as any;if(!res.ok||data.ErrorCode!==1)throw Error("HTTP "+res.status+" / Bungie "+data.ErrorCode);return data.Response;};
+ const profile=await api("Destiny2/"+account.membership_type+"/Profile/"+account.membership_id+"/?components=200");
+ if(!profile.characters?.data)throw Error("Characters unavailable");
+ const candidates=new Map<string,any>();
+ for(const character of Object.values(profile.characters.data) as any[]){
+ try{const history=await api("Destiny2/"+account.membership_type+"/Account/"+account.membership_id+"/Character/"+character.characterId+"/Stats/Activities/?count=20&page=0&mode=0");
+ for(const a of history.activities??[]){const id=a.activityDetails?.instanceId;if(typeof id==="string")candidates.set(id,a);}
+ }catch(e){errors.push(String(e));}
+ }
+ const known=await db.prepare("SELECT instance FROM d2_checklist_pgcr WHERE membership=?").bind(membership).all<{instance:string}>();
+ const seen=new Set(known.results.map(x=>x.instance));
+ const pending=[...candidates.entries()].sort((a,b)=>Date.parse(b[1].period)-Date.parse(a[1].period)).filter(([id])=>!seen.has(id)).slice(0,20);
+ for(const [id,a] of pending)try{
+ const report=await api("Destiny2/Stats/PostGameCarnageReport/"+id+"/",true);
+ if(!report.entries?.some((e:any)=>String(e.player?.destinyUserInfo?.membershipId)===String(account.membership_id)))throw Error("Linked player not found");
+ const d=report.activityDetails??{},h=a.activityDetails??{};
+ await db.prepare("INSERT OR IGNORE INTO d2_checklist_pgcr VALUES(?,?,?,?,?)").bind(membership,id,String(d.referenceId??h.referenceId??""),String(d.directorActivityHash??h.directorActivityHash??""),Number(d.mode??h.mode??0)).run();
+ }catch(e){errors.push(id+": "+String(e));}
+ }catch(e){errors.push(String(e));}
+ const reports=await db.prepare("SELECT instance,reference_hash,director_hash,mode FROM d2_checklist_pgcr WHERE membership=?").bind(membership).all();
+ return c.json({reports:reports.results,errors});
+});
+
 app.get("/api/dev/bungie-catalogue", async c => {
  if(c.env.DISCORDINY_ENV!=="beta"||!c.env.ACCESS_DB)return c.json({error:"Beta only"},404);
  const user=await getTerminalUser(c);
