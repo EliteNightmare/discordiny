@@ -7,6 +7,7 @@ import Home from "./pages/Home";
 import BrayTerminal from "./pages/BrayTerminal";
 import Profile from "./pages/Profile";
 import Account from "./pages/Account";
+import BungieApi from "./pages/BungieApi";
 import Activities from "./pages/Activities";
 import Events from "./pages/Events";
 import NaniteBreak from "./pages/NaniteBreak";
@@ -287,6 +288,8 @@ function DiscordinyRoutes() {
   if (path === "/about") {
     return <About />;
   }
+
+  if (hostname === "beta.discordiny.com" && path.replace(/\/$/, "") === "/bungieapi") return <BungieApi />;
 
   if (path === "/account") {
     return <Account />;
