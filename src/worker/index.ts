@@ -2535,7 +2535,19 @@ app.get("/api/dev/bungie-catalogue", async c => {
  const path=paths?.[name];if(typeof path!=="string"||!path.startsWith("/common/"))throw Error("Missing component "+name);
  return [name,"https://www.bungie.net"+path];
  }));
- return c.json({version:data.Response.version,urls});
+ const account=await trackerAccount(c.env,user);
+ if(!account)return c.json({error:"Link your Destiny 2 account to inspect current Director activities."},409);
+ const profileRes=await fetch("https://www.bungie.net/Platform/Destiny2/"+account.membership_type+"/Profile/"+account.membership_id+"/?components=204",{headers:{"X-API-Key":c.env.BUNGIE_API_KEY}});
+ const profile=await profileRes.json() as any;
+ if(!profileRes.ok||profile.ErrorCode!==1)throw Error("Director HTTP "+profileRes.status+" / Bungie "+profile.ErrorCode);
+ const characters=profile.Response?.characterActivities?.data;
+ if(!characters)throw Error("Director activity availability is unavailable for this account.");
+ const activeHashes=new Set<string>();
+ for(const character of Object.values(characters) as any[]){
+ for(const activity of character.availableActivities??[]){if(activity.activityHash)activeHashes.add(String(activity.activityHash));}
+ }
+ if(!activeHashes.size)throw Error("Bungie returned no available Director activities.");
+ return c.json({version:data.Response.version,urls,activeHashes:[...activeHashes]});
  }catch(e){return c.json({error:e instanceof Error?e.message:"Manifest unavailable"},502);}
 });
 
