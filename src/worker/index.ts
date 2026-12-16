@@ -10,6 +10,7 @@ declare global {
 }
 
 import { Hono } from "hono";
+import { globalChecklistTables, readGlobalDetections, findGlobalDetection, commitGlobalScan, type GlobalDetection } from "./bungie-detections";
 import { MASTERWORK_POWER } from "./game/power";
 import { registerArticleRoutes } from "./articles.routes";
 import { registerAdminAssetRoutes } from "./admin-assets.routes";
@@ -2520,14 +2521,6 @@ async function trackerAccount(env:Env,user:{discord_id:string}){
  const db=env.DISCORDINY_ENV==="beta"?env.ACCESS_DB:env.DB;
  return db?db.prepare("SELECT b.membership_id,b.membership_type,b.bungie_name FROM bungie_accounts b JOIN users u ON u.id=b.user_id WHERE u.discord_id=?").bind(user.discord_id).first<{membership_id:string;membership_type:number;bungie_name:string}>():null;
 }
-async function globalChecklistTables(db:D1Database){
- await db.batch([
- db.prepare("CREATE TABLE IF NOT EXISTS d2_global_scan (id INTEGER PRIMARY KEY, activated TEXT NOT NULL, cursor TEXT NOT NULL, last_scan TEXT, error TEXT, processed INTEGER DEFAULT 0)"),
- db.prepare("CREATE TABLE IF NOT EXISTS d2_global_pgcr (instance TEXT PRIMARY KEY, reference_hash TEXT, director_hash TEXT, mode INTEGER, period TEXT)"),
- db.prepare("CREATE INDEX IF NOT EXISTS d2_global_pgcr_hashes ON d2_global_pgcr(reference_hash,director_hash,mode)"),
- db.prepare("CREATE TABLE IF NOT EXISTS d2_global_categories (hash TEXT PRIMARY KEY, category TEXT NOT NULL, name TEXT NOT NULL, mode_ids TEXT NOT NULL, assigned_at TEXT NOT NULL)")
- ]);
-}
 async function scanGlobalPgcr(env:Env){
  if(env.DISCORDINY_ENV!=="beta")return;
  const db=env.DB;await globalChecklistTables(db);
@@ -2549,7 +2542,7 @@ async function scanGlobalPgcr(env:Env){
  }
  if(!state)return;
  let cursor=BigInt(state.cursor),processed=0,error="";
- const writes:D1PreparedStatement[]=[];
+ const detections=new Map<string,GlobalDetection>();
  // Probe forward with a bounded adaptive stride, then sample near the frontier.
  let stride=1024n,probe=cursor;
  for(let i=0;i<30;i++){
@@ -2561,7 +2554,11 @@ async function scanGlobalPgcr(env:Env){
  cursor=id;probe=id;
  if(Date.parse(period)>=Date.parse(state.activated)){
  const d=report.activityDetails??{};
- writes.push(db.prepare("INSERT OR IGNORE INTO d2_global_pgcr VALUES(?,?,?,?,?)").bind(String(id),String(d.referenceId??""),String(d.directorActivityHash??""),Number(d.mode??0),period));processed++;
+ const reference_hash=String(d.referenceId??""),director_hash=String(d.directorActivityHash??""),mode=Number(d.mode??0);
+ const key=JSON.stringify([reference_hash,director_hash,mode]),existing=detections.get(key);
+ if(existing){existing.count++;if(String(id)<existing.instance)existing.instance=String(id);}
+ else detections.set(key,{instance:String(id),reference_hash,director_hash,mode,count:1});
+ processed++;
  stride=32n;
  }else stride=stride<1048576n?stride*2n:stride;
  }catch(e){
@@ -2574,8 +2571,7 @@ async function scanGlobalPgcr(env:Env){
  }
  }
  if(processed>0)error="";
- writes.push(db.prepare("UPDATE d2_global_scan SET cursor=?,last_scan=?,error=?,processed=processed+? WHERE id=1").bind(String(cursor),new Date().toISOString(),error||null,processed));
- await db.batch(writes);
+ await commitGlobalScan(db,state.cursor,String(cursor),[...detections.values()],error||null);
 }
 app.get("/api/dev/bungie-checklist",async c=>{
  if(c.env.DISCORDINY_ENV!=="beta"||!c.env.ACCESS_DB)return c.json({error:"Beta only"},404);
@@ -2584,9 +2580,9 @@ app.get("/api/dev/bungie-checklist",async c=>{
  if(!user||!owner||user.discord_id!==owner.discord_id)return c.json({error:"Developer access required"},403);
  const db=c.env.DB;await globalChecklistTables(db);
  const state=await db.prepare("SELECT * FROM d2_global_scan WHERE id=1").first();
- const reports=await db.prepare("SELECT MIN(instance) AS instance,reference_hash,director_hash,mode,COUNT(*) AS count FROM d2_global_pgcr GROUP BY reference_hash,director_hash,mode").all();
+ const reports=await readGlobalDetections(db);
  const assignments=await db.prepare("SELECT hash,category,name,mode_ids FROM d2_global_categories").all();
- return c.json({reports:reports.results,assignments:assignments.results,state,errors:state?.error?[state.error]:[]});
+ return c.json({reports,assignments:assignments.results,state,errors:state?.error?[state.error]:[]});
 });
 
 app.post("/api/dev/bungie-checklist/category",async c=>{
@@ -2598,7 +2594,7 @@ app.post("/api/dev/bungie-checklist/category",async c=>{
  const categories=["Solo Ops","Fireteam Ops","Arena Ops","Pinnacle Ops","Conquests","Crucible Ops","Trials of Osiris","Iron Banner","Gambit","Lawless Frontier","Dungeons","Raids","Lost Sectors","Patrol","Story Missions","Misc"];
  if(!body||typeof body.hash!=="string"||!/^\d{1,10}$/.test(body.hash)||Number(body.hash)<=0||Number(body.hash)>4294967295||!categories.includes(body.category)||typeof body.name!=="string"||!body.name.trim()||body.name.length>300)return c.json({error:"Invalid activity or category"},400);
  const db=c.env.DB;await globalChecklistTables(db);
- const report=await db.prepare("SELECT mode FROM d2_global_pgcr WHERE reference_hash=? OR director_hash=? LIMIT 1").bind(body.hash,body.hash).first<{mode:number}>();
+ const report=await findGlobalDetection(db,body.hash);
  if(!report)return c.json({error:"No verified PGCR for this activity"},409);
  await db.prepare("INSERT INTO d2_global_categories VALUES(?,?,?,?,?) ON CONFLICT(hash) DO UPDATE SET category=excluded.category,name=excluded.name,mode_ids=excluded.mode_ids,assigned_at=excluded.assigned_at").bind(body.hash,body.category,body.name.trim(),String(report.mode),new Date().toISOString()).run();
  const assignments=await db.prepare("SELECT hash,category,name,mode_ids FROM d2_global_categories").all();
@@ -2634,7 +2630,8 @@ app.get("/api/dev/bungie-catalogue", async c => {
  if(!activeHashes.size)throw Error("Bungie returned no available Director activities.");
  await globalChecklistTables(c.env.DB);
  const assignments=await c.env.DB.prepare("SELECT hash,category,name,mode_ids FROM d2_global_categories").all();
- return c.json({version:data.Response.version,urls,activeHashes:[...activeHashes],assignments:assignments.results});
+ const reports=c.req.query("includeDetections")==="1"?await readGlobalDetections(c.env.DB):undefined;
+ return c.json({version:data.Response.version,urls,activeHashes:[...activeHashes],assignments:assignments.results,reports});
  }catch(e){return c.json({error:e instanceof Error?e.message:"Manifest unavailable"},502);}
 });
 

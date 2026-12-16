@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useState} from "react";
+import {useEffect,useMemo,useRef,useState} from "react";
 type Definition={modeType?:number;displayProperties?:{name?:string;description?:string};activityTypeHash?:number;activityModeHashes?:number[];directActivityModeHash?:number;activityModeTypes?:number[];activityLightLevel?:number;originalDisplayProperties?:{name?:string};redacted?:boolean};
 type Assignment={hash:string;category:string;name:string;mode_ids:string};
 type Row={hash:string;name:string;category:string;modes:string;modeIds:string;power:number;description:string;redacted:boolean;available:boolean};
@@ -52,9 +52,30 @@ export default function BungieApi({checklist=false}:{checklist?:boolean}){
  const [reports,setReports]=useState<{instance:string;reference_hash:string;director_hash:string;mode:number}[]>([]),[scanState,setScanState]=useState<{activated:string;cursor:string;last_scan:string|null;processed:number;error:string|null}|null>(null),[syncError,setSyncError]=useState(""),[aliases,setAliases]=useState<Record<string,string[]>>({}),[definitions,setDefinitions]=useState<Record<string,Definition>>({}),[modeDefinitions,setModeDefinitions]=useState<Record<string,Definition>>({}),[typeDefinitions,setTypeDefinitions]=useState<Record<string,Definition>>({});
 
  const [rows,setRows]=useState<Row[]>([]),[version,setVersion]=useState(""),[error,setError]=useState(""),[loading,setLoading]=useState(true),[query,setQuery]=useState(""),[category,setCategory]=useState("All"),[page,setPage]=useState(0),[reload,setReload]=useState(0);
- useEffect(()=>{let stopped=false,busy=false;const sync=async()=>{if(busy)return;busy=true;try{const res=await fetch("/api/dev/bungie-checklist");const data=await res.json();if(!res.ok)throw Error(data.error||"Sync failed");if(!stopped){setReports(data.reports);setAssignments(data.assignments??[]);setScanState(data.state??null);setSyncError((data.errors??[]).join("; "));}}catch(e){if(!stopped)setSyncError(String(e));}finally{busy=false;}};void sync();const timer=setInterval(sync,60000);return()=>{stopped=true;clearInterval(timer);};},[checklist,reload]);
+ const assignmentRevision=useRef(0);
+ useEffect(()=>{
+ if(!checklist)return;
+ const controller=new AbortController();let busy=false;
+ const sync=async()=>{
+ if(busy||controller.signal.aborted||document.visibilityState!=="visible")return;
+ busy=true;const revision=assignmentRevision.current;
+ try{
+ const res=await fetch("/api/dev/bungie-checklist",{signal:controller.signal});
+ const data=await res.json();if(!res.ok)throw Error(data.error||"Sync failed");
+ if(!controller.signal.aborted){
+ setReports(data.reports??[]);
+ if(revision===assignmentRevision.current)setAssignments(data.assignments??[]);
+ setScanState(data.state??null);setSyncError((data.errors??[]).join("; "));
+ }
+ }catch(e){if(!controller.signal.aborted)setSyncError(String(e));}finally{busy=false;}
+ };
+ void sync();const timer=setInterval(sync,60000);
+ const onVisibility=()=>{if(document.visibilityState==="visible")void sync();};
+ document.addEventListener("visibilitychange",onVisibility);
+ return()=>{controller.abort();clearInterval(timer);document.removeEventListener("visibilitychange",onVisibility);};
+ },[checklist]);
  useEffect(()=>{const controller=new AbortController();const signal=controller.signal;setLoading(true);setError("");(async()=>{
- const res=await fetch("/api/dev/bungie-catalogue",{signal});const meta=await res.json();if(!res.ok)throw Error(meta.error||"Catalogue unavailable");
+ const res=await fetch("/api/dev/bungie-catalogue"+(checklist?"":"?includeDetections=1"),{signal});const meta=await res.json();if(!res.ok)throw Error(meta.error||"Catalogue unavailable");
  const load=async(key:string):Promise<Record<string,Definition>>=>{const response=await fetch(meta.urls[key],{signal});if(!response.ok)throw Error(key+" HTTP "+response.status);return response.json();};
  const [activities,types,modes]=await Promise.all([load("DestinyActivityDefinition"),load("DestinyActivityTypeDefinition"),load("DestinyActivityModeDefinition")]);
  const active=new Set<string>(meta.activeHashes);
@@ -91,7 +112,7 @@ export default function BungieApi({checklist=false}:{checklist?:boolean}){
  for(const row of result){const name=normalize(row.name),custom=/:\s*customize$/.test(name)&&customizeCategories.has(row.category),base=name.replace(/:\s*customize$/,"");index[row.hash]=all.filter(a=>a.category===row.category&&(a.name===name||(custom&&(a.name===base||a.name.startsWith(base+":")||a.name.startsWith(base+" - ")||a.name.startsWith(base+" ("))))).map(a=>a.hash);}
  if(!signal.aborted){setAliases(index);setDefinitions(activities);}
  }
- result.sort((a,b)=>CATEGORY_ORDER.indexOf(a.category)-CATEGORY_ORDER.indexOf(b.category)||a.name.localeCompare(b.name)||a.hash.localeCompare(b.hash));if(!signal.aborted){setRows(result);setDefinitions(activities);setModeDefinitions(modes);setTypeDefinitions(types);setVersion(meta.version);setPage(0);}
+ result.sort((a,b)=>CATEGORY_ORDER.indexOf(a.category)-CATEGORY_ORDER.indexOf(b.category)||a.name.localeCompare(b.name)||a.hash.localeCompare(b.hash));if(!signal.aborted){setRows(result);setDefinitions(activities);setModeDefinitions(modes);setTypeDefinitions(types);setVersion(meta.version);setPage(0);if(!checklist){setReports(meta.reports??[]);setAssignments(meta.assignments??[]);}}
  })().catch(e=>{if(!signal.aborted)setError(String(e.message??e));}).finally(()=>{if(!signal.aborted)setLoading(false);});return()=>controller.abort();},[reload,checklist]);
  const catalogueRows=useMemo(()=>{
  const assigned=new Set(assignments.map(a=>a.hash));
@@ -105,7 +126,7 @@ export default function BungieApi({checklist=false}:{checklist?:boolean}){
  const moveExtra=async(r:Row)=>{
  const target=choices[r.hash];if(!target||saving)return;
  setSaving(r.hash);setAssignmentError("");
- try{const res=await fetch("/api/dev/bungie-checklist/category",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({hash:r.hash,name:r.name,category:target})});const data=await res.json();if(!res.ok)throw Error(data.error||"Assignment failed");setAssignments(data.assignments);setPage(0);}
+ try{const res=await fetch("/api/dev/bungie-checklist/category",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({hash:r.hash,name:r.name,category:target})});const data=await res.json();if(!res.ok)throw Error(data.error||"Assignment failed");assignmentRevision.current++;setAssignments(data.assignments);setPage(0);}
  catch(e){setAssignmentError(String(e));}finally{setSaving("");}
  };
  const extras=useMemo(()=>{
@@ -129,7 +150,7 @@ export default function BungieApi({checklist=false}:{checklist?:boolean}){
  const detected=(r:Row)=>r.category==="Extras"||assignments.some(a=>a.hash===r.hash)||detectedHashes.has(r.hash)||(aliases[r.hash]??[]).some(h=>detectedHashes.has(h));
  const control={background:"#202936",color:"#e5edf8",border:"1px solid #485568",padding:"10px",borderRadius:6};
  return <main style={{minHeight:"100vh",background:"#10151e",color:"#e5edf8",padding:"24px",fontFamily:"system-ui,sans-serif"}}>
- <a href="/account" style={{color:"#9cc8ff"}}>Back to Account</a><h1>{checklist?"DESTINY 2 // ACTIVITY DETECTION CHECKLIST":"BUNGIE API // ACTIVITY CATALOGUE"}</h1>{checklist?<p>{catalogueRows.filter(detected).length} / {catalogueRows.length} detected · {extras.length} extras · {scanState?.processed??0} global PGCRs sampled · Dashboard refreshes every 60 seconds</p>:<a href="/checklist" style={{color:"#9cc8ff"}}>Open detection checklist</a>}{checklist&&<p>Global scanner · {scanState?("Activated "+scanState.activated+" · Cursor "+scanState.cursor+" · Last scan "+(scanState.last_scan??"Pending")):"Awaiting first scheduled scan"}</p>}{checklist&&syncError&&<p role="alert" style={{color:"#ff9292"}}>{syncError}</p>}<p>Developer only · Current and rotating activities · {catalogueRows.length.toLocaleString()} definitions</p><p style={{overflowWrap:"anywhere",color:"#aab8ca"}}>{version}</p>
+ <a href="/account" style={{color:"#9cc8ff"}}>Back to Account</a><h1>{checklist?"DESTINY 2 // ACTIVITY DETECTION CHECKLIST":"BUNGIE API // ACTIVITY CATALOGUE"}</h1>{checklist?<p>{catalogueRows.filter(detected).length} / {catalogueRows.length} detected · {extras.length} extras · {scanState?.processed??0} global PGCRs sampled · Dashboard refreshes every 60 seconds while visible</p>:<a href="/checklist" style={{color:"#9cc8ff"}}>Open detection checklist</a>}{checklist&&<p>Global scanner · {scanState?("Activated "+scanState.activated+" · Cursor "+scanState.cursor+" · Last scan "+(scanState.last_scan??"Pending")):"Awaiting first scheduled scan"}</p>}{checklist&&syncError&&<p role="alert" style={{color:"#ff9292"}}>{syncError}</p>}<p>Developer only · Current and rotating activities · {catalogueRows.length.toLocaleString()} definitions</p><p style={{overflowWrap:"anywhere",color:"#aab8ca"}}>{version}</p>
  {!checklist&&<button style={control} onClick={()=>setReload(n=>n+1)} disabled={loading}>Reload Manifest</button>}{assignmentError&&<p role="alert" style={{color:"#ff9292"}}>{assignmentError}</p>}
  {loading?<p>Loading Bungie activity definitions…</p>:error?<p role="alert" style={{color:"#ff9292"}}>{error}</p>:<>
  <p>Includes Director availability and curated rotating activity candidates from the Manifest. Off-Director definitions may include historical variants; their current rotation eligibility is not independently verified.</p>
