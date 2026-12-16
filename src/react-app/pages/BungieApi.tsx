@@ -2,7 +2,7 @@ import {useEffect,useMemo,useState} from "react";
 type Definition={displayProperties?:{name?:string;description?:string};activityTypeHash?:number;activityModeHashes?:number[];directActivityModeHash?:number;activityModeTypes?:number[];activityLightLevel?:number;originalDisplayProperties?:{name?:string};redacted?:boolean};
 type Assignment={hash:string;category:string;name:string;mode_ids:string};
 type Row={hash:string;name:string;category:string;modes:string;modeIds:string;power:number;description:string;redacted:boolean;available:boolean};
-const CATEGORY_ORDER=["Solo Ops","Fireteam Ops","Arena Ops","Pinnacle Ops","Conquests","Crucible Ops","Trials of Osiris","Iron Banner","Gambit","Lawless Frontier","Dungeons","Raids","Patrol","Story Missions","Misc"];
+const CATEGORY_ORDER=["Solo Ops","Fireteam Ops","Arena Ops","Pinnacle Ops","Conquests","Crucible Ops","Trials of Osiris","Iron Banner","Gambit","Lawless Frontier","Dungeons","Raids","Lost Sectors","Patrol","Story Missions","Misc"];
 const ARENA=/\b(override|ketchcrash|nightmare containment|astral alignment)\b/i;
 const PINNACLE=/\b(pinnacle ops|the whisper|zero hour|presage|harbinger|operation: seraph.s shield|avalon|starcrossed|encore|kell.s fall|derealize|the message|the encore)\b/i;
 const CRUCIBLE=/\b(control|clash|supremacy|supermacy|rumble|mayhem|momentum control|team scorched|scorched|countdown|survival|elimination|showdown|lockdown|breakthrough|rift|collision|hardware|checkmate|relic|trials of osiris|iron banner|competitive|crucible ops)\b/i;
