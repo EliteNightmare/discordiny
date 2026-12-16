@@ -2595,7 +2595,7 @@ app.post("/api/dev/bungie-checklist/category",async c=>{
  const owner=await c.env.ACCESS_DB.prepare("SELECT discord_id FROM users WHERE id=1").first<{discord_id:string}>();
  if(!user||!owner||user.discord_id!==owner.discord_id)return c.json({error:"Developer access required"},403);
  const body=await c.req.json().catch(()=>null);
- const categories=["Solo Ops","Fireteam Ops","Arena Ops","Pinnacle Ops","Conquests","Crucible Ops","Trials of Osiris","Iron Banner","Gambit","Lawless Frontier","Dungeons","Raids","Patrol","Story Missions","Misc"];
+ const categories=["Solo Ops","Fireteam Ops","Arena Ops","Pinnacle Ops","Conquests","Crucible Ops","Trials of Osiris","Iron Banner","Gambit","Lawless Frontier","Dungeons","Raids","Lost Sectors","Patrol","Story Missions","Misc"];
  if(!body||typeof body.hash!=="string"||!/^\d{1,10}$/.test(body.hash)||Number(body.hash)<=0||Number(body.hash)>4294967295||!categories.includes(body.category)||typeof body.name!=="string"||!body.name.trim()||body.name.length>300)return c.json({error:"Invalid activity or category"},400);
  const db=c.env.DB;await globalChecklistTables(db);
  const report=await db.prepare("SELECT mode FROM d2_global_pgcr WHERE reference_hash=? OR director_hash=? LIMIT 1").bind(body.hash,body.hash).first<{mode:number}>();
