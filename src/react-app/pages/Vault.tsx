@@ -8,14 +8,14 @@ import "./Vault.css";
 import "./VaultCollections.css";
 
 const SHORT_NAMES: Record<string, string> = {
-  "Infiltrations":"Infils", "Pinnacle Showdowns":"Showdowns", "Daily Showdowns":"Showdowns", "Daily Dungeons":"Dungeons", "Daily Raids":"Raids",
+  "Infiltrations":"Infils", "Pinnacle Showdowns":"Showdowns", "Daily Showdowns":"Daily SD",
   "Vow of the Disciple":"VotD", "Vault of Glass":"VoG", "Last Wish":"LW", "Leviathan":"Levi", "Cosmodrome":"Cosmo", "European Dead Zone":"EDZ",
   "Dreaming City":"DreamingC", "The Pale Heart":"PaleH", "Neomuna":"Neom", "Throne World":"ThroneW", "Warlord's Ruin":"WR",
   "Eater of Worlds":"EoW", "Crown of Sorrow":"CoS", "Spire of Stars":"SoS", "Grasp of Avarice":"GoA", "Spire of the Watcher":"SotW",
   "King's Fall":"KF", "Crota's End":"CE", "Garden of Salvation":"GoS", "Deepstone Crypt":"DSC", "Root of Nightmares":"RoN",
   "Salvation's Edge":"SE", "Scourge of the Past":"SotP", "Ghosts of the Deep":"GotD", "Shattered Throne":"ST", "Pit of Heresy":"PoH",
   "Vesper's Host":"VH", "Sundered Doctrine":"SD", "Battlegrounds":"BGs", "Empire Hunt":"Empire", "Nightmare Hunt":"Nightmare",
-  "Exo Challenge":"Exo", "Great Hunt":"Hunt", "Lucent Fireteam":"Lucent", "Kells Contest":"Kells", "The Nether":"Nether",
+  "Exo Challenge":"Exo", "Great Hunt":"Hunt", "Savathûn's Spire":"Spire", "Kells Contest":"Kells", "The Nether":"Nether",
   "Grandmasters":"GMs", "Nightfalls":"NFs", "Plaguelands":"Plague", "Equilibrium":"EQ", "Ultimate DP":"UDP",
 };
 const shortName = (name: string) => SHORT_NAMES[name] ?? name;

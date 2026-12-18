@@ -912,7 +912,7 @@ export const ARMORY_NAMES = [
   {
     "rank": 36,
     "set": "Lucent",
-    "source": "Lucent Fireteam (Witch)",
+    "source": "Savathûn's Spire (Witch)",
     "Titan": [
       "Lucent Helm",
       "Lucent Gauntlets",

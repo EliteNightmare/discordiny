@@ -344,9 +344,7 @@ function getGeneralActivityBanner(
     filename =
       "greathunt.png";
   } else if (
-    normalizedName.includes(
-      "lucentfireteam",
-    )
+    activity.weapon_source === "lucent" || normalizedName.includes("lucentfireteam") || normalizedName.includes("savathnsspire")
   ) {
     filename =
       "lucentfireteam.png";

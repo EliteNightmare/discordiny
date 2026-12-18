@@ -321,7 +321,7 @@ function DiscordinyRoutes() {
     return <Armory />;
   }
 
-  if (path === "/vault") {
+  if (path === "/vault" || path === "/vault/" || path === "/vault/daily" || path === "/vault/daily/") {
     return <Vault />;
   }
 

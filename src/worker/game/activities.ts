@@ -306,7 +306,7 @@ export const ACTIVITIES = {
       ]
     },
     "lucentbrood": {
-      "name": "Lucent Fireteam",
+      "name": "Savathûn's Spire",
       "type": "pinnacle",
       "weapon_source": "lucent",
       "reward_table": "pinnacle",

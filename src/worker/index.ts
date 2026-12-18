@@ -2921,10 +2921,9 @@ app.post("/api/bungie/unlink", async (c) => {
 const VAULT_MAX_MASTERWORK = 77;
 const VAULT_ACHIEVEMENT_GROUPS: Record<string, string[]> = {
   Destinations: ["cosmodrome","edz","nessus","dreaming city","moon","europa","throne world","neomuna","pale heart","plaguelands"],
-  Daily: ["cos","sos","eow","sotw","eq","vog","kf","ce","udp"],
   Vanguard: ["strike","nf","gm"],
-  Pinnacle: ["bgs","emph","nigh","seraph","elivagar","lucent","coil","contest","nether"],
-  Endgame: ["goa","wr","dual","st","poh","vh","sd","gotd","proph","scourge","levi","lw","gos","dsc","vow","ron","se"],
+  Pinnacle: ["bgs","emph","nigh","seraph","elivagar","lucent","cos","sos","eow","coil","contest","nether"],
+  Endgame: ["goa","wr","dual","st","poh","vh","sd","gotd","proph","sotw","eq","scourge","levi","lw","gos","dsc","vow","ron","se","vog","kf","ce","udp"],
   Fishing: ["fishing"],
 };
 const VAULT_SOURCE_NAMES: Record<string, string> = {
@@ -2955,7 +2954,7 @@ const VAULT_SOURCE_NAMES: Record<string, string> = {
   "nigh": "Nightmare Hunt",
   "seraph": "Exo Challenge",
   "elivagar": "Great Hunt",
-  "lucent": "Lucent Fireteam",
+  "lucent": "Savathûn's Spire",
   "coil": "The Coil",
   "contest": "Kells Contest",
   "nether": "The Nether",
@@ -3015,18 +3014,19 @@ async function publishVaultAchievements(db: D1Database, userId: number, weaponNa
     );
   };
   const announce = async (activityName: string, activityType: string, result: string, name: string | null) => {
+    const legacyName = activityType === "legendary_achievement" && activityName === VAULT_SOURCE_NAMES.lucent ? "Lucent Fireteam" : activityName;
     // Individual weapon achievements are repeatable on every new 77/77.
     // Source/category achievements are repeatable only after a reset.
     await db.prepare(`INSERT INTO global_activity_feed (user_id,activity_name,activity_type,result,weapon_name,weapon_adept)
       SELECT ?,?,?,?, ?,0 WHERE ? = 'masterwork' OR NOT EXISTS (
         SELECT 1 FROM global_activity_feed earned
-        WHERE earned.user_id = ? AND earned.activity_type = ? AND earned.activity_name = ?
+        WHERE earned.user_id = ? AND earned.activity_type = ? AND earned.activity_name IN (?, ?)
           AND earned.id > COALESCE((
             SELECT MAX(reset.id) FROM global_activity_feed reset
             WHERE reset.user_id = ? AND reset.activity_type = 'achievement_reset'
-              AND reset.activity_name = ?
+              AND reset.activity_name IN (?, ?)
           ), 0)
-      )`).bind(userId,activityName,activityType,result,name,activityType,userId,activityType,activityName,userId,activityName).run();
+      )`).bind(userId,activityName,activityType,result,name,activityType,userId,activityType,activityName,legacyName,userId,activityName,legacyName).run();
   };
   if (includeWeapon) {
     await announce(weaponName, "masterwork", "ACHIEVEMENT", weaponName);
@@ -3916,8 +3916,8 @@ app.get("/api/game/weapons", async (c) => {
   }
   const legendaryName = VAULT_SOURCE_NAMES[source.trim().toLowerCase()] ?? source.trim().toUpperCase();
   const legendaryEvent = await c.env.DB.prepare(`SELECT id, created_at FROM global_activity_feed
-    WHERE user_id = ? AND activity_type = 'legendary_achievement' AND activity_name = ?
-    ORDER BY id DESC LIMIT 1`).bind(session.user_id, legendaryName).first<{id:number;created_at:string}>();
+    WHERE user_id = ? AND activity_type = 'legendary_achievement' AND activity_name IN (?, ?)
+    ORDER BY id DESC LIMIT 1`).bind(session.user_id, legendaryName, source.trim().toLowerCase() === "lucent" ? "Lucent Fireteam" : legendaryName).first<{id:number;created_at:string}>();
 
 
   return c.json({

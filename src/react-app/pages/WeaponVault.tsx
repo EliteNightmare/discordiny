@@ -15,6 +15,7 @@ import VaultTransition from "../components/arsenal/VaultTransition";
 import {
   getVaultActivity,
   getVaultCategory,
+  VAULT_CATEGORIES,
 } from "../data/vaultCategories";
 
 import glimmerIcon from "../assets/icons/currencies/glimmer.png";
@@ -316,11 +317,6 @@ function WeaponVault({
   favorites = [],
   onToggleFavorite,
 }: WeaponVaultProps) {
-  const category =
-    getVaultCategory(
-      categorySlug,
-    );
-
   const activity =
     activitySlug
       ? getVaultActivity(
@@ -328,6 +324,11 @@ function WeaponVault({
           activitySlug,
         )
       : undefined;
+
+  // Legacy /vault/daily/<activity> bookmarks now point back to the
+  // activity's current parent category rather than the retired Daily tab.
+  const category = getVaultCategory(categorySlug) ??
+    VAULT_CATEGORIES.find(item => activity && item.activities?.includes(activity));
 
   const weaponSource =
     activity?.weaponSource ??
