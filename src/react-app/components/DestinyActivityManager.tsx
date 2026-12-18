@@ -26,6 +26,7 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  const [config,setConfig]=useState<Config|null>(null);
  const [error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false);
  const [tab,setTab]=useState<"browse"|"saved"|"legacy">("browse");
+ const [savedCategory,setSavedCategory]=useState<Category|"all">("all");
  const [draft,setDraft]=useState<ActivityDraft|null>(null),[search,setSearch]=useState(""),[legacyHash,setLegacyHash]=useState<string|undefined>(),[legacySeed,setLegacySeed]=useState<Legacy|null>(null);
  useEffect(()=>{
  const el=dialog.current;if(el&&!el.open)el.showModal();
@@ -38,14 +39,20 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  const savedGroups=useMemo(()=>{
  const grouped=new Map<string,Rule[]>();
  for(const rule of config?.rules??[]){
- if(![rule.name,rule.difficulty,LABELS[rule.category]].join(" ").toLowerCase().includes(search.toLowerCase()))continue;
  // Previously saved rules with different targets remain separate until the
  // owner deliberately edits them together using the catalogue.
  const key=JSON.stringify([rule.name,rule.category,rule.activityId]);
  const rules=grouped.get(key)??[];rules.push(rule);grouped.set(key,rules);
  }
  return [...grouped].sort(([,a],[,b])=>a[0].name.localeCompare(b[0].name));
- },[config,search]);
+ },[config]);
+ const savedSections=useMemo(()=>{
+ const query=search.trim().toLowerCase();
+ return (Object.keys(LABELS) as Category[]).filter(category=>savedCategory==="all"||category===savedCategory).map(category=>({
+ category,
+ groups:savedGroups.filter(([,rules])=>rules[0].category===category&&[rules[0].name,LABELS[category],config?.targets[category].find(t=>t.id===rules[0].activityId)?.name??"General category",...rules.map(r=>r.difficulty)].join(" ").toLowerCase().includes(query))
+ })).filter(section=>section.groups.length>0);
+ },[savedGroups,savedCategory,config,search]);
  function edit(next:ActivityDraft,filter?:string){setDraft(next);setTab("browse");setLegacyHash(filter);setError("");setNotice("");requestAnimationFrame(()=>editor.current?.scrollIntoView({block:"start"}));}
  function start(choice:BungieGroupChoice){
  const existing=(config?.rules??[]).filter(r=>r.name.toLowerCase()===choice.name.toLowerCase());
@@ -135,9 +142,26 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  {tab==="browse"&&legacyHash&&!draft&&<div className="destiny-link-controls"><button type="button" onClick={()=>{setLegacyHash(undefined);setLegacySeed(null);}}>Clear legacy filter</button></div>}
  {tab==="browse"&&<BungieApi picker={{onStart:start,linkedNames,disabled:busy||!!draft,legacyHash}}/>}
  {tab==="saved"&&<section>
- <div className="destiny-link-controls"><input aria-label="Search saved activities" placeholder="Search activity or difficulty" value={search} onChange={e=>setSearch(e.target.value)}/></div>
- {!savedGroups.length&&<p>No saved activities match.</p>}
- {savedGroups.map(([key,rules])=><article key={key} className="destiny-activity-group"><div className="destiny-link-row destiny-friendly-row"><div><strong>{rules[0].name}</strong><small>{LABELS[rules[0].category]} → {config.targets[rules[0].category].find(t=>t.id===rules[0].activityId)?.name??"General category"}</small></div><button type="button" disabled={busy||!!draft} onClick={()=>edit({name:rules[0].name,sourceCategory:"",category:rules[0].category,activityId:rules[0].activityId,difficulties:rules.map(fromRule),available:unique(rules.flatMap(r=>r.signatures))})}>Edit activity</button></div><div className="destiny-group-details">{rules.map(r=><div className="destiny-link-row" key={r.id}><div><strong>{technicalLabel(r.difficulty)?"Needs difficulty review":r.difficulty}</strong><small>{rewardLabel(r)} · {r.signatures.length?"Verified":"Draft"}</small></div><button type="button" disabled={busy||!!draft} onClick={()=>void write({action:"remove",id:r.id},"Difficulty removed.")}>Remove</button></div>)}</div></article>)}
+ <div className="destiny-link-controls">
+ <input aria-label="Search saved activities" placeholder="Search activity or difficulty" value={search} onChange={e=>setSearch(e.target.value)}/>
+ <select aria-label="Filter by Discordiny category" value={savedCategory} onChange={e=>setSavedCategory(e.target.value as Category|"all")}>
+ <option value="all">All Discordiny categories</option>
+ {(Object.keys(LABELS) as Category[]).map(category=><option key={category} value={category}>{LABELS[category]}</option>)}
+ </select>
+ </div>
+ {!savedSections.length&&<p>No saved activities match.</p>}
+ {savedSections.map(({category,groups})=><section className="destiny-saved-section" key={category}>
+ <h3 className="destiny-saved-category">{LABELS[category]} <span>{groups.length} {groups.length===1?"activity":"activities"}</span></h3>
+ {groups.map(([key,rules])=><details key={key} className="destiny-activity-group destiny-saved-activity">
+ <summary className="destiny-saved-heading">
+ <span className="destiny-saved-title"><strong>{rules[0].name}</strong><small>Linked to: {config.targets[category].find(t=>t.id===rules[0].activityId)?.name??"General category"}</small></span>
+ <span className="destiny-saved-count">{rules.length} {rules.length===1?"difficulty":"difficulties"}</span>
+ </summary>
+ <div className="destiny-group-details">
+ <div className="destiny-saved-actions"><button type="button" disabled={busy||!!draft} onClick={()=>edit({name:rules[0].name,sourceCategory:"",category:rules[0].category,activityId:rules[0].activityId,difficulties:rules.map(fromRule),available:unique(rules.flatMap(r=>r.signatures))})}>Edit activity</button></div>
+ {rules.map(r=><div className="destiny-link-row" key={r.id}><div><strong>{technicalLabel(r.difficulty)?"Needs difficulty review":r.difficulty}</strong><small>{rewardLabel(r)} · {r.signatures.length?"Verified":"Draft"}</small></div><button type="button" disabled={busy||!!draft} onClick={()=>void write({action:"remove",id:r.id},"Difficulty removed.")}>Remove</button></div>)}
+ </div></details>)}
+ </section>)}
  </section>}
  {tab==="legacy"&&<section><p>Old single-hash links are retained for review. Copy settings to an activity, then select verified evidence before activation.</p>
  {!config.legacyMappings.length&&<p>No legacy mappings.</p>}

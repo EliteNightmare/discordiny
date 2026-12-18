@@ -44,3 +44,19 @@
 .destiny-advanced summary{cursor:pointer}
 .destiny-difficulty-card{padding:8px 12px;margin:10px 0;background:#111b26;border:1px solid #35485b;border-radius:8px}
 .destiny-difficulty-card .destiny-advanced{padding:8px 0}
+
+.destiny-saved-section{margin-top:22px}
+.destiny-link-dialog .destiny-saved-category{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;font-size:16px;margin-bottom:8px}
+.destiny-saved-category span{color:#aab8ca;font-size:12px;font-weight:400}
+.destiny-saved-activity .destiny-saved-heading{display:flex;align-items:center;gap:12px;list-style:none;background:#1d2938}
+.destiny-saved-activity .destiny-saved-heading::-webkit-details-marker{display:none}
+.destiny-saved-heading::before{content:"";flex:0 0 7px;width:7px;height:7px;border-right:2px solid #aab8ca;border-bottom:2px solid #aab8ca;transform:rotate(-45deg);margin-right:3px}
+.destiny-saved-activity[open] .destiny-saved-heading::before{transform:rotate(45deg)}
+.destiny-saved-heading:hover{background:#273e53}
+.destiny-saved-heading:focus-visible{outline:2px solid #a1c8ee;outline-offset:-2px}
+.destiny-saved-title{flex:1;min-width:0;overflow-wrap:anywhere}
+.destiny-saved-title small{display:block;color:#aab8ca;margin-top:3px}
+.destiny-saved-count{color:#b9c9d9;font-size:12px;text-align:right;flex-shrink:0}
+.destiny-saved-actions{display:flex;justify-content:flex-end;margin-bottom:4px}
+.destiny-saved-activity .destiny-link-row:last-child{border-bottom:0}
+@media(max-width:600px){.destiny-saved-activity .destiny-saved-heading{gap:8px;padding:10px}.destiny-saved-count{max-width:76px}}
