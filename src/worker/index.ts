@@ -10,7 +10,7 @@ declare global {
 }
 
 import { Hono } from "hono";
-import { globalChecklistTables, readGlobalDetections, findGlobalDetection, commitGlobalScan, type GlobalDetection } from "./bungie-detections";
+import { globalChecklistTables, readGlobalDetections, findGlobalDetection, commitGlobalScan, readGlobalVariants, pgcrDifficulty, type GlobalDetection } from "./bungie-detections";
 import { MASTERWORK_POWER } from "./game/power";
 import { registerArticleRoutes } from "./articles.routes";
 import { registerAdminAssetRoutes } from "./admin-assets.routes";
@@ -2557,9 +2557,10 @@ async function scanGlobalPgcr(env:Env){
  if(Date.parse(period)>=Date.parse(state.activated)){
  const d=report.activityDetails??{};
  const reference_hash=String(d.referenceId??""),director_hash=String(d.directorActivityHash??""),mode=Number(d.mode??0);
- const key=JSON.stringify([reference_hash,director_hash,mode]),existing=detections.get(key);
+ const tier=pgcrDifficulty(report.activityDifficultyTier);
+ const key=JSON.stringify([reference_hash,director_hash,mode,tier]),existing=detections.get(key);
  if(existing){existing.count++;if(String(id)<existing.instance)existing.instance=String(id);}
- else detections.set(key,{instance:String(id),reference_hash,director_hash,mode,count:1});
+ else detections.set(key,{instance:String(id),reference_hash,director_hash,mode,tier,count:1});
  processed++;
  stride=32n;
  }else stride=stride<1048576n?stride*2n:stride;
@@ -2670,7 +2671,8 @@ app.get("/api/dev/bungie-catalogue", async c => {
  await globalChecklistTables(c.env.DB);
  const assignments=await c.env.DB.prepare("SELECT hash,category,name,mode_ids FROM d2_global_categories").all();
  const reports=c.req.query("includeDetections")==="1"?await readGlobalDetections(c.env.DB):undefined;
- return c.json({version:data.Response.version,urls,activeHashes:[...activeHashes],assignments:assignments.results,reports});
+ const variants=c.req.query("includeVariants")==="1"?await readGlobalVariants(c.env.DB):undefined;
+ return c.json({version:data.Response.version,urls,activeHashes:[...activeHashes],assignments:assignments.results,reports,variants});
  }catch(e){return c.json({error:e instanceof Error?e.message:"Manifest unavailable"},502);}
 });
 

@@ -7,7 +7,11 @@ export type GlobalDetection = {
   director_hash: string;
   mode: number;
   count: number;
+  tier?: number | null;
 };
+
+export type GlobalActivityVariant = GlobalDetection & {tier:number|null};
+export const pgcrDifficulty = (value:unknown):number|null => typeof value==="number"&&Number.isInteger(value)&&value>=0&&value<=2147483647?value:null;
 
 const ready = new WeakSet<D1Database>();
 const reportCache = new WeakMap<D1Database, { expires: number; reports: GlobalDetection[] }>();
@@ -44,6 +48,12 @@ async function migrate(db: D1Database) {
 export async function globalChecklistTables(db: D1Database) {
   if (ready.has(db)) return;
   await migrate(db);
+  // New evidence is split by the actual PGCR tier. Historical aggregate rows
+  // remain untouched; their unclassified balance is derived on read.
+  await db.prepare(`CREATE TABLE IF NOT EXISTS d2_global_difficulty_variants (
+    reference_hash TEXT NOT NULL, director_hash TEXT NOT NULL, mode INTEGER NOT NULL, tier INTEGER NOT NULL,
+    instance TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(reference_hash,director_hash,mode,tier)
+  ) WITHOUT ROWID`).run();
   ready.add(db);
 }
 
@@ -55,6 +65,22 @@ export async function readGlobalDetections(db: D1Database): Promise<GlobalDetect
   // category assignments, or pending I/O from a different Worker request.
   const result = await db.prepare("SELECT instance,reference_hash,director_hash,mode,count FROM d2_global_detections").all<GlobalDetection>();
   reportCache.set(db, { expires: Date.now() + 60_000, reports: result.results });
+  return result.results;
+}
+
+// A PGCR signature is the complete hash pair and mode plus its actual difficulty.
+// An older report with no recorded tier remains unknown, never guessed from a
+// display name or from another report that happened to share a hash.
+export async function readGlobalVariants(db:D1Database):Promise<GlobalActivityVariant[]> {
+  await globalChecklistTables(db);
+  const result=await db.prepare(`WITH known AS (
+    SELECT reference_hash,director_hash,mode,SUM(count) AS count FROM d2_global_difficulty_variants GROUP BY reference_hash,director_hash,mode
+  )
+  SELECT instance,reference_hash,director_hash,mode,tier,count FROM d2_global_difficulty_variants
+  UNION ALL
+  SELECT d.instance,d.reference_hash,d.director_hash,d.mode,NULL AS tier,d.count-COALESCE(k.count,0) AS count
+  FROM d2_global_detections d LEFT JOIN known k USING(reference_hash,director_hash,mode)
+  WHERE d.count>COALESCE(k.count,0)`).all<GlobalActivityVariant>();
   return result.results;
 }
 
@@ -71,6 +97,15 @@ export async function commitGlobalScan(db: D1Database, previousCursor: string, c
     ON CONFLICT(reference_hash,director_hash,mode) DO UPDATE SET
       instance=MIN(d2_global_detections.instance,excluded.instance),count=d2_global_detections.count+excluded.count`)
     .bind(report.reference_hash,report.director_hash,report.mode,report.instance,report.count,previousCursor));
+  for(const report of reports){
+    const tier=pgcrDifficulty(report.tier);
+    if(tier===null)continue;
+    writes.push(db.prepare(`INSERT INTO d2_global_difficulty_variants(reference_hash,director_hash,mode,tier,instance,count)
+      SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM d2_global_scan WHERE id=1 AND cursor=?)
+      ON CONFLICT(reference_hash,director_hash,mode,tier) DO UPDATE SET
+        instance=MIN(d2_global_difficulty_variants.instance,excluded.instance),count=d2_global_difficulty_variants.count+excluded.count`)
+      .bind(report.reference_hash,report.director_hash,report.mode,tier,report.instance,report.count,previousCursor));
+  }
   // Concurrent cron invocations may have sampled the same range. Only the one
   // that still owns the original cursor can record counts or advance progress.
   writes.push(db.prepare("UPDATE d2_global_scan SET cursor=?,last_scan=?,error=?,processed=processed+? WHERE id=1 AND cursor=?")

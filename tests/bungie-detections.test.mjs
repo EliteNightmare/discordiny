@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { globalChecklistTables, readGlobalDetections, findGlobalDetection, commitGlobalScan } from "../src/worker/bungie-detections.ts";
+import { globalChecklistTables, readGlobalDetections, findGlobalDetection, commitGlobalScan, readGlobalVariants, pgcrDifficulty } from "../src/worker/bungie-detections.ts";
 
 // Real SQLite plus a minimal adapter for D1's prepared statements and atomic batches.
 function database() {
@@ -113,4 +113,36 @@ test("initializes a fresh database without needing any pre-existing tables", asy
   const {db} = database();
   await globalChecklistTables(db);
   assert.deepEqual(await readGlobalDetections(db),[]);
+});
+
+test("difficulty evidence preserves complete hash pairs and never counts a report twice",async()=>{
+  const {db,sql}=database();
+  legacy(sql);
+  await globalChecklistTables(db);
+  const initial=await readGlobalVariants(db);
+  assert.equal(initial.length,2);
+  assert.ok(initial.every(v=>v.tier===null));
+  const reports=[
+    {instance:"130",reference_hash:"1000",director_hash:"2000",mode:10,tier:1,count:3},
+    {instance:"140",reference_hash:"1000",director_hash:"2000",mode:10,tier:3,count:2},
+    {instance:"150",reference_hash:"1000",director_hash:"3000",mode:12,tier:3,count:1},
+    {instance:"160",reference_hash:"1000",director_hash:"2000",mode:10,tier:null,count:1},
+  ];
+  await commitGlobalScan(db,"120","160",reports,null);
+  await commitGlobalScan(db,"120","170",reports,null);
+  const variants=await readGlobalVariants(db);
+  const count=(director,tier)=>variants.find(v=>v.director_hash===director&&v.tier===tier)?.count;
+  assert.equal(count("2000",null),3);
+  assert.equal(count("2000",1),3);
+  assert.equal(count("2000",3),2);
+  assert.equal(count("3000",null),1);
+  assert.equal(count("3000",3),1);
+  assert.equal(variants.reduce((sum,v)=>sum+v.count,0),10);
+  assert.equal((await readGlobalDetections(db)).reduce((sum,v)=>sum+v.count,0),10);
+  assert.equal(sql.prepare("SELECT processed FROM d2_global_scan WHERE id=1").get().processed,10);
+  assert.equal(pgcrDifficulty(0),0);
+  for(const value of [null,undefined,"3",-1,3.5,NaN])assert.equal(pgcrDifficulty(value),null);
+  // A legacy scanner running during deployment contributes unknown-tier evidence.
+  sql.exec("INSERT INTO d2_global_pgcr VALUES('190','1000','2000',10,'2026-12-01')");
+  assert.equal((await readGlobalVariants(db)).find(v=>v.director_hash==="2000"&&v.tier===null).count,4);
 });
