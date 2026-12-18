@@ -5992,7 +5992,7 @@ type ActivityLike = {
 };
 
 const EXPLORE_MAX_SECONDS = 60 * 60 * 24;
-const VANGUARD_ROTATION_SECONDS = 60 * 30;
+const VANGUARD_ROTATION_SECONDS = 60;
 const DAILY_ROTATION_SECONDS = 60 * 60 * 24;
 const SPECIAL_ACTIVITY_ROTATION_SECONDS = 60 * 5;
 
@@ -8287,7 +8287,7 @@ app.post("/api/game/activity/run", async (c) => {
 
   let vanguardActivity: VanguardActivity | null = null;
 
-  // Only the current activity in each global 30-minute rotation can run.
+  // Only the current activity in each global 1-minute rotation can run.
   for (const type of ["solo_ops", "fireteam_ops", "arena_ops"] as const) {
     const current = getRotatingActivity(ACTIVITIES[type], VANGUARD_ROTATION_SECONDS, nowSeconds);
     if (current?.id !== activityId) continue;
