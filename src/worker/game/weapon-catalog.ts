@@ -1,6 +1,6 @@
 type CatalogEntry = { name:string; emoji_id:string|null; rarity:string|null; source:string|null; activity_type:string|null };
 type SourceEntry = CatalogEntry & {source:string};
-type CatalogContext = {env:{DB:D1Database};req:{url:string};executionCtx:ExecutionContext};
+type CatalogContext = {env:{DB:D1Database};req:{url:string};executionCtx:{waitUntil(promise:Promise<unknown>):void}};
 type SourceMode = "exact"|"trim-lower"|"lower";
 const TTL = 300;
 
