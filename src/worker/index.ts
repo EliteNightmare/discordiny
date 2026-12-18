@@ -22,6 +22,7 @@ import {
   setCookie,
 } from "hono/cookie";
 import { ACTIVITIES } from "./game/activities";
+import { activityFeedRows } from "./game/activity-feed";
 import { readGroupedRules, parseRule, saveGroupedRule, saveGroupedRules, removeGroupedRule } from "./game/destiny-rules";
 import { readDestinyLinks, validHash, validTarget, validTier, validRewards, saveDestinyMapping, removeDestinyMapping } from "./game/destiny-links";
 import {
@@ -7187,39 +7188,13 @@ function buildCrawlFinalWrites(
     );
   }
 
-  const feedWeapon =
-    result.weapons[0] ?? null;
-
-  writes.push(
-    db
-      .prepare(
-        `INSERT INTO global_activity_feed
-          (
-            user_id,
-            activity_name,
-            activity_type,
-            result,
-            weapon_name,
-            weapon_adept
-          )
-         VALUES (
-           ?,
-           ?,
-           'crawl',
-           'CLEAR',
-           ?,
-           ?
-         )`,
-      )
-      .bind(
-        userId,
-        result.activityName,
-        feedWeapon?.name ?? null,
-        feedWeapon?.adept
-          ? 1
-          : 0,
-      ),
-  );
+  for (const row of activityFeedRows(result.weapons)) {
+    writes.push(db.prepare(
+      `INSERT INTO global_activity_feed
+        (user_id, activity_name, activity_type, result, weapon_name, weapon_adept)
+       VALUES (?, ?, 'crawl', ?, ?, ?)`
+    ).bind(userId, result.activityName, row.result, row.name, row.adept));
+  }
 
   return writes;
 }
@@ -8216,52 +8191,14 @@ app.post("/api/game/activity/run", async (c) => {
     }
 
 
-    /* =====================================================
-       GLOBAL ACTIVITY FEED
-
-       The existing feed schema supports one optional
-       weapon. The complete private result still contains
-       both drops when two weapons drop.
-    ===================================================== */
-
-    const feedWeapon =
-      result.weapons[0] ?? null;
-
-    writes.push(
-      c.env.DB
-        .prepare(
-          `INSERT INTO global_activity_feed
-            (
-              user_id,
-              activity_name,
-              activity_type,
-              result,
-              weapon_name,
-              weapon_adept
-            )
-           VALUES (
-             ?,
-             ?,
-             ?,
-             'CLEAR',
-             ?,
-             ?
-           )`,
-        )
-        .bind(
-          session.user_id,
-          currentInfiltration.name,
-          "infiltration",
-
-          feedWeapon?.name ??
-            null,
-
-          feedWeapon?.adept
-            ? 1
-            : 0,
-        ),
-    );
-
+    // Each drop receives a feed row; only the first counts as a completion.
+    for (const row of activityFeedRows(result.weapons)) {
+      writes.push(c.env.DB.prepare(
+        `INSERT INTO global_activity_feed
+          (user_id, activity_name, activity_type, result, weapon_name, weapon_adept)
+         VALUES (?, ?, 'infiltration', ?, ?, ?)`
+      ).bind(session.user_id, currentInfiltration.name, row.result, row.name, row.adept));
+    }
 
     /* =====================================================
        COMMIT
@@ -10550,7 +10487,7 @@ app.get("/api/game/activity/feed", async (c) => {
   // Workers Cache API is per data center; it prevents repeated D1 reads within
   // a colo without sharing private profile/session information.
   const feedCache = caches.default;
-  const feedCacheKey = new Request(new URL("/__discordiny_cache/global_weapon_feed_v6", c.req.url).toString());
+  const feedCacheKey = new Request(new URL("/__discordiny_cache/global_weapon_feed_v7", c.req.url).toString());
   const cachedFeed = await feedCache.match(feedCacheKey);
   if (cachedFeed) {
     return c.json(await cachedFeed.json());
