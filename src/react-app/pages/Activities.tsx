@@ -11,6 +11,7 @@ import {
 } from "react";
 
 import TopBar from "../components/TopBar";
+import DestinyActivityManager from "../components/DestinyActivityManager";
 import EndgameSlotRunner from "../components/EndgameSlotRunner";
 import ActivityRunModal from "../components/ActivityRunModal";
 import ActivityLootOverlay, { type ActivityLootPayload, type LevelProgress } from "../components/ActivityLootOverlay";
@@ -37,6 +38,7 @@ type ActivitiesResponse = {
   authenticated: boolean;
   serverTime: number;
   canSetExplorationTimer?: boolean;
+  canManageDestinyLinks?: boolean;
   activeEndgame?: {id:string;startedAt:number}|null;
   featuredEndgame?: { raids: Activity[]; dungeons: Activity[]; remainingSeconds: number };
   pinnacleCaches?: {day:number;kind:string;completed:string[];claimed:boolean}[];
@@ -970,6 +972,7 @@ function EndgameProgressBar({ activity, onFinished, onProgress }: {
 }
 
 export default function Activities() {
+  const [destinyManagerOpen,setDestinyManagerOpen]=useState(false);
   const [data, setData] =
     useState<ActivitiesResponse | null>(
       null,
@@ -2025,6 +2028,8 @@ export default function Activities() {
                 <p>
                   Click an activity to engage.
                 </p>
+                {data.canManageDestinyLinks && <button className="destiny-link-entry" type="button" onClick={()=>setDestinyManagerOpen(true)}>Destiny 2 Activity Linking</button>}
+                {data.canManageDestinyLinks && destinyManagerOpen && <DestinyActivityManager onClose={()=>setDestinyManagerOpen(false)}/>}
               </header>
 
 

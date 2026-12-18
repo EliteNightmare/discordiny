@@ -22,6 +22,7 @@ import {
   setCookie,
 } from "hono/cookie";
 import { ACTIVITIES } from "./game/activities";
+import { readDestinyLinks, isLinkCategory, validHash, validTarget, validPolicy, saveDestinyMapping, removeDestinyMapping, saveDestinyPolicy } from "./game/destiny-links";
 import {
   runEndgameActivity,
   type EndgameActivity,
@@ -93,6 +94,7 @@ type ArtifactRow = {
 };
 
 const app = new Hono<{ Bindings: Env }>();
+const betaOwnerRequests = new WeakSet<Request>();
 
 // Beta gameplay is isolated. Access is checked against the production invitation
 // registry; beta account IDs must never confer administrator privileges.
@@ -119,7 +121,7 @@ app.use("/api/*", async (c, next) => {
   const owner = await accessDb.prepare("SELECT discord_id FROM users WHERE id = 1")
     .first<{ discord_id: string }>();
   if (setting?.enabled !== 1) return c.json({ error: "Beta is currently closed" }, 403);
-  if (owner?.discord_id === session.discord_id) return next();
+  if (owner?.discord_id === session.discord_id) { betaOwnerRequests.add(c.req.raw); return next(); }
   const invited = await accessDb.prepare(
     "SELECT 1 AS allowed FROM beta_invites WHERE redeemed_by_discord_id = ? LIMIT 1"
   ).bind(session.discord_id).first();
@@ -2573,6 +2575,36 @@ async function scanGlobalPgcr(env:Env){
  if(processed>0)error="";
  await commitGlobalScan(db,state.cursor,String(cursor),[...detections.values()],error||null);
 }
+// Beta configuration only: no inclusion in the reward or completion processing path.
+app.get("/api/dev/destiny-links", async c => {
+  if(c.env.DISCORDINY_ENV!=="beta") return c.json({error:"Beta only"},404);
+  if(betaOwnerRequests.has(c.req.raw)!==true) return c.json({error:"Developer access required"},403);
+  return c.json(await readDestinyLinks(c.env.DB));
+});
+app.post("/api/dev/destiny-links", async c => {
+  if(c.env.DISCORDINY_ENV!=="beta") return c.json({error:"Beta only"},404);
+  if(betaOwnerRequests.has(c.req.raw)!==true) return c.json({error:"Developer access required"},403);
+  const body=await c.req.json<Record<string,unknown>>().catch(()=>null);
+  if(!body || typeof body!=="object") return c.json({error:"Invalid request"},400);
+  const db=c.env.DB;
+  if(body.action==="remove") {
+    if(!validHash(body.hash)) return c.json({error:"Invalid activity hash"},400);
+    await removeDestinyMapping(db,body.hash);
+  } else if(body.action==="policy") {
+    if(!validPolicy(body)) return c.json({error:"Invalid category reward policy"},400);
+    await saveDestinyPolicy(db,body);
+  } else if(body.action==="link") {
+    if(!validHash(body.hash)||!isLinkCategory(body.category)||!validTarget(body.category,body.activityId)||
+      typeof body.name!=="string"||!body.name.trim()||body.name.length>300||
+      typeof body.bungieCategory!=="string"||!body.bungieCategory.trim()||body.bungieCategory.length>100)
+      return c.json({error:"Invalid activity mapping"},400);
+    await globalChecklistTables(db);
+    if(!await findGlobalDetection(db,body.hash)) return c.json({error:"No verified PGCR for this exact activity hash"},409);
+    await saveDestinyMapping(db,{hash:body.hash,name:body.name,bungieCategory:body.bungieCategory,category:body.category,activityId:body.activityId});
+  } else return c.json({error:"Unknown action"},400);
+  return c.json(await readDestinyLinks(db));
+});
+
 app.get("/api/dev/bungie-checklist",async c=>{
  if(c.env.DISCORDINY_ENV!=="beta"||!c.env.ACCESS_DB)return c.json({error:"Beta only"},404);
  const user=await getTerminalUser(c);
@@ -6543,6 +6575,7 @@ app.get("/api/game/activities", async (c) => {
   return c.json({
     authenticated: true,
     canSetExplorationTimer: Number(session.user_id) === 1,
+    canManageDestinyLinks: c.env.DISCORDINY_ENV === "beta" && betaOwnerRequests.has(c.req.raw) === true,
 
     serverTime: nowSeconds,
 

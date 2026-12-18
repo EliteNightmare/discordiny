@@ -47,7 +47,8 @@ function classify(a:Definition,type:string,modeNames:string){
  if(ids.includes(3)||ids.includes(46)||/strike|nightfall/i.test(type))return "Fireteam Ops";
  return "Misc";
 }
-export default function BungieApi({checklist=false}:{checklist?:boolean}){
+export type BungieLinkChoice = {hash:string;name:string;category:string};
+export default function BungieApi({checklist=false,picker}:{checklist?:boolean;picker?:{onPick:(row:BungieLinkChoice)=>void;linkedHashes:ReadonlySet<string>}}){
  const [assignments,setAssignments]=useState<Assignment[]>([]),[choices,setChoices]=useState<Record<string,string>>({}),[saving,setSaving]=useState(""),[assignmentError,setAssignmentError]=useState("");
  const [reports,setReports]=useState<{instance:string;reference_hash:string;director_hash:string;mode:number}[]>([]),[scanState,setScanState]=useState<{activated:string;cursor:string;last_scan:string|null;processed:number;error:string|null}|null>(null),[syncError,setSyncError]=useState(""),[aliases,setAliases]=useState<Record<string,string[]>>({}),[definitions,setDefinitions]=useState<Record<string,Definition>>({}),[modeDefinitions,setModeDefinitions]=useState<Record<string,Definition>>({}),[typeDefinitions,setTypeDefinitions]=useState<Record<string,Definition>>({});
 
@@ -149,6 +150,34 @@ export default function BungieApi({checklist=false}:{checklist?:boolean}){
  const detectedHashes=useMemo(()=>new Set(reports.flatMap(r=>[r.reference_hash,r.director_hash]).filter(Boolean)),[reports]);
  const detected=(r:Row)=>r.category==="Extras"||assignments.some(a=>a.hash===r.hash)||detectedHashes.has(r.hash)||(aliases[r.hash]??[]).some(h=>detectedHashes.has(h));
  const control={background:"#202936",color:"#e5edf8",border:"1px solid #485568",padding:"10px",borderRadius:6};
+ const pickerRows=useMemo(()=>{
+ if(!picker)return [];
+ const detected=new Map<string,Report[]>();
+ for(const report of reports)for(const hash of new Set([report.reference_hash,report.director_hash])){
+ if(!/^[1-9]\d{0,9}$/.test(hash))continue;
+ const entries=detected.get(hash)??[];entries.push(report);detected.set(hash,entries);
+ }
+ const catalogue=new Map(catalogueRows.map(r=>[r.hash,r]));
+ return [...detected].map(([hash,entries])=>{
+ const row=catalogue.get(hash),d=definitions[hash];
+ const type=d?typeDefinitions[String(d.activityTypeHash)]?.displayProperties?.name??"":"";
+ const modes=d?[...(d.activityModeHashes??[]),...(d.directActivityModeHash?[d.directActivityModeHash]:[])].map(h=>modeDefinitions[String(h)]?.displayProperties?.name??"").join(" "):"";
+ return {hash,name:row?.name||d?.displayProperties?.name||d?.originalDisplayProperties?.name||activityTitle(entries[0],definitions,modeDefinitions,typeDefinitions),category:row?.category||(d?classify(d,type,modes):"Extras"),modeIds:[...new Set(entries.map(r=>r.mode))].join(", ")};
+ }).sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name)||a.hash.localeCompare(b.hash));
+ },[picker,reports,catalogueRows,definitions,modeDefinitions,typeDefinitions]);
+ if(picker){
+ const groups=[...new Set(pickerRows.map(r=>r.category))];
+ const matches=pickerRows.filter(r=>(category==="All"||category===r.category)&&[r.name,r.hash,r.category,r.modeIds].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+ return <section className="destiny-picker">
+ {loading?<p>Loading detected Bungie activities…</p>:error?<div role="alert">{error} <button type="button" onClick={()=>setReload(n=>n+1)}>Retry</button></div>:<>
+ <div className="destiny-link-controls"><input aria-label="Search detected activities" placeholder="Search activity, hash or mode" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/><select aria-label="Bungie category" value={category} onChange={e=>{setCategory(e.target.value);setPage(0);}}><option value="All">All Bungie categories</option>{groups.map(g=><option key={g}>{g}</option>)}</select></div>
+ <p className="destiny-link-muted">{matches.length.toLocaleString()} matching verified hashes. Each variant is linked individually.</p>
+ <div className="destiny-picker-results">{matches.slice(page*40,page*40+40).map(r=><div className="destiny-link-row" key={r.hash}><div><strong>{r.name}</strong><small>{r.category} · Hash {r.hash} · Mode {r.modeIds}</small></div><button type="button" onClick={()=>picker.onPick(r)}>{picker.linkedHashes.has(r.hash)?"Edit link":"Link"}</button></div>)}</div>
+ {!matches.length&&<p>No detected activities match your search.</p>}
+ <div className="destiny-link-controls"><button type="button" disabled={!page} onClick={()=>setPage(p=>p-1)}>Previous</button><span>Page {page+1} / {Math.max(1,Math.ceil(matches.length/40))}</span><button type="button" disabled={(page+1)*40>=matches.length} onClick={()=>setPage(p=>p+1)}>Next</button></div>
+ </>}
+ </section>;
+ }
  return <main style={{minHeight:"100vh",background:"#10151e",color:"#e5edf8",padding:"24px",fontFamily:"system-ui,sans-serif"}}>
  <a href="/account" style={{color:"#9cc8ff"}}>Back to Account</a><h1>{checklist?"DESTINY 2 // ACTIVITY DETECTION CHECKLIST":"BUNGIE API // ACTIVITY CATALOGUE"}</h1>{checklist?<p>{catalogueRows.filter(detected).length} / {catalogueRows.length} detected · {extras.length} extras · {scanState?.processed??0} global PGCRs sampled · Dashboard refreshes every 60 seconds while visible</p>:<a href="/checklist" style={{color:"#9cc8ff"}}>Open detection checklist</a>}{checklist&&<p>Global scanner · {scanState?("Activated "+scanState.activated+" · Cursor "+scanState.cursor+" · Last scan "+(scanState.last_scan??"Pending")):"Awaiting first scheduled scan"}</p>}{checklist&&syncError&&<p role="alert" style={{color:"#ff9292"}}>{syncError}</p>}<p>Developer only · Current and rotating activities · {catalogueRows.length.toLocaleString()} definitions</p><p style={{overflowWrap:"anywhere",color:"#aab8ca"}}>{version}</p>
  {!checklist&&<button style={control} onClick={()=>setReload(n=>n+1)} disabled={loading}>Reload Manifest</button>}{assignmentError&&<p role="alert" style={{color:"#ff9292"}}>{assignmentError}</p>}
