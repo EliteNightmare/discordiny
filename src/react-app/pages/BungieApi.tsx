@@ -165,6 +165,7 @@ export default function BungieApi({checklist=false,picker}:{checklist?:boolean;p
  const detectedHashes=useMemo(()=>new Set(reports.flatMap(r=>[r.reference_hash,r.director_hash]).filter(Boolean)),[reports]);
  const detected=(r:Row)=>r.category==="Extras"||assignments.some(a=>a.hash===r.hash)||detectedHashes.has(r.hash)||(aliases[r.hash]??[]).some(h=>detectedHashes.has(h));
  const control={background:"#202936",color:"#e5edf8",border:"1px solid #485568",padding:"10px",borderRadius:6};
+ const [hideConfigured,setHideConfigured]=useState(false);
  const [pickerDetection,setPickerDetection]=useState<"all"|"detected"|"undetected">("all");
  const pickerGroups=useMemo(()=>{
  if(!isPicker)return [];
@@ -240,20 +241,21 @@ export default function BungieApi({checklist=false,picker}:{checklist?:boolean;p
  }),[pickerGroups,definitions]);
  if(picker){
  const categories=[...new Set(pickerGroups.map(g=>g.category))];
- const matches=choicesByGroup.filter(({group:g,needsReview})=>(!reviewOnly||needsReview)&&(pickerDetection==="all"||(pickerDetection==="detected"&&g.variants.length>0)||(pickerDetection==="undetected"&&!g.variants.length))&&(category==="All"||category===g.category)&&[g.name,g.category,g.text].join(" ").toLowerCase().includes(query.trim().toLowerCase())&&(!picker.legacyHash||g.variants.some(v=>v.reference_hash===picker.legacyHash||v.director_hash===picker.legacyHash)||g.catalogue.some(r=>r.hash===picker.legacyHash)));
+ const matches=choicesByGroup.filter(({group:g,needsReview})=>(!hideConfigured||!picker.linkedNames.has(g.name.toLowerCase()))&&(!reviewOnly||needsReview)&&(pickerDetection==="all"||(pickerDetection==="detected"&&g.variants.length>0)||(pickerDetection==="undetected"&&!g.variants.length))&&(category==="All"||category===g.category)&&[g.name,g.category,g.text].join(" ").toLowerCase().includes(query.trim().toLowerCase())&&(!picker.legacyHash||g.variants.some(v=>v.reference_hash===picker.legacyHash||v.director_hash===picker.legacyHash)||g.catalogue.some(r=>r.hash===picker.legacyHash)));
+ const visiblePage=Math.min(page,Math.max(0,Math.ceil(matches.length/24)-1));
  return <section className="destiny-picker">
  {loading?<p>Loading Bungie activities…</p>:error?<div role="alert">{error} <button type="button" onClick={()=>setReload(n=>n+1)}>Retry</button></div>:<>
- <div className="destiny-link-controls"><button type="button" aria-pressed={!reviewOnly} onClick={()=>{setReviewOnly(false);setPage(0);}}>All activities</button><button type="button" aria-pressed={reviewOnly} onClick={()=>{setReviewOnly(true);setPage(0);}}>Needs verification ({choicesByGroup.filter(g=>g.needsReview).length})</button></div>
+ <div className="destiny-link-controls"><button type="button" aria-pressed={!reviewOnly} onClick={()=>{setReviewOnly(false);setPage(0);}}>All activities</button><button type="button" aria-pressed={reviewOnly} onClick={()=>{setReviewOnly(true);setPage(0);}}>Needs verification ({choicesByGroup.filter(g=>g.needsReview).length})</button><button type="button" aria-pressed={hideConfigured} onClick={()=>{setHideConfigured(value=>!value);setPage(0);}}>Hide configured activities</button></div>
  <div className="destiny-link-controls"><input aria-label="Search Bungie activities" placeholder="Search activity name" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/><select aria-label="Bungie category" value={category} onChange={e=>{setCategory(e.target.value);setPage(0);}}><option value="All">All Bungie categories</option>{categories.map(g=><option key={g}>{g}</option>)}</select><select aria-label="Detection status" value={pickerDetection} onChange={e=>{setPickerDetection(e.target.value as "all"|"detected"|"undetected");setPage(0);}}><option value="all">All activities</option><option value="detected">Detected</option><option value="undetected">Catalogue only</option></select></div>
- <p className="destiny-link-muted">{matches.length.toLocaleString()} activity groups. Nothing is hidden by the verification status. Unconfirmed activities can be configured as drafts.</p>
- <div className="destiny-picker-results">{matches.slice(page*24,page*24+24).map(({group:g,choice,status})=><article className="destiny-activity-group" key={g.key}>
+ <p className="destiny-link-muted">{matches.length.toLocaleString()} activity groups{hideConfigured?" · Configured activities hidden":""}. Unconfirmed activities can be configured as drafts.</p>
+ <div className="destiny-picker-results">{matches.slice(visiblePage*24,visiblePage*24+24).map(({group:g,choice,status})=><article className="destiny-activity-group" key={g.key}>
  <div className="destiny-link-row destiny-friendly-row"><div><strong>{g.name}</strong><small>{g.category} · {choice.difficulties.map(d=>d.label+(d.signatures.length?"":" (draft)")).join(" / ")||"Difficulty not confirmed"} · {status}</small></div><button type="button" disabled={picker.disabled} onClick={()=>picker.onStart(choice)}>{picker.linkedNames.has(g.name.toLowerCase())?"Edit activity":"Configure activity"}</button></div>
  <details className="destiny-advanced"><summary>Advanced details</summary>
  {g.variants.map(v=><p className="destiny-link-muted" key={bungieSignatureKey(v)}>Director {v.director_hash||"—"} · Reference {v.reference_hash||"—"} · Mode {v.mode} · Tier {v.tier??"unknown"} · {v.count} samples · PGCR {v.instance}</p>)}
  {g.catalogue.map(r=><p className="destiny-link-muted" key={r.hash}>{r.name} · {r.hash} · catalogue only</p>)}
  </details></article>)}</div>
  {!matches.length&&<p>No activity groups match the current filters.</p>}
- <div className="destiny-link-controls"><button type="button" disabled={!page} onClick={()=>setPage(p=>p-1)}>Previous</button><span>Page {page+1} / {Math.max(1,Math.ceil(matches.length/24))}</span><button type="button" disabled={(page+1)*24>=matches.length} onClick={()=>setPage(p=>p+1)}>Next</button></div></>}
+ <div className="destiny-link-controls"><button type="button" disabled={!visiblePage} onClick={()=>setPage(visiblePage-1)}>Previous</button><span>Page {visiblePage+1} / {Math.max(1,Math.ceil(matches.length/24))}</span><button type="button" disabled={(visiblePage+1)*24>=matches.length} onClick={()=>setPage(visiblePage+1)}>Next</button></div></>}
  </section>;
  }
  return <main style={{minHeight:"100vh",background:"#10151e",color:"#e5edf8",padding:"24px",fontFamily:"system-ui,sans-serif"}}>
