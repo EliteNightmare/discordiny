@@ -11,7 +11,8 @@ declare global {
 
 import { Hono } from "hono";
 import { globalChecklistTables, readGlobalDetections, findGlobalDetection, commitGlobalScan, readGlobalVariants, pgcrDifficulty, type GlobalDetection } from "./bungie-detections";
-import { MASTERWORK_POWER } from "./game/power";
+import { readWeaponSummary } from "./game/weapon-summary";
+import { sourceWeaponCatalog, allWeaponCatalog } from "./game/weapon-catalog";
 import { registerArticleRoutes } from "./articles.routes";
 import { registerAdminAssetRoutes } from "./admin-assets.routes";
 import { registerBetaRoutes } from "./beta.routes";
@@ -57,7 +58,6 @@ import {
   validateCrawlSecret,
   type CrawlActivity,
   type CrawlRunResult,
-  type CrawlWeaponCatalogEntry,
   type CrawlWeaponSource,
 } from "./game/crawl";
 
@@ -77,11 +77,6 @@ const DAILY_SHOWDOWN_SOURCES =
 
 const DAILY_SHOWDOWN_MAX_CHARGES = 3;
 
-type WeaponRow = {
-  weapon_name: string;
-  masterwork: number;
-  rarity: string | null;
-};
 
 type ArmorRow = {
   helmet: string;
@@ -666,12 +661,7 @@ app.post("/api/events/operation-cleanse/nanite-break/encounters/:id/clear", asyn
 
     const weaponChance = Math.min(1, hidden ? baseChance * 2 : baseChance);
     if (Math.random() < weaponChance) {
-      const catalog = await c.env.DB.prepare(`
-        SELECT name, rarity
-        FROM weapons
-        WHERE lower(source) = 'opnb'
-        ORDER BY name
-      `).all() as { results?: Array<{ name: string; rarity: string | null }> };
+      const catalog = await sourceWeaponCatalog(c,"opnb","lower");
 
       const owned = await c.env.DB.prepare(`
         SELECT weapon_name FROM player_weapons WHERE user_id = ?
@@ -3151,9 +3141,7 @@ app.get("/api/game/vault/index", async (c) => {
   }
 
   const [catalog, owned] = await Promise.all([
-    c.env.DB.prepare(
-      `SELECT name, source FROM weapons ORDER BY source, name`,
-    ).all<{ name: string; source: string | null }>(),
+    allWeaponCatalog(c,"source"),
     c.env.DB.prepare(
       `SELECT weapon_name, masterwork FROM player_weapons WHERE user_id = ?`,
     ).bind(session.user_id).all<{ weapon_name: string; masterwork: number }>(),
@@ -3637,7 +3625,7 @@ app.get("/api/game/vault/overview", async (c) => {
   const userId = await vaultUserId(c);
   if (userId === null) return c.json({ authenticated: false }, 401);
   const [catalog, owned, recent, favorites] = await Promise.all([
-    c.env.DB.prepare("SELECT name, source FROM weapons WHERE source IS NOT NULL").all<{ name: string; source: string }>(),
+    allWeaponCatalog(c,"sourced").then(catalog=>({results:catalog.results.filter((row):row is typeof row & {source:string}=>row.source!==null)})),
     c.env.DB.prepare("SELECT weapon_name, masterwork FROM player_weapons WHERE user_id = ?").bind(userId).all<{ weapon_name: string; masterwork: number }>(),
     c.env.DB.prepare(`SELECT weapon_name AS name, source, acquired_at AS acquiredAt
       FROM vault_weapon_drops WHERE user_id = ? ORDER BY id DESC LIMIT 15`).bind(userId).all<{ name: string; source: string; acquiredAt: string }>(),
@@ -3758,26 +3746,7 @@ app.get("/api/game/weapons", async (c) => {
    * Load every weapon belonging to this
    * activity/source from the master catalog.
    */
-  const catalog = await c.env.DB
-    .prepare(
-      `SELECT
-         name,
-         emoji_id,
-         rarity,
-         source,
-         activity_type
-       FROM weapons
-       WHERE source = ?
-       ORDER BY name ASC`
-    )
-    .bind(source)
-    .all<{
-      name: string;
-      emoji_id: string | null;
-      rarity: string | null;
-      source: string | null;
-      activity_type: string | null;
-    }>();
+  const catalog = await sourceWeaponCatalog(c,source);
 
   /*
    * Load the current player's owned weapons.
@@ -4145,25 +4114,7 @@ app.get("/api/game/profile", async (c) => {
      WEAPONS
   ======================================================= */
 
-  // Phase 2: aggregate in SQLite instead of transferring every owned weapon
-  // to the Worker. Mirrors calculateWeaponPower (normal 100, adept 200,
-  // shared multiplier per nonnegative masterwork level) and preserves masterwork counts.
-  const weaponSummary = await c.env.DB
-    .prepare(
-      `SELECT
-         COUNT(*) AS owned,
-         COALESCE(SUM(
-           CASE WHEN LOWER(TRIM(COALESCE(weapons.rarity, 'normal'))) = 'adept'
-             THEN 200 ELSE 100 END
-           + MAX(0, COALESCE(player_weapons.masterwork, 0)) * ${MASTERWORK_POWER}
-         ), 0) AS power,
-         COALESCE(SUM(CASE WHEN player_weapons.masterwork >= ? THEN 1 ELSE 0 END), 0) AS masterworked
-       FROM player_weapons
-       LEFT JOIN weapons ON weapons.name = player_weapons.weapon_name
-       WHERE player_weapons.user_id = ?`
-    )
-    .bind(VAULT_MAX_MASTERWORK, session.user_id)
-    .first<{ owned: number; power: number; masterworked: number }>();
+  const weaponSummary = await readWeaponSummary(c.env.DB,session.user_id,VAULT_MAX_MASTERWORK);
 
   const weaponPower = Number(weaponSummary?.power ?? 0);
 
@@ -4625,9 +4576,7 @@ app.post("/api/game/explore/claim", async (c) => {
 
   // Destination sources in D1 are lowercase. Explicitly normalize the lookup.
   const destinationSource = profile.zone.trim().toLowerCase();
-  const weaponCatalog = await c.env.DB.prepare(
-    `SELECT name, rarity FROM weapons WHERE lower(trim(source)) = ? ORDER BY name`,
-  ).bind(destinationSource).all<{ name: string; rarity: string | null }>();
+  const weaponCatalog = await sourceWeaponCatalog(c,destinationSource,"trim-lower");
 
   const ownedWeapons = await c.env.DB.prepare(
     `SELECT weapon_name FROM player_weapons WHERE user_id = ?`,
@@ -5977,24 +5926,7 @@ app.post("/api/game/armor", async (c) => {
 });
 
 app.get("/api/game/weapons/catalog", async (c) => {
-  const rows = await c.env.DB
-    .prepare(
-      `SELECT
-         name,
-         emoji_id,
-         rarity,
-         source,
-         activity_type
-       FROM weapons
-       ORDER BY name`
-    )
-    .all<{
-      name: string;
-      emoji_id: string | null;
-      rarity: string | null;
-      source: string | null;
-      activity_type: string | null;
-    }>();
+  const rows = await allWeaponCatalog(c,"name");
 
   return c.json({
     weapons: rows.results,
@@ -6954,28 +6886,7 @@ app.get("/api/game/weapons", async (c) => {
     );
   }
 
-  const catalog = await c.env.DB
-    .prepare(
-      `
-        SELECT
-          name,
-          emoji_id,
-          rarity,
-          source,
-          activity_type
-        FROM weapons
-        WHERE source = ?
-        ORDER BY name ASC
-      `,
-    )
-    .bind(source)
-    .all<{
-      name: string;
-      emoji_id: string | null;
-      rarity: string | null;
-      source: string | null;
-      activity_type: string | null;
-    }>();
+  const catalog = await sourceWeaponCatalog(c,source);
 
   const owned = await c.env.DB
     .prepare(
@@ -7462,21 +7373,7 @@ app.post(
       );
     }
 
-    const catalog =
-      await c.env.DB
-        .prepare(
-          `SELECT
-             name,
-             emoji_id,
-             rarity
-           FROM weapons
-           WHERE source = ?
-           ORDER BY name`,
-        )
-        .bind(
-          pending.weapon_source,
-        )
-        .all<CrawlWeaponCatalogEntry>();
+    const catalog = await sourceWeaponCatalog(c,pending.weapon_source);
 
     const owned =
       await c.env.DB
@@ -7868,28 +7765,7 @@ app.post("/api/game/activity/run", async (c) => {
        We no longer load bgs + emph + nigh together.
     ===================================================== */
 
-    const infiltrationCatalog =
-      await c.env.DB
-        .prepare(
-          `SELECT
-             name,
-             emoji_id,
-             rarity,
-             source
-           FROM weapons
-           WHERE source = ?
-           ORDER BY name`,
-        )
-        .bind(
-          infiltrationWeaponSource,
-        )
-        .all<{
-          name: string;
-          emoji_id: string | null;
-          rarity: string | null;
-          source: string;
-        }>();
-
+    const infiltrationCatalog = await sourceWeaponCatalog(c,infiltrationWeaponSource);
 
     /* =====================================================
        OWNED WEAPONS
@@ -8306,9 +8182,7 @@ app.post("/api/game/activity/run", async (c) => {
       } catch { weaponStats = {}; }
     }
 
-    const weaponCatalog = await c.env.DB.prepare(
-      `SELECT name, rarity FROM weapons WHERE source = ? ORDER BY name`,
-    ).bind(vanguardActivity.weapon_source).all<{ name: string; rarity: string | null }>();
+    const weaponCatalog = await sourceWeaponCatalog(c,vanguardActivity.weapon_source);
     const ownedWeapons = await c.env.DB.prepare(
       `SELECT weapon_name FROM player_weapons WHERE user_id = ?`,
     ).bind(session.user_id).all<{ weapon_name: string }>();
@@ -8611,7 +8485,6 @@ app.post("/api/game/activity/run", async (c) => {
     ===================================================== */
 
     const {
-      calculateWeaponPower,
       calculateArmorPower,
       calculateArtifactPower,
       calculateLevelPower,
@@ -8625,26 +8498,11 @@ app.post("/api/game/activity/run", async (c) => {
       "./game/level"
     );
 
-    const showdownWeapons =
-      await c.env.DB
-        .prepare(
-          `SELECT
-             player_weapons.weapon_name,
-             player_weapons.masterwork,
-             weapons.rarity
-           FROM player_weapons
-           LEFT JOIN weapons
-             ON weapons.name =
-                player_weapons.weapon_name
-           WHERE player_weapons.user_id = ?`,
-        )
-        .bind(
-          session.user_id,
-        )
-        .all<WeaponRow>();
-
-    const showdownWeaponRows =
-      showdownWeapons.results ?? [];
+    const [showdownSummary,showdownWeapons] = await Promise.all([
+      readWeaponSummary(c.env.DB,session.user_id,VAULT_MAX_MASTERWORK),
+      c.env.DB.prepare("SELECT weapon_name FROM player_weapons WHERE user_id=?").bind(session.user_id).all<{weapon_name:string}>(),
+    ]);
+    const showdownWeaponRows = showdownWeapons.results ?? [];
 
     const showdownArmor =
       await c.env.DB
@@ -8686,9 +8544,7 @@ app.post("/api/game/activity/run", async (c) => {
       );
 
     const showdownPower =
-      calculateWeaponPower(
-        showdownWeaponRows,
-      ) +
+      Number(showdownSummary.power) +
       calculateArmorPower(
         showdownArmor ?? null,
       ) +
@@ -8704,23 +8560,7 @@ app.post("/api/game/activity/run", async (c) => {
        WEAPON POOL
     ===================================================== */
 
-    const showdownWeaponCatalog =
-      await c.env.DB
-        .prepare(
-          `SELECT
-             name,
-             rarity
-           FROM weapons
-           WHERE source = ?
-           ORDER BY name`,
-        )
-        .bind(
-          showdownActivity.weapon_source,
-        )
-        .all<{
-          name: string;
-          rarity: string | null;
-        }>();
+    const showdownWeaponCatalog = await sourceWeaponCatalog(c,showdownActivity.weapon_source);
 
     const showdownOwnedWeaponNames =
       showdownWeaponRows.map(
@@ -9464,21 +9304,7 @@ app.post("/api/game/activity/run", async (c) => {
      *
      * The run can be finalized immediately.
      */
-    const catalog =
-      await c.env.DB
-        .prepare(
-          `SELECT
-             name,
-             emoji_id,
-             rarity
-           FROM weapons
-           WHERE source = ?
-           ORDER BY name`,
-        )
-        .bind(
-          crawlSource,
-        )
-        .all<CrawlWeaponCatalogEntry>();
+    const catalog = await sourceWeaponCatalog(c,crawlSource);
 
     const owned =
       await c.env.DB
@@ -9900,7 +9726,6 @@ app.post("/api/game/activity/run", async (c) => {
   ======================================================= */
 
   const {
-    calculateWeaponPower,
     calculateArmorPower,
     calculateArtifactPower,
     calculateLevelPower,
@@ -9910,24 +9735,11 @@ app.post("/api/game/activity/run", async (c) => {
     getLevelProgress,
   } = await import("./game/level");
 
-  const playerWeapons =
-    await c.env.DB
-      .prepare(
-        `SELECT
-           player_weapons.weapon_name,
-           player_weapons.masterwork,
-           weapons.rarity
-         FROM player_weapons
-         LEFT JOIN weapons
-           ON weapons.name =
-              player_weapons.weapon_name
-         WHERE player_weapons.user_id = ?`,
-      )
-      .bind(session.user_id)
-      .all<WeaponRow>();
-
-  const weaponRows =
-    playerWeapons.results ?? [];
+  const [weaponSummary,playerWeapons] = await Promise.all([
+    readWeaponSummary(c.env.DB,session.user_id,VAULT_MAX_MASTERWORK),
+    c.env.DB.prepare("SELECT weapon_name FROM player_weapons WHERE user_id=?").bind(session.user_id).all<{weapon_name:string}>(),
+  ]);
+  const weaponRows = playerWeapons.results ?? [];
 
   const armor =
     await c.env.DB
@@ -9965,9 +9777,7 @@ app.post("/api/game/activity/run", async (c) => {
     );
 
   const calculatedPower =
-    calculateWeaponPower(
-      weaponRows,
-    ) +
+    Number(weaponSummary.power) +
     calculateArmorPower(
       armor ?? null,
     ) +
@@ -10023,25 +9833,7 @@ app.post("/api/game/activity/run", async (c) => {
      WEAPON POOL
   ======================================================= */
 
-  const weaponCatalog =
-    await c.env.DB
-      .prepare(
-        `SELECT
-           name,
-           emoji_id,
-           rarity
-         FROM weapons
-         WHERE source = ?
-         ORDER BY name`,
-      )
-      .bind(
-        activity.weapon_source,
-      )
-      .all<{
-        name: string;
-        emoji_id: string | null;
-        rarity: string | null;
-      }>();
+  const weaponCatalog = await sourceWeaponCatalog(c,activity.weapon_source);
 
   const ownedWeaponNames =
     weaponRows.map(
