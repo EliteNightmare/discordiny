@@ -105,7 +105,7 @@ function Vault() {
     let active = true;
     (async () => {
       try {
-        const result = await fetchProfileSnapshot<VaultProfileResponse>();
+        const result = await fetchProfileSnapshot<VaultProfileResponse>(8000, "materials");
         if (!result.authenticated) throw new Error("You must be logged in to view your Vault.");
         if (active) setProfile(result);
       } catch (err) {

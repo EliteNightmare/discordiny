@@ -408,7 +408,7 @@ function WeaponVault({
 
         const [weaponResponse, profileResult] = await Promise.all([
           fetch(weaponUrl, { credentials: "include" }),
-          fetchProfileSnapshot<ProfileResponse>(),
+          fetchProfileSnapshot<ProfileResponse>(8000, "materials"),
         ]);
 
         const weaponResult =
@@ -582,7 +582,7 @@ function WeaponVault({
           `/api/game/weapons?source=${encodeURIComponent(weaponSource as string)}`,
           { credentials: "include" },
         ),
-        fetchProfileSnapshot<ProfileResponse>(0),
+        fetchProfileSnapshot<ProfileResponse>(0, "materials"),
       ]);
 
       const weaponResult =

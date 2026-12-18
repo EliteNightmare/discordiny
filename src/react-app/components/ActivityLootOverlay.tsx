@@ -112,7 +112,7 @@ function XpNotice({entry}:{entry:Entry}) {
   const [elapsed,setElapsed]=useState(0);
   useEffect(()=>{
     let active=true;
-    void fetch("/api/game/profile",{credentials:"include"}).then(r=>r.ok?r.json():null).then(d=>{if(active&&d?.level)setAfter(d.level as LevelProgress);}).catch(()=>{});
+    void fetch("/api/game/profile?view=level",{credentials:"include"}).then(r=>r.ok?r.json():null).then(d=>{if(active&&d?.level)setAfter(d.level as LevelProgress);}).catch(()=>{});
     const timers=[window.setTimeout(()=>setFill(true),150),window.setTimeout(()=>setElapsed(1),3000),window.setTimeout(()=>setElapsed(2),7000)];
     return ()=>{active=false;timers.forEach(window.clearTimeout);};
   },[entry.id]);

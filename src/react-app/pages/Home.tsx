@@ -8,7 +8,7 @@ type User = { id: number; username: string; global_name: string | null; avatar: 
 type Profile = {
   profile: { level: number; power: number; zone: string };
   level: { percentage: number; currentXp: number; nextXp: number };
-  weapons: { owned: number; masterworked: number; total: number };
+  weapons: { owned: number; masterworked: number };
 };
 type Exploration = { player: { destination: string; explore: { elapsedSeconds: number; maxSeconds: number } } };
 type NewsItem = { id: number; slug: string; title: string; subtitle?: string; category: string; status: string; published_at: string | null };
@@ -122,7 +122,7 @@ function GuardianDashboard({ user }: { user: User }) {
       if (!response.ok || !result.success) throw new Error(result.error || "Failed to travel.");
       await Promise.all([
         loadExploration(),
-        fetch("/api/game/profile", { credentials: "include" }).then(r => r.ok ? r.json() : null).then(data => { if (data) setProfile(data); }),
+        fetch("/api/game/profile?view=overview", { credentials: "include" }).then(r => r.ok ? r.json() : null).then(data => { if (data) setProfile(data); }),
       ]);
     } catch (error) {
       setExplorationError(error instanceof Error ? error.message : "Failed to travel.");
@@ -133,7 +133,7 @@ function GuardianDashboard({ user }: { user: User }) {
     setClaiming(true); setClaimMessage("");
     let before: LevelProgress | null = null;
     try {
-      const profileResponse = await fetch("/api/game/profile", { credentials: "include" });
+      const profileResponse = await fetch("/api/game/profile?view=level", { credentials: "include" });
       if (profileResponse.ok) {
         const profileData = await profileResponse.json();
         before = profileData?.level ?? null;
@@ -160,14 +160,14 @@ function GuardianDashboard({ user }: { user: User }) {
           xp: result.xp ?? 0,
         },
       });
-      await Promise.all([loadExploration(), fetch("/api/game/profile", { credentials: "include" }).then(r => r.ok ? r.json() : null).then(data => { if (data) setProfile(data); })]);
+      await Promise.all([loadExploration(), fetch("/api/game/profile?view=overview", { credentials: "include" }).then(r => r.ok ? r.json() : null).then(data => { if (data) setProfile(data); })]);
     } catch (error) { setClaimMessage(error instanceof Error ? error.message : "Claim failed"); }
     finally { setClaiming(false); }
   }
   useEffect(() => {
     const controller = new AbortController();
     setProfileError(false);
-    fetch("/api/game/profile", { credentials: "include", signal: controller.signal })
+    fetch("/api/game/profile?view=overview", { credentials: "include", signal: controller.signal })
       .then(async response => { if (!response.ok) throw new Error("Profile unavailable"); return response.json() as Promise<Profile>; })
       .then(data => { if (!controller.signal.aborted) setProfile(data); })
       .catch(() => { if (!controller.signal.aborted) setProfileError(true); });

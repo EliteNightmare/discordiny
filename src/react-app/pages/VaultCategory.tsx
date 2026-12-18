@@ -190,7 +190,7 @@ function VaultCategory({
       try {
         const response =
           await fetch(
-            "/api/game/profile",
+            "/api/game/profile?view=materials",
             {
               credentials:
                 "include",

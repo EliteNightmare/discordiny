@@ -3987,6 +3987,82 @@ app.get("/api/game/profile", async (c) => {
   }
 
 
+  // Backward-compatible full profile; frequent callers explicitly request only what they need.
+  const view = c.req.query("view") ?? "full";
+  if (!["full","overview","level","materials"].includes(view)) return c.json({error:"Invalid profile view"},400);
+  const readMaterials = async () => {
+  /* =======================================================
+     CURRENCIES
+  ======================================================= */
+
+  const currencies =
+    await c.env.DB
+      .prepare(
+        `SELECT
+          currency_name,
+          amount
+         FROM player_currencies
+         WHERE user_id = ?
+         ORDER BY currency_name`
+      )
+      .bind(session.user_id)
+      .all<{
+        currency_name: string;
+        amount: number;
+      }>();
+
+  const currencyMap: Record<
+    string,
+    number
+  > = {};
+
+  for (const row of currencies.results ?? []) {
+    currencyMap[row.currency_name] =
+      row.amount;
+  }
+
+  /* =======================================================
+     UPGRADE MATERIALS
+  ======================================================= */
+
+  const upgradeMaterials =
+    await c.env.DB
+      .prepare(
+        `SELECT
+          material_name,
+          amount
+         FROM player_upgrade_materials
+         WHERE user_id = ?
+         ORDER BY material_name`
+      )
+      .bind(session.user_id)
+      .all<{
+        material_name: string;
+        amount: number;
+      }>();
+
+  const upgradeMaterialMap: Record<
+    string,
+    number
+  > = {};
+
+  for (
+    const row of
+      upgradeMaterials.results ?? []
+  ) {
+    upgradeMaterialMap[
+      row.material_name
+    ] = row.amount;
+  }
+
+
+    return { currencyMap, upgradeMaterialMap };
+  };
+  if (view === "materials") {
+    const { currencyMap, upgradeMaterialMap } = await readMaterials();
+    return c.json({ authenticated: true, currencies: currencyMap, upgradeMaterials: upgradeMaterialMap });
+  }
+
   /* =======================================================
      IMPORT GAME CALCULATIONS
   ======================================================= */
@@ -4049,32 +4125,6 @@ app.get("/api/game/profile", async (c) => {
   }
 
   /* =======================================================
-     DISCORD USER
-  ======================================================= */
-
-  const user =
-    await c.env.DB
-      .prepare(
-        `SELECT
-          id,
-          discord_id,
-          username,
-          global_name,
-          avatar
-         FROM users
-         WHERE id = ?
-         LIMIT 1`
-      )
-      .bind(session.user_id)
-      .first<{
-        id: number;
-        discord_id: string;
-        username: string;
-        global_name: string | null;
-        avatar: string | null;
-      }>();
-
-  /* =======================================================
      LEVEL INFORMATION
   ======================================================= */
 
@@ -4082,6 +4132,13 @@ app.get("/api/game/profile", async (c) => {
     getLevelProgress(
       Number(profile.exp) || 0
     );
+
+  const level = {
+    current: levelProgress.level, max: null, powerBonusCap: 250,
+    totalXp: levelProgress.totalXp, currentXp: levelProgress.currentXp,
+    nextXp: levelProgress.nextXp, percentage: levelProgress.percentage,
+  };
+  if (view === "level") return c.json({ authenticated: true, level });
 
   /* =======================================================
      WEAPONS
@@ -4108,16 +4165,6 @@ app.get("/api/game/profile", async (c) => {
     .first<{ owned: number; power: number; masterworked: number }>();
 
   const weaponPower = Number(weaponSummary?.power ?? 0);
-
-  const totalWeapons =
-    await c.env.DB
-      .prepare(
-        `SELECT COUNT(*) AS count
-         FROM weapons`
-      )
-      .first<{
-        count: number;
-      }>();
 
   /* =======================================================
      ARMOR
@@ -4186,75 +4233,72 @@ app.get("/api/game/profile", async (c) => {
     artifactPower +
     levelPower;
 
+  if (view === "overview") return c.json({
+    authenticated: true,
+    profile: {level:levelProgress.level, exp:levelProgress.totalXp, power:calculatedPower, zone:profile.zone},
+    level,
+    weapons: {owned:Number(weaponSummary?.owned ?? 0), masterworked:Number(weaponSummary?.masterworked ?? 0)},
+  });
+
   /* =======================================================
-     CURRENCIES
+     DISCORD USER
   ======================================================= */
 
-  const currencies =
+  const user =
     await c.env.DB
       .prepare(
         `SELECT
-          currency_name,
-          amount
-         FROM player_currencies
-         WHERE user_id = ?
-         ORDER BY currency_name`
+          id,
+          discord_id,
+          username,
+          global_name,
+          avatar
+         FROM users
+         WHERE id = ?
+         LIMIT 1`
       )
       .bind(session.user_id)
-      .all<{
-        currency_name: string;
-        amount: number;
+      .first<{
+        id: number;
+        discord_id: string;
+        username: string;
+        global_name: string | null;
+        avatar: string | null;
       }>();
 
-  const currencyMap: Record<
-    string,
-    number
-  > = {};
 
-  for (const row of currencies.results ?? []) {
-    currencyMap[row.currency_name] =
-      row.amount;
+  // Only public catalog metadata is cached; never cache player data in the shared edge cache.
+  const countKey = new Request(new URL("/__discordiny_cache/weapon_count_v1", c.req.url).toString());
+  const cachedCount = await caches.default.match(countKey).catch(() => undefined);
+  let totalWeaponCount: number;
+  if (cachedCount) {
+    totalWeaponCount = Number(await cachedCount.json());
+  } else {
+    const total = await c.env.DB.prepare("SELECT COUNT(*) AS count FROM weapons").first<{count:number}>();
+    totalWeaponCount = Number(total?.count ?? 0);
+    c.executionCtx.waitUntil(caches.default.put(countKey, new Response(JSON.stringify(totalWeaponCount), {
+      headers: {"Content-Type":"application/json","Cache-Control":"public, max-age=300"},
+    })).catch(() => {}));
   }
 
-  /* =======================================================
-     UPGRADE MATERIALS
-  ======================================================= */
-
-  const upgradeMaterials =
-    await c.env.DB
-      .prepare(
-        `SELECT
-          material_name,
-          amount
-         FROM player_upgrade_materials
-         WHERE user_id = ?
-         ORDER BY material_name`
-      )
-      .bind(session.user_id)
-      .all<{
-        material_name: string;
-        amount: number;
-      }>();
-
-  const upgradeMaterialMap: Record<
-    string,
-    number
-  > = {};
-
-  for (
-    const row of
-      upgradeMaterials.results ?? []
-  ) {
-    upgradeMaterialMap[
-      row.material_name
-    ] = row.amount;
-  }
+  const { currencyMap, upgradeMaterialMap } = await readMaterials();
 
   /* =======================================================
      RESPONSE
   ======================================================= */
 
-  const activityStats = await c.env.DB.prepare(`SELECT COUNT(*) AS runs, COUNT(DISTINCT date(created_at)) AS activeDays, COALESCE(SUM(CASE WHEN activity_type='raid' THEN 60 WHEN activity_type='dungeon' THEN 30 ELSE 0 END),0) AS activitySeconds FROM (SELECT DISTINCT activity_type,activity_name,result,created_at FROM global_activity_feed WHERE user_id=? AND activity_type IN ('raid','dungeon','strike','nightfall','gm','solo_ops','fireteam_ops','arena_ops','infiltration','showdown','crawl','pinnacle') AND UPPER(result) IN ('CLEAR','WIPE'))`).bind(session.user_id).first<{runs:number;activeDays:number;activitySeconds:number}>();
+  // Migration 011 maintains daily aggregates of distinct run keys. Until the
+  // migration is applied, keep the exact historical calculation on full profile only.
+  let activityStats: {runs:number;activeDays:number;activitySeconds:number}|null;
+  try {
+    activityStats = await c.env.DB.prepare(`SELECT COALESCE(SUM(runs),0) AS runs,
+      COUNT(CASE WHEN day <> '' AND runs > 0 THEN 1 END) AS activeDays,
+      COALESCE(SUM(activity_seconds),0) AS activitySeconds
+      FROM player_activity_daily_stats WHERE user_id = ?`).bind(session.user_id).first<{runs:number;activeDays:number;activitySeconds:number}>();
+  } catch (error) {
+    if (!String(error).includes("no such table: player_activity_daily_stats")) throw error;
+    activityStats = await c.env.DB.prepare(`SELECT COUNT(*) AS runs, COUNT(DISTINCT date(created_at)) AS activeDays, COALESCE(SUM(CASE WHEN activity_type='raid' THEN 60 WHEN activity_type='dungeon' THEN 30 ELSE 0 END),0) AS activitySeconds FROM (SELECT DISTINCT activity_type,activity_name,result,created_at FROM global_activity_feed WHERE user_id=? AND activity_type IN ('raid','dungeon','strike','nightfall','gm','solo_ops','fireteam_ops','arena_ops','infiltration','showdown','crawl','pinnacle') AND UPPER(result) IN ('CLEAR','WIPE'))`).bind(session.user_id).first<{runs:number;activeDays:number;activitySeconds:number}>();
+  }
   return c.json({
     authenticated: true,
     activityStats,
@@ -4268,15 +4312,7 @@ app.get("/api/game/profile", async (c) => {
       zone: profile.zone,
     },
 
-    level: {
-      current: levelProgress.level,
-      max: null,
-      powerBonusCap: 250,
-      totalXp: levelProgress.totalXp,
-      currentXp: levelProgress.currentXp,
-      nextXp: levelProgress.nextXp,
-      percentage: levelProgress.percentage,
-    },
+    level,
 
     power: {
       total: calculatedPower,
@@ -4292,9 +4328,7 @@ app.get("/api/game/profile", async (c) => {
     weapons: {
       owned: Number(weaponSummary?.owned ?? 0),
       masterworked: Number(weaponSummary?.masterworked ?? 0),
-      total: Number(
-        totalWeapons?.count ?? 0
-      ),
+      total: totalWeaponCount,
     },
 
     armor: armor ?? {

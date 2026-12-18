@@ -987,7 +987,7 @@ export default function Activities() {
       filtered.push({id: String(activity.id), expires: Date.now() + (data?.featuredEndgame ? (activity.type === "raid" ? 180 : 120) : (activity.type === "raid" ? 60 : 30)) * 1000});
       localStorage.setItem(timedStorageKey, JSON.stringify(filtered));
     } catch { /* optional browser persistence */ }
-    void fetchProfileSnapshot<{ level?: LevelProgress }>()
+    void fetchProfileSnapshot<{ level?: LevelProgress }>(8000, "level")
       .then(profile => { if (profile?.level) beforeLevelRef.current = profile.level as LevelProgress; })
       .catch(() => {});
   }
@@ -996,7 +996,7 @@ export default function Activities() {
     if (!selectedEndgameActivity) return;
     let cancelled = false;
     beforeLevelRef.current = null;
-    void fetchProfileSnapshot<{ level?: LevelProgress }>()
+    void fetchProfileSnapshot<{ level?: LevelProgress }>(8000, "level")
       .then((data) => { if (!cancelled && data?.level) beforeLevelRef.current = data.level as LevelProgress; })
       .catch(() => {});
     return () => { cancelled = true; };
@@ -1095,6 +1095,7 @@ export default function Activities() {
 
           loadedAtRef.current =
             Date.now();
+          rotationRetryAtRef.current = 0;
 
           setData(
             result,
@@ -1189,14 +1190,6 @@ export default function Activities() {
     void loadActivities(
       true,
     );
-  }, [loadActivities]);
-
-  // Keep daily charge pips in sync as one charge regenerates each minute.
-  useEffect(() => {
-    const refresh = window.setInterval(() => {
-      if (document.visibilityState === "visible") void loadActivities();
-    }, 15000);
-    return () => window.clearInterval(refresh);
   }, [loadActivities]);
 
   useEffect(() => {
@@ -1436,7 +1429,8 @@ export default function Activities() {
           0,
       );
 
-    if (rotationExpired && document.visibilityState === "visible") {
+    const chargeExpired = [data.player.showdown.daily, data.player.endgame.dailyDungeon, data.player.endgame.dailyRaid].some(charge => !!charge.nextChargeAt && charge.remainingCharges < charge.maxCharges && charge.nextChargeAt <= data.serverTime + clock);
+    if ((rotationExpired || chargeExpired) && document.visibilityState === "visible") {
       const now = Date.now();
       if (now >= rotationRetryAtRef.current) {
         rotationRetryAtRef.current = now + 30_000;
@@ -1555,7 +1549,7 @@ export default function Activities() {
     setClaimingExploration(true);
     let explorationBefore: LevelProgress | null = null;
     try {
-      const profileData = await fetchProfileSnapshot<{ level?: LevelProgress }>();
+      const profileData = await fetchProfileSnapshot<{ level?: LevelProgress }>(8000, "level");
       explorationBefore = profileData?.level ?? null;
     } catch { /* XP popup still works without a starting level snapshot. */ }
     setError("");
