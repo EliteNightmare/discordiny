@@ -337,7 +337,7 @@ function ContestSlidePuzzle({ pieces, onChange, images, disabled }: {
 function getVanguardRewardPreview(
   type: string,
 ): string[] {
-  if (type === "strike") {
+  if (type === "solo_ops") {
     return [
       "Glimmer",
       "Lumia Leaves",
@@ -346,7 +346,7 @@ function getVanguardRewardPreview(
     ];
   }
 
-  if (type === "nightfall") {
+  if (type === "fireteam_ops") {
     return [
       "Glimmer",
       "Lumia Leaves",
@@ -357,7 +357,7 @@ function getVanguardRewardPreview(
     ];
   }
 
-  if (type === "gm") {
+  if (type === "arena_ops") {
     return [
       "Synthweave",
       "Spoils of Conquest",
@@ -492,9 +492,9 @@ export default function ActivityRunModal({
     payload?.result;
 
   const isVanguard =
-    activity.type === "strike" ||
-    activity.type === "nightfall" ||
-    activity.type === "gm";
+    activity.type === "solo_ops" ||
+    activity.type === "fireteam_ops" ||
+    activity.type === "arena_ops";
 
   const isInfiltration =
     activity.reward_table === "pinnacle" &&
@@ -526,8 +526,8 @@ export default function ActivityRunModal({
   );
 
   const vanguardRewardPreview = betaEndgame
-    ? activity.type==="strike" ? ["Glimmer","Enhancement Core"]
-      : activity.type==="nightfall" ? ["Glimmer","Armor Plating","Enhancement Core","Enhancement Prism"]
+    ? activity.type==="solo_ops" ? ["Glimmer","Enhancement Core"]
+      : activity.type==="fireteam_ops" ? ["Glimmer","Armor Plating","Enhancement Core","Enhancement Prism"]
       : ["Enhancement Prism","Ascendant Alloy","Ascendant Shard"]
     : getVanguardRewardPreview(activity.type);
   const crawlRewardPreview=CRAWL_REWARD_PREVIEW.filter(name=>!betaEndgame||name!=="Lumia Leaves");
@@ -1448,12 +1448,12 @@ export default function ActivityRunModal({
                   Complete the activity to earn
                   its reward package and roll
                   for a{" "}
-                  {activity.type === "strike"
-                    ? "Strike"
+                  {activity.type === "solo_ops"
+                    ? "Solo Ops"
                     : activity.type ===
-                        "nightfall"
-                      ? "Nightfall"
-                      : "Grandmaster"}{" "}
+                        "fireteam_ops"
+                      ? "Fireteam Ops"
+                      : "Arena Ops"}{" "}
                   weapon.
                 </p>
               </div>
@@ -1499,12 +1499,12 @@ export default function ActivityRunModal({
                 </span>
 
                 <strong>
-                  {activity.type === "strike"
-                    ? "STRIKE WEAPON"
+                  {activity.type === "solo_ops"
+                    ? "SOLO OPS WEAPON"
                     : activity.type ===
-                        "nightfall"
-                      ? "NIGHTFALL WEAPON"
-                      : "GRANDMASTER WEAPON"}
+                        "fireteam_ops"
+                      ? "FIRETEAM OPS WEAPON"
+                      : "ARENA OPS WEAPON"}
                 </strong>
 
                 <small>

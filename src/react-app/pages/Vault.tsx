@@ -16,7 +16,7 @@ const SHORT_NAMES: Record<string, string> = {
   "Salvation's Edge":"SE", "Scourge of the Past":"SotP", "Ghosts of the Deep":"GotD", "Shattered Throne":"ST", "Pit of Heresy":"PoH",
   "Vesper's Host":"VH", "Sundered Doctrine":"SD", "Battlegrounds":"BGs", "Empire Hunt":"Empire", "Nightmare Hunt":"Nightmare",
   "Exo Challenge":"Exo", "Great Hunt":"Hunt", "Savathûn's Spire":"Spire", "Kells Contest":"Kells", "The Nether":"Nether",
-  "Grandmasters":"GMs", "Nightfalls":"NFs", "Plaguelands":"Plague", "Equilibrium":"EQ", "Ultimate DP":"UDP",
+  "Solo Ops":"Solo", "Fireteam Ops":"Fireteam", "Arena Ops":"Arena", "Plaguelands":"Plague", "Equilibrium":"EQ", "Ultimate DP":"UDP",
 };
 const shortName = (name: string) => SHORT_NAMES[name] ?? name;
 const isAdeptFavorite = (name: string) => /\((Adept|Timelost|Harrowed)\)\s*$/i.test(name);

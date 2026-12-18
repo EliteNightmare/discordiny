@@ -160,6 +160,19 @@ app.get("/api/game/cache/icon", async c => {
   return new Response(object.body,{headers:{"Content-Type":"image/png","Cache-Control":"public, max-age=3600","ETag":object.httpEtag}});
 });
 
+// Serve only known Vanguard activity banners from R2 using their exact display names.
+app.get("/api/game/vanguard/banner", async c => {
+  const type = c.req.query("type");
+  const id = c.req.query("id") ?? "";
+  if (type !== "solo_ops" && type !== "fireteam_ops" && type !== "arena_ops") return c.json({error:"Invalid Vanguard playlist"},400);
+  const pool = ACTIVITIES[type] as Readonly<Record<string, {name:string}>>;
+  if (!Object.prototype.hasOwnProperty.call(pool,id)) return c.json({error:"Unknown activity"},404);
+  const key = `banners/${type.replaceAll("_","-")}/${pool[id].name}.png`;
+  const object = await c.env.ASSETS_BUCKET.get(key);
+  if (!object) return c.json({error:"Banner not found"},404);
+  return new Response(object.body,{headers:{"Content-Type":"image/png","Cache-Control":"public, max-age=3600","ETag":object.httpEtag}});
+});
+
 const DISCORD_CLIENT_ID = "1529513718176813166";
 
 const DISCORD_REDIRECT_URI =
@@ -2926,6 +2939,7 @@ const VAULT_ACHIEVEMENT_GROUPS: Record<string, string[]> = {
   Endgame: ["goa","wr","dual","st","poh","vh","sd","gotd","proph","sotw","eq","scourge","levi","lw","gos","dsc","vow","ron","se","vog","kf","ce","udp"],
   Fishing: ["fishing"],
 };
+const VAULT_LEGACY_NAMES: Record<string,string> = {"Savathûn's Spire":"Lucent Fireteam","Solo Ops":"Strikes","Fireteam Ops":"Nightfalls","Arena Ops":"Grandmasters"};
 const VAULT_SOURCE_NAMES: Record<string, string> = {
   "cosmodrome": "Cosmodrome",
   "edz": "European Dead Zone",
@@ -2946,9 +2960,9 @@ const VAULT_SOURCE_NAMES: Record<string, string> = {
   "kf": "King's Fall",
   "ce": "Crota's End",
   "udp": "Ultimate DP",
-  "strike": "Strikes",
-  "nf": "Nightfalls",
-  "gm": "Grandmasters",
+  "strike": "Solo Ops",
+  "nf": "Fireteam Ops",
+  "gm": "Arena Ops",
   "bgs": "Battlegrounds",
   "emph": "Empire Hunt",
   "nigh": "Nightmare Hunt",
@@ -3014,7 +3028,7 @@ async function publishVaultAchievements(db: D1Database, userId: number, weaponNa
     );
   };
   const announce = async (activityName: string, activityType: string, result: string, name: string | null) => {
-    const legacyName = activityType === "legendary_achievement" && activityName === VAULT_SOURCE_NAMES.lucent ? "Lucent Fireteam" : activityName;
+    const legacyName = activityType === "legendary_achievement" ? (VAULT_LEGACY_NAMES[activityName] ?? activityName) : activityName;
     // Individual weapon achievements are repeatable on every new 77/77.
     // Source/category achievements are repeatable only after a reset.
     await db.prepare(`INSERT INTO global_activity_feed (user_id,activity_name,activity_type,result,weapon_name,weapon_adept)
@@ -3917,7 +3931,7 @@ app.get("/api/game/weapons", async (c) => {
   const legendaryName = VAULT_SOURCE_NAMES[source.trim().toLowerCase()] ?? source.trim().toUpperCase();
   const legendaryEvent = await c.env.DB.prepare(`SELECT id, created_at FROM global_activity_feed
     WHERE user_id = ? AND activity_type = 'legendary_achievement' AND activity_name IN (?, ?)
-    ORDER BY id DESC LIMIT 1`).bind(session.user_id, legendaryName, source.trim().toLowerCase() === "lucent" ? "Lucent Fireteam" : legendaryName).first<{id:number;created_at:string}>();
+    ORDER BY id DESC LIMIT 1`).bind(session.user_id, legendaryName, VAULT_LEGACY_NAMES[legendaryName] ?? legendaryName).first<{id:number;created_at:string}>();
 
 
   return c.json({
@@ -4240,7 +4254,7 @@ app.get("/api/game/profile", async (c) => {
      RESPONSE
   ======================================================= */
 
-  const activityStats = await c.env.DB.prepare(`SELECT COUNT(*) AS runs, COUNT(DISTINCT date(created_at)) AS activeDays, COALESCE(SUM(CASE WHEN activity_type='raid' THEN 60 WHEN activity_type='dungeon' THEN 30 ELSE 0 END),0) AS activitySeconds FROM (SELECT DISTINCT activity_type,activity_name,result,created_at FROM global_activity_feed WHERE user_id=? AND activity_type IN ('raid','dungeon','strike','nightfall','gm','infiltration','showdown','crawl','pinnacle') AND UPPER(result) IN ('CLEAR','WIPE'))`).bind(session.user_id).first<{runs:number;activeDays:number;activitySeconds:number}>();
+  const activityStats = await c.env.DB.prepare(`SELECT COUNT(*) AS runs, COUNT(DISTINCT date(created_at)) AS activeDays, COALESCE(SUM(CASE WHEN activity_type='raid' THEN 60 WHEN activity_type='dungeon' THEN 30 ELSE 0 END),0) AS activitySeconds FROM (SELECT DISTINCT activity_type,activity_name,result,created_at FROM global_activity_feed WHERE user_id=? AND activity_type IN ('raid','dungeon','strike','nightfall','gm','solo_ops','fireteam_ops','arena_ops','infiltration','showdown','crawl','pinnacle') AND UPPER(result) IN ('CLEAR','WIPE'))`).bind(session.user_id).first<{runs:number;activeDays:number;activitySeconds:number}>();
   return c.json({
     authenticated: true,
     activityStats,
@@ -5978,8 +5992,7 @@ type ActivityLike = {
 };
 
 const EXPLORE_MAX_SECONDS = 60 * 60 * 24;
-const NIGHTFALL_ROTATION_SECONDS = 60 * 10;
-const GM_ROTATION_SECONDS = 60 * 30;
+const VANGUARD_ROTATION_SECONDS = 60 * 30;
 const DAILY_ROTATION_SECONDS = 60 * 60 * 24;
 const SPECIAL_ACTIVITY_ROTATION_SECONDS = 60 * 5;
 
@@ -5990,9 +6003,9 @@ const SPECIAL_ACTIVITY_ROTATION_SECONDS = 60 * 5;
  * /api/game/activities expose the exact same cooldowns.
  */
 const VANGUARD_COOLDOWNS = {
-  strike: 15,
-  nightfall: 25,
-  gm: 240,
+  solo_ops: 15,
+  fireteam_ops: 25,
+  arena_ops: 240,
 } as const;
 
 const INFILTRATION_COOLDOWN_SECONDS = 20;
@@ -6373,19 +6386,9 @@ app.get("/api/game/activities", async (c) => {
      SERVER ROTATIONS
   ======================================================= */
 
-  const nightfall =
-    getRotatingActivity(
-      ACTIVITIES.nightfalls,
-      NIGHTFALL_ROTATION_SECONDS,
-      nowSeconds,
-    );
-
-  const grandmaster =
-    getRotatingActivity(
-      ACTIVITIES.gms,
-      GM_ROTATION_SECONDS,
-      nowSeconds,
-    );
+  const soloOps = getRotatingActivity(ACTIVITIES.solo_ops, VANGUARD_ROTATION_SECONDS, nowSeconds);
+  const fireteamOps = getRotatingActivity(ACTIVITIES.fireteam_ops, VANGUARD_ROTATION_SECONDS, nowSeconds);
+  const arenaOps = getRotatingActivity(ACTIVITIES.arena_ops, VANGUARD_ROTATION_SECONDS, nowSeconds);
 
   const dailyShowdown =
     getRotatingActivity(
@@ -6428,35 +6431,6 @@ app.get("/api/game/activities", async (c) => {
       SPECIAL_ACTIVITY_ROTATION_SECONDS,
       nowSeconds,
     );
-
-  /* =======================================================
-     STRIKE
-
-     Strike follows the current destination. If the current
-     destination has no strike, use the first strike as a
-     fallback so the button remains available.
-  ======================================================= */
-
-  let strike =
-    getDestinationActivity(
-      ACTIVITIES.strikes,
-      destination,
-    );
-
-  if (!strike) {
-    const firstStrike =
-      Object.entries(
-        ACTIVITIES.strikes,
-      )[0];
-
-    if (firstStrike) {
-      strike =
-        makeActivityEntry(
-          firstStrike[0],
-          firstStrike[1],
-        );
-    }
-  }
 
   /* =======================================================
      CURRENT DESTINATION DUNGEON / RAID
@@ -6660,18 +6634,18 @@ app.get("/api/game/activities", async (c) => {
       },
 
       vanguard: {
-        strike: {
-          cooldownSeconds: (c.env.DISCORDINY_ENV === "beta" ? 0 : VANGUARD_COOLDOWNS.strike),
+        solo_ops: {
+          cooldownSeconds: (c.env.DISCORDINY_ENV === "beta" ? 0 : VANGUARD_COOLDOWNS.solo_ops),
           remainingSeconds: Math.max(0, vanguardStrikeReadyAt - nowSeconds),
           readyAt: vanguardStrikeReadyAt,
         },
-        nightfall: {
-          cooldownSeconds: (c.env.DISCORDINY_ENV === "beta" ? 0 : VANGUARD_COOLDOWNS.nightfall),
+        fireteam_ops: {
+          cooldownSeconds: (c.env.DISCORDINY_ENV === "beta" ? 0 : VANGUARD_COOLDOWNS.fireteam_ops),
           remainingSeconds: Math.max(0, vanguardNightfallReadyAt - nowSeconds),
           readyAt: vanguardNightfallReadyAt,
         },
-        gm: {
-          cooldownSeconds: VANGUARD_COOLDOWNS.gm,
+        arena_ops: {
+          cooldownSeconds: VANGUARD_COOLDOWNS.arena_ops,
           remainingSeconds: Math.max(0, vanguardGmReadyAt - nowSeconds),
           readyAt: vanguardGmReadyAt,
           minLevel: GM_MIN_LEVEL,
@@ -6833,32 +6807,20 @@ app.get("/api/game/activities", async (c) => {
           ),
       },
 
-      nightfall: {
-        activity:
-          nightfall,
-
-        intervalSeconds:
-          NIGHTFALL_ROTATION_SECONDS,
-
-        remainingSeconds:
-          getRotationRemaining(
-            NIGHTFALL_ROTATION_SECONDS,
-            nowSeconds,
-          ),
+      solo_ops: {
+        activity: soloOps,
+        intervalSeconds: VANGUARD_ROTATION_SECONDS,
+        remainingSeconds: getRotationRemaining(VANGUARD_ROTATION_SECONDS, nowSeconds),
       },
-
-      grandmaster: {
-        activity:
-          grandmaster,
-
-        intervalSeconds:
-          GM_ROTATION_SECONDS,
-
-        remainingSeconds:
-          getRotationRemaining(
-            GM_ROTATION_SECONDS,
-            nowSeconds,
-          ),
+      fireteam_ops: {
+        activity: fireteamOps,
+        intervalSeconds: VANGUARD_ROTATION_SECONDS,
+        remainingSeconds: getRotationRemaining(VANGUARD_ROTATION_SECONDS, nowSeconds),
+      },
+      arena_ops: {
+        activity: arenaOps,
+        intervalSeconds: VANGUARD_ROTATION_SECONDS,
+        remainingSeconds: getRotationRemaining(VANGUARD_ROTATION_SECONDS, nowSeconds),
       },
 
       infiltration: {
@@ -6905,7 +6867,6 @@ app.get("/api/game/activities", async (c) => {
     },
 
     current: {
-      strike,
 
       dungeon:
         destinationDungeon,
@@ -8326,58 +8287,30 @@ app.post("/api/game/activity/run", async (c) => {
 
   let vanguardActivity: VanguardActivity | null = null;
 
-  const requestedStrike = ACTIVITIES.strikes[activityId as keyof typeof ACTIVITIES.strikes];
-  if (requestedStrike && requestedStrike.destination === profile.zone) {
-    vanguardActivity = {
-      id: activityId,
-      name: requestedStrike.name,
-      type: "strike",
-      destination: requestedStrike.destination,
-      weapon_source: requestedStrike.weapon_source,
-      reward_table: requestedStrike.reward_table,
-    };
-  }
-
-  if (!vanguardActivity) {
-    const currentNightfall = getRotatingActivity(ACTIVITIES.nightfalls, NIGHTFALL_ROTATION_SECONDS, nowSeconds);
-    if (currentNightfall?.id === activityId) {
-      vanguardActivity = {
-        id: currentNightfall.id,
-        name: currentNightfall.name,
-        type: "nightfall",
-        weapon_source: currentNightfall.weapon_source ?? "nf",
-        reward_table: currentNightfall.reward_table ?? "nf",
-      };
-    }
-  }
-
-  if (!vanguardActivity) {
-    const currentGm = getRotatingActivity(ACTIVITIES.gms, GM_ROTATION_SECONDS, nowSeconds);
-    if (currentGm?.id === activityId) {
-      vanguardActivity = {
-        id: currentGm.id,
-        name: currentGm.name,
-        type: "gm",
-        weapon_source: currentGm.weapon_source ?? "gm",
-        reward_table: currentGm.reward_table ?? "gm",
-      };
-    }
+  // Only the current activity in each global 30-minute rotation can run.
+  for (const type of ["solo_ops", "fireteam_ops", "arena_ops"] as const) {
+    const current = getRotatingActivity(ACTIVITIES[type], VANGUARD_ROTATION_SECONDS, nowSeconds);
+    if (current?.id !== activityId) continue;
+    const definition = (ACTIVITIES[type] as Readonly<Record<string, {name:string;weapon_source:string;reward_table:string}>>)[activityId];
+    if (!definition) continue;
+    vanguardActivity = { id: activityId, name: definition.name, type, weapon_source: definition.weapon_source, reward_table: definition.reward_table };
+    break;
   }
 
   if (vanguardActivity) {
     const { getLevelProgress } = await import("./game/level");
     const levelProgress = getLevelProgress(Number(profile.exp) || 0);
 
-    if (vanguardActivity.type === "gm" && levelProgress.level < GM_MIN_LEVEL) {
-      return c.json({ error: `Grandmaster Nightfalls require Level ${GM_MIN_LEVEL}.` }, 403);
+    if (vanguardActivity.type === "arena_ops" && levelProgress.level < GM_MIN_LEVEL) {
+      return c.json({ error: `Arena Ops require Level ${GM_MIN_LEVEL}.` }, 403);
     }
 
-    const cooldownKey = vanguardActivity.type === "strike"
+    const cooldownKey = vanguardActivity.type === "solo_ops"
       ? VANGUARD_STRIKE_COOLDOWN_KEY
-      : vanguardActivity.type === "nightfall"
+      : vanguardActivity.type === "fireteam_ops"
         ? VANGUARD_NIGHTFALL_COOLDOWN_KEY
         : VANGUARD_GM_COOLDOWN_KEY;
-    const cooldownSeconds = c.env.DISCORDINY_ENV === "beta" && vanguardActivity.type !== "gm" ? 0 : VANGUARD_COOLDOWNS[vanguardActivity.type];
+    const cooldownSeconds = c.env.DISCORDINY_ENV === "beta" && vanguardActivity.type !== "arena_ops" ? 0 : VANGUARD_COOLDOWNS[vanguardActivity.type];
 
     const cooldownRow = await c.env.DB.prepare(
       `SELECT timestamp FROM player_cooldowns WHERE user_id = ? AND activity = ? LIMIT 1`,
@@ -8418,10 +8351,10 @@ app.post("/api/game/activity/run", async (c) => {
     const rewardRoll = rollVanguardRewards(vanguardActivity.type);
     if(c.env.DISCORDINY_ENV==="beta"){
       delete rewardRoll.rewards["Lumia Leaves"];
-      if(vanguardActivity.type==="strike"){
+      if(vanguardActivity.type==="solo_ops"){
         rewardRoll.rewards["Enhancement Core"]*=2;
         delete rewardRoll.rewards["Enhancement Prism"];
-      }else if(vanguardActivity.type==="nightfall"){
+      }else if(vanguardActivity.type==="fireteam_ops"){
         rewardRoll.rewards["Enhancement Prism"]*=4;
         delete rewardRoll.rewards["Ascendant Alloy"];
       }else{

@@ -355,143 +355,254 @@ export const ACTIVITIES = {
       ]
     }
   },
-  "strikes": {
-    "disgraced": {
-      "name": "The Disgraced",
-      "type": "strike",
-      "destination": "Cosmodrome",
+  "solo_ops": {
+    "solo_ops_k1_logistics": {
+      "name": "K1 Logistics",
+      "type": "solo_ops",
       "weapon_source": "strike",
       "reward_table": "strike"
     },
-    "lake": {
-      "name": "Lake of Shadows",
-      "type": "strike",
-      "destination": "EDZ",
+    "solo_ops_typhon_imperator": {
+      "name": "Typhon Imperator",
+      "type": "solo_ops",
       "weapon_source": "strike",
       "reward_table": "strike"
     },
-    "inverted": {
-      "name": "The Inverted Spire",
-      "type": "strike",
-      "destination": "Nessus",
+    "solo_ops_the_salt_mines": {
+      "name": "The Salt Mines",
+      "type": "solo_ops",
       "weapon_source": "strike",
       "reward_table": "strike"
     },
-    "corrupted": {
-      "name": "The Corrupted",
-      "type": "strike",
-      "destination": "Dreaming City",
+    "solo_ops_the_conflux": {
+      "name": "The Conflux",
+      "type": "solo_ops",
       "weapon_source": "strike",
       "reward_table": "strike"
     },
-    "scarlet": {
-      "name": "The Scarlet Keep",
-      "type": "strike",
-      "destination": "Moon",
+    "solo_ops_creation": {
+      "name": "Creation",
+      "type": "solo_ops",
       "weapon_source": "strike",
       "reward_table": "strike"
     },
-    "glassway": {
-      "name": "The Glassway",
-      "type": "strike",
-      "destination": "Europa",
+    "solo_ops_skywatch": {
+      "name": "Skywatch",
+      "type": "solo_ops",
       "weapon_source": "strike",
       "reward_table": "strike"
     },
-    "lightblade": {
-      "name": "The Lightblade",
-      "type": "strike",
-      "destination": "Throne World",
+    "solo_ops_caldera": {
+      "name": "Caldera",
+      "type": "solo_ops",
       "weapon_source": "strike",
       "reward_table": "strike"
+    }
+  },
+  "fireteam_ops": {
+    "fireteam_ops_heist_battleground_mars": {
+      "name": "Heist Battleground: Mars",
+      "type": "fireteam_ops",
+      "weapon_source": "nf",
+      "reward_table": "nf"
     },
-    "hypernet": {
+    "fireteam_ops_heist_battleground_moon": {
+      "name": "Heist Battleground: Moon",
+      "type": "fireteam_ops",
+      "weapon_source": "nf",
+      "reward_table": "nf"
+    },
+    "fireteam_ops_defiant_battleground_edz": {
+      "name": "Defiant Battleground: EDZ",
+      "type": "fireteam_ops",
+      "weapon_source": "nf",
+      "reward_table": "nf"
+    },
+    "fireteam_ops_hypernet_current": {
       "name": "HyperNet Current",
-      "type": "strike",
-      "destination": "Neomuna",
-      "weapon_source": "strike",
-      "reward_table": "strike"
+      "type": "fireteam_ops",
+      "weapon_source": "nf",
+      "reward_table": "nf"
     },
-    "liminality": {
+    "fireteam_ops_the_lightblade": {
+      "name": "The Lightblade",
+      "type": "fireteam_ops",
+      "weapon_source": "nf",
+      "reward_table": "nf"
+    },
+    "fireteam_ops_lake_of_shadows": {
+      "name": "Lake of Shadows",
+      "type": "fireteam_ops",
+      "weapon_source": "nf",
+      "reward_table": "nf"
+    },
+    "fireteam_ops_the_corrupted": {
+      "name": "The Corrupted",
+      "type": "fireteam_ops",
+      "weapon_source": "nf",
+      "reward_table": "nf"
+    },
+    "fireteam_ops_the_scarlet_keep": {
+      "name": "The Scarlet Keep",
+      "type": "fireteam_ops",
+      "weapon_source": "nf",
+      "reward_table": "nf"
+    },
+    "fireteam_ops_the_disgraced": {
+      "name": "The Disgraced",
+      "type": "fireteam_ops",
+      "weapon_source": "nf",
+      "reward_table": "nf"
+    },
+    "fireteam_ops_the_sunless_cell": {
+      "name": "The Sunless Cell",
+      "type": "fireteam_ops",
+      "weapon_source": "nf",
+      "reward_table": "nf"
+    },
+    "fireteam_ops_exodus_crash": {
+      "name": "Exodus Crash",
+      "type": "fireteam_ops",
+      "weapon_source": "nf",
+      "reward_table": "nf"
+    },
+    "fireteam_ops_the_arms_dealer": {
+      "name": "The Arms Dealer",
+      "type": "fireteam_ops",
+      "weapon_source": "nf",
+      "reward_table": "nf"
+    },
+    "fireteam_ops_warden_of_nothing": {
+      "name": "Warden of Nothing",
+      "type": "fireteam_ops",
+      "weapon_source": "nf",
+      "reward_table": "nf"
+    },
+    "fireteam_ops_birthplace_of_the_vile": {
+      "name": "Birthplace of the Vile",
+      "type": "fireteam_ops",
+      "weapon_source": "nf",
+      "reward_table": "nf"
+    },
+    "fireteam_ops_fallen_s_a_b_e_r": {
+      "name": "Fallen S.A.B.E.R.",
+      "type": "fireteam_ops",
+      "weapon_source": "nf",
+      "reward_table": "nf"
+    },
+    "fireteam_ops_the_insight_terminus": {
+      "name": "The Insight Terminus",
+      "type": "fireteam_ops",
+      "weapon_source": "nf",
+      "reward_table": "nf"
+    },
+    "fireteam_ops_expedition_nessus": {
+      "name": "Expedition: Nessus",
+      "type": "fireteam_ops",
+      "weapon_source": "nf",
+      "reward_table": "nf"
+    },
+    "fireteam_ops_expedition_europa": {
+      "name": "Expedition: Europa",
+      "type": "fireteam_ops",
+      "weapon_source": "nf",
+      "reward_table": "nf"
+    },
+    "fireteam_ops_expedition_cosmodrome": {
+      "name": "Expedition: Cosmodrome",
+      "type": "fireteam_ops",
+      "weapon_source": "nf",
+      "reward_table": "nf"
+    },
+    "fireteam_ops_cabal_s_watch": {
+      "name": "Cabal's Watch",
+      "type": "fireteam_ops",
+      "weapon_source": "nf",
+      "reward_table": "nf"
+    },
+    "fireteam_ops_conductor_s_keep": {
+      "name": "Conductor's Keep",
+      "type": "fireteam_ops",
+      "weapon_source": "nf",
+      "reward_table": "nf"
+    },
+    "fireteam_ops_fallen_bunker": {
+      "name": "Fallen Bunker",
+      "type": "fireteam_ops",
+      "weapon_source": "nf",
+      "reward_table": "nf"
+    },
+    "fireteam_ops_the_devil_s_lair": {
+      "name": "The Devil's Lair",
+      "type": "fireteam_ops",
+      "weapon_source": "nf",
+      "reward_table": "nf"
+    },
+    "fireteam_ops_the_glassway": {
+      "name": "The Glassway",
+      "type": "fireteam_ops",
+      "weapon_source": "nf",
+      "reward_table": "nf"
+    },
+    "fireteam_ops_the_inverted_spire": {
+      "name": "The Inverted Spire",
+      "type": "fireteam_ops",
+      "weapon_source": "nf",
+      "reward_table": "nf"
+    },
+    "fireteam_ops_liminality": {
       "name": "Liminality",
-      "type": "strike",
-      "destination": "Pale Heart",
-      "weapon_source": "strike",
-      "reward_table": "strike"
-    }
-  },
-  "nightfalls": {
-    "gardworld": {
-      "name": "A Garden World",
-      "type": "nightfall",
+      "type": "fireteam_ops",
       "weapon_source": "nf",
       "reward_table": "nf"
     },
-    "devilsperf": {
-      "name": "Devil Splicer's Lair",
-      "type": "nightfall",
-      "weapon_source": "nf",
-      "reward_table": "nf"
-    },
-    "sunless": {
-      "name": "Sunless Cell",
-      "type": "nightfall",
-      "weapon_source": "nf",
-      "reward_table": "nf"
-    },
-    "shieldbr": {
-      "name": "The Shield Brothers",
-      "type": "nightfall",
-      "weapon_source": "nf",
-      "reward_table": "nf"
-    },
-    "pyramidion": {
-      "name": "The Pyramidion",
-      "type": "nightfall",
-      "weapon_source": "nf",
-      "reward_table": "nf"
-    },
-    "strangeterr": {
-      "name": "Strange Terrain",
-      "type": "nightfall",
-      "weapon_source": "nf",
-      "reward_table": "nf"
-    },
-    "willofth": {
-      "name": "Will of the Thousands",
-      "type": "nightfall",
+    "fireteam_ops_proving_grounds": {
+      "name": "Proving Grounds",
+      "type": "fireteam_ops",
       "weapon_source": "nf",
       "reward_table": "nf"
     }
   },
-  "gms": {
-    "wretched": {
-      "name": "Wretched Eye",
-      "type": "gm",
+  "arena_ops": {
+    "arena_ops_override_tangled_shore": {
+      "name": "Override: Tangled Shore",
+      "type": "arena_ops",
       "weapon_source": "gm",
       "reward_table": "gm"
     },
-    "savasong": {
-      "name": "Savathun's Song",
-      "type": "gm",
+    "arena_ops_override_last_city": {
+      "name": "Override: Last City",
+      "type": "arena_ops",
       "weapon_source": "gm",
       "reward_table": "gm"
     },
-    "willcrota": {
-      "name": "Will of Crota",
-      "type": "gm",
+    "arena_ops_override_europa": {
+      "name": "Override: Europa",
+      "type": "arena_ops",
       "weapon_source": "gm",
       "reward_table": "gm"
     },
-    "abomination": {
-      "name": "The Abomination Heist",
-      "type": "gm",
+    "arena_ops_override_the_moon": {
+      "name": "Override: The Moon",
+      "type": "arena_ops",
       "weapon_source": "gm",
       "reward_table": "gm"
     },
-    "sivathief": {
-      "name": "The Shadow Thief (SIVA Remixed)",
-      "type": "gm",
+    "arena_ops_nightmare_containment": {
+      "name": "Nightmare Containment",
+      "type": "arena_ops",
+      "weapon_source": "gm",
+      "reward_table": "gm"
+    },
+    "arena_ops_ketchcrash": {
+      "name": "Ketchcrash",
+      "type": "arena_ops",
+      "weapon_source": "gm",
+      "reward_table": "gm"
+    },
+    "arena_ops_astral_alignment": {
+      "name": "Astral Alignment",
+      "type": "arena_ops",
       "weapon_source": "gm",
       "reward_table": "gm"
     }

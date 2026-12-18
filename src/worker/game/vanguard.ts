@@ -1,7 +1,7 @@
 export type VanguardActivityType =
-  | "strike"
-  | "nightfall"
-  | "gm";
+  | "solo_ops"
+  | "fireteam_ops"
+  | "arena_ops";
 
 export type VanguardActivity = {
   id: string;
@@ -13,9 +13,9 @@ export type VanguardActivity = {
 };
 
 export const VANGUARD_COOLDOWNS = {
-  strike: 20,
-  nightfall: 30,
-  gm: 240,
+  solo_ops: 20,
+  fireteam_ops: 30,
+  arena_ops: 240,
 } as const;
 
 export const GM_MIN_LEVEL = 50;
@@ -131,7 +131,7 @@ function getBaseWeaponName(
 export function rollVanguardRewards(
   type: VanguardActivityType,
 ) {
-  if (type === "gm") {
+  if (type === "arena_ops") {
     const rewards:
       Record<string, number> = {};
 
@@ -160,7 +160,7 @@ export function rollVanguardRewards(
   }
 
   const table =
-    type === "strike"
+    type === "solo_ops"
       ? STRIKE_REWARDS
       : NIGHTFALL_REWARDS;
 

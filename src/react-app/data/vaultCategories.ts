@@ -16,9 +16,9 @@ export const VAULT_CATEGORIES: VaultCategory[] = [
     { name: "Plaguelands", slug: "plaguelands", weaponSource: "plaguelands" },
   ] },
   { name: "Vanguard", slug: "vanguard", description: "", activities: [
-    { name: "Strikes", slug: "strikes", weaponSource: "strike" },
-    { name: "Nightfalls", slug: "nightfalls", weaponSource: "nf" },
-    { name: "Grandmasters", slug: "grandmasters", weaponSource: "gm" },
+    { name: "Solo Ops", slug: "strikes", weaponSource: "strike" },
+    { name: "Fireteam Ops", slug: "nightfalls", weaponSource: "nf" },
+    { name: "Arena Ops", slug: "grandmasters", weaponSource: "gm" },
   ] },
   { name: "Pinnacle", slug: "pinnacle", description: "", activities: [
     { name: "Battlegrounds", slug: "battlegrounds", weaponSource: "bgs", group: "Infiltrations" },

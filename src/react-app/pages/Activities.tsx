@@ -56,19 +56,19 @@ type ActivitiesResponse = {
     };
 
     vanguard: {
-      strike: {
+      solo_ops: {
         cooldownSeconds: number;
         remainingSeconds: number;
         readyAt: number;
       };
 
-      nightfall: {
+      fireteam_ops: {
         cooldownSeconds: number;
         remainingSeconds: number;
         readyAt: number;
       };
 
-      gm: {
+      arena_ops: {
         cooldownSeconds: number;
         remainingSeconds: number;
         readyAt: number;
@@ -134,15 +134,15 @@ type ActivitiesResponse = {
     dailyShowdown: Rotation;
     dailyDungeon: Rotation;
     dailyRaid: Rotation;
-    nightfall: Rotation;
-    grandmaster: Rotation;
+    solo_ops: Rotation;
+    fireteam_ops: Rotation;
+    arena_ops: Rotation;
     infiltration: Rotation;
     showdown: Rotation;
     crawl: Rotation;
   };
 
   current: {
-    strike: Activity | null;
     dungeon: Activity | null;
     raid: Activity | null;
   };
@@ -231,33 +231,6 @@ const activityBanners = import.meta.glob(
 
 const weaponImages = import.meta.glob(
   "../assets/icons/weapons/**/*.png",
-  {
-    eager: true,
-    import: "default",
-    query: "?url",
-  },
-) as Record<string, string>;
-
-const strikeBanners = import.meta.glob(
-  "../assets/general/strikes/*.png",
-  {
-    eager: true,
-    import: "default",
-    query: "?url",
-  },
-) as Record<string, string>;
-
-const nightfallBanners = import.meta.glob(
-  "../assets/general/nightfalls/*.png",
-  {
-    eager: true,
-    import: "default",
-    query: "?url",
-  },
-) as Record<string, string>;
-
-const grandmasterBanners = import.meta.glob(
-  "../assets/general/gms/*.png",
   {
     eager: true,
     import: "default",
@@ -414,55 +387,9 @@ function getDailyShowdownBanner(
   );
 }
 
-function findPlaylistBanner(
-  banners: Record<string, string>,
-  activity: Activity | null,
-): string | undefined {
-  if (!activity?.id) {
-    return undefined;
-  }
-
-  const filename =
-    `${activity.id
-      .trim()
-      .toLowerCase()}.png`;
-
-  return Object.entries(
-    banners,
-  ).find(([path]) =>
-    path
-      .toLowerCase()
-      .endsWith(
-        `/${filename}`,
-      ),
-  )?.[1];
-}
-
-function getStrikeBanner(
-  activity: Activity | null,
-): string | undefined {
-  return findPlaylistBanner(
-    strikeBanners,
-    activity,
-  );
-}
-
-function getNightfallBanner(
-  activity: Activity | null,
-): string | undefined {
-  return findPlaylistBanner(
-    nightfallBanners,
-    activity,
-  );
-}
-
-function getGrandmasterBanner(
-  activity: Activity | null,
-): string | undefined {
-  return findPlaylistBanner(
-    grandmasterBanners,
-    activity,
-  );
+function getVanguardBanner(activity: Activity | null): string | undefined {
+  if (!activity || !["solo_ops","fireteam_ops","arena_ops"].includes(activity.type)) return undefined;
+  return `/api/game/vanguard/banner?type=${encodeURIComponent(activity.type)}&id=${encodeURIComponent(activity.id)}`;
 }
 
 function getActivityBanner(
@@ -1482,13 +1409,9 @@ export default function Activities() {
         .dailyRaid
         .remainingSeconds,
 
-      data.rotation
-        .nightfall
-        .remainingSeconds,
-
-      data.rotation
-        .grandmaster
-        .remainingSeconds,
+      data.rotation.solo_ops.remainingSeconds,
+      data.rotation.fireteam_ops.remainingSeconds,
+      data.rotation.arena_ops.remainingSeconds,
 
       data.rotation
         .infiltration
@@ -1713,9 +1636,9 @@ export default function Activities() {
       ![
         "raid",
         "dungeon",
-        "strike",
-        "nightfall",
-        "gm",
+        "solo_ops",
+        "fireteam_ops",
+        "arena_ops",
       ].includes(
         activity.type,
       )
@@ -1932,35 +1855,35 @@ export default function Activities() {
       .showdown
       .daily;
 
-  const strikeCooldownRemaining =
+  const soloOpsCooldownRemaining =
     Math.max(
       0,
 
       data.player
         .vanguard
-        .strike
+        .solo_ops
         .remainingSeconds -
         clock,
     );
 
-  const nightfallCooldownRemaining =
+  const fireteamOpsCooldownRemaining =
     Math.max(
       0,
 
       data.player
         .vanguard
-        .nightfall
+        .fireteam_ops
         .remainingSeconds -
         clock,
     );
 
-  const gmCooldownRemaining =
+  const arenaOpsCooldownRemaining =
     Math.max(
       0,
 
       data.player
         .vanguard
-        .gm
+        .arena_ops
         .remainingSeconds -
         clock,
     );
@@ -2333,17 +2256,10 @@ export default function Activities() {
 
                     <div className="activities-heading-title-row">
                       <h2>Vanguard Operations</h2>
-                      <div className="activities-vanguard-rotations" aria-label="Nightfall and Grandmaster rotation countdowns">
+                      <div className="activities-vanguard-rotations" aria-label="Vanguard rotation countdown">
                         <p className="activities-heading-timer">
-                          <strong className="activities-rotation-label">NF</strong>
                           <AnimatedClock />
-                          {rotationTimer(data.rotation.nightfall)}
-                        </p>
-                        <span className="activities-rotation-separator" aria-hidden="true" />
-                        <p className="activities-heading-timer">
-                          <strong className="activities-rotation-label">GM</strong>
-                          <AnimatedClock />
-                          {rotationTimer(data.rotation.grandmaster)}
+                          {rotationTimer(data.rotation.solo_ops)}
                         </p>
                       </div>
                     </div>
@@ -2352,125 +2268,31 @@ export default function Activities() {
 
                 <div className="activities-grid activities-grid-three">
                   <ActivityCard
-                    label="STRIKE"
-                    activity={
-                      data.current
-                        .strike
-                    }
-                    backgroundImage={
-                      getStrikeBanner(
-                        data.current
-                          .strike,
-                      )
-                    }
-                    icon={
-                      findGeneralImage(
-                        "strike.png",
-                      )
-                    }
-                    disabled={
-                      strikeCooldownRemaining >
-                      0
-                    }
-                    status={
-                      strikeCooldownRemaining >
-                      0
-                        ? `◷ ${formatRotationTime(
-                            strikeCooldownRemaining,
-                          )}`
-                        : "READY"
-                    }
-                    onClick={() =>
-                      openEndgameActivity(
-                        data.current
-                          .strike,
-                      )
-                    }
+                    label="SOLO OPS"
+                    activity={data.rotation.solo_ops.activity}
+                    backgroundImage={getVanguardBanner(data.rotation.solo_ops.activity)}
+                    icon={findGeneralImage("strike.png")}
+                    disabled={soloOpsCooldownRemaining > 0}
+                    status={soloOpsCooldownRemaining > 0 ? `◷ ${formatRotationTime(soloOpsCooldownRemaining)}` : "READY"}
+                    onClick={() => openEndgameActivity(data.rotation.solo_ops.activity)}
                   />
-
                   <ActivityCard
-                    label="NIGHTFALL"
-                    activity={
-                      data.rotation
-                        .nightfall
-                        .activity
-                    }
-                    backgroundImage={
-                      getNightfallBanner(
-                        data.rotation
-                          .nightfall
-                          .activity,
-                      )
-                    }
-                    icon={
-                      findGeneralImage(
-                        "nightfall.png",
-                      )
-                    }
-                    disabled={
-                      nightfallCooldownRemaining >
-                      0
-                    }
-                    status={
-                      nightfallCooldownRemaining >
-                      0
-                        ? `◷ ${formatRotationTime(
-                            nightfallCooldownRemaining,
-                          )}`
-                        : "READY"
-                    }
-                    onClick={() =>
-                      openEndgameActivity(
-                        data.rotation
-                          .nightfall
-                          .activity,
-                      )
-                    }
+                    label="FIRETEAM OPS"
+                    activity={data.rotation.fireteam_ops.activity}
+                    backgroundImage={getVanguardBanner(data.rotation.fireteam_ops.activity)}
+                    icon={findGeneralImage("nightfall.png")}
+                    disabled={fireteamOpsCooldownRemaining > 0}
+                    status={fireteamOpsCooldownRemaining > 0 ? `◷ ${formatRotationTime(fireteamOpsCooldownRemaining)}` : "READY"}
+                    onClick={() => openEndgameActivity(data.rotation.fireteam_ops.activity)}
                   />
-
                   <ActivityCard
-                    label="GRANDMASTER NIGHTFALL"
-                    activity={
-                      data.rotation
-                        .grandmaster
-                        .activity
-                    }
-                    backgroundImage={
-                      getGrandmasterBanner(
-                        data.rotation
-                          .grandmaster
-                          .activity,
-                      )
-                    }
-                    icon={
-                      findGeneralImage(
-                        "grandmaster.png",
-                      )
-                    }
-                    disabled={
-                      gmCooldownRemaining >
-                      0
-                    }
-                    status={
-                      gmCooldownRemaining >
-                      0
-                        ? `◷ ${formatRotationTime(
-                            gmCooldownRemaining,
-                          )}`
-                        : `READY · LVL ${
-                            data.player
-                              .vanguard
-                              .gm
-                              .minLevel
-                          }+`
-                    }
-                    onClick={() =>
-                      openEndgameActivity(
-                        data.rotation
-                          .grandmaster
-                          .activity,
-                      )
-                    }
+                    label="ARENA OPS"
+                    activity={data.rotation.arena_ops.activity}
+                    backgroundImage={getVanguardBanner(data.rotation.arena_ops.activity)}
+                    icon={findGeneralImage("grandmaster.png")}
+                    disabled={arenaOpsCooldownRemaining > 0}
+                    status={arenaOpsCooldownRemaining > 0 ? `◷ ${formatRotationTime(arenaOpsCooldownRemaining)}` : `READY · LVL ${data.player.vanguard.arena_ops.minLevel}+`}
+                    onClick={() => openEndgameActivity(data.rotation.arena_ops.activity)}
                   />
                 </div>
               </section>
@@ -2972,13 +2794,9 @@ export default function Activities() {
             selectedEndgameActivity
           }
           backgroundImage={
-            selectedEndgameActivity.type === "strike"
-              ? getStrikeBanner(selectedEndgameActivity)
-              : selectedEndgameActivity.type === "nightfall"
-                ? getNightfallBanner(selectedEndgameActivity)
-                : selectedEndgameActivity.type === "gm"
-                  ? getGrandmasterBanner(selectedEndgameActivity)
-                  : selectedEndgameActivity
+            ["solo_ops","fireteam_ops","arena_ops"].includes(selectedEndgameActivity.type)
+              ? getVanguardBanner(selectedEndgameActivity)
+              : selectedEndgameActivity
               .weapon_source ===
               "cos" ||
             selectedEndgameActivity
