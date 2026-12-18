@@ -8,14 +8,14 @@ const LABELS: Record<Category,string> = {
   infiltration:"Infiltration", showdown:"Showdown", crawl:"Crawl", dungeon:"Dungeon",
   raid:"Raid", daily_showdown:"Daily Showdown"
 };
-type Rewards = {multiplier:number;rolls:number;fresh:boolean;featured:boolean};
+type Rewards = {multiplier:number;rolls:number;fresh:boolean};
 type Mapping = Rewards & {hash:string;tier:number|null;name:string;bungie_category:string;category:Category;activity_id:string|null;updated_at:string};
 type Target = {id:string;name:string;source:string};
 type Config = {targets:Record<Category,Target[]>;mappings:Mapping[];payoutsEnabled:boolean};
-const defaults=(category:Category|""):Rewards=>({multiplier:category==="raid"?2:1,rolls:category==="raid"?2:1,fresh:category==="raid"||category==="dungeon",featured:category==="raid"});
+const defaults=(category:Category|""):Rewards=>({multiplier:category==="raid"?2:1,rolls:category==="raid"?2:1,fresh:category==="raid"||category==="dungeon"});
 const tierLabel=(tier:number|null)=>tier===null?"Any difficulty (fallback)":"PGCR tier "+tier;
 const ruleKey=(m:Mapping)=>m.hash+":"+(m.tier??"any");
-const rewardLabel=(m:Mapping)=>m.multiplier+"× "+(m.featured?"featured":"normal")+" rewards · "+m.rolls+" weapon rolls · "+(m.fresh?"Fresh clear":"Completion");
+const rewardLabel=(m:Mapping)=>m.multiplier+"× regular rewards · "+m.rolls+" weapon rolls · "+(m.fresh?"Fresh clear":"Completion");
 
 export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null);
@@ -45,9 +45,9 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
   const linkedHashes=useMemo(()=>new Set(config?.mappings.map(m=>m.hash)??[]),[config]);
   function pick(row:BungieLinkChoice, existing?:Mapping|null){
     const mapping=existing===undefined?config?.mappings.find(m=>m.hash===row.hash):existing;
-    const target=mapping?.category??(row.category==="Raids"?"raid":row.category==="Dungeons"?"dungeon":"");
+    const target=mapping?.category??"";
     setSelected(row);setCategory(target);setActivityId(mapping?.activity_id??"");
-    setRewards(mapping?{multiplier:mapping.multiplier,rolls:mapping.rolls,fresh:mapping.fresh,featured:mapping.featured}:defaults(target));
+    setRewards(mapping?{multiplier:mapping.multiplier,rolls:mapping.rolls,fresh:mapping.fresh}:defaults(target));
     setTier(mapping?.tier==null?"":String(mapping.tier));setEditingKey(mapping?ruleKey(mapping):null);
     setError("");setNotice("");
   }
@@ -74,7 +74,7 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
       {notice&&<p className="destiny-link-notice" role="status">{notice}</p>}
       {!config?<p>{error?"Close and reopen the window to retry.":"Loading activity configuration…"}</p>:<>
         <nav className="destiny-link-tabs" aria-label="Activity linking sections">
-          <button type="button" aria-pressed={tab==="browse"} onClick={()=>chooseTabs("browse")} disabled={busy}>Detected activities</button>
+          <button type="button" aria-pressed={tab==="browse"} onClick={()=>chooseTabs("browse")} disabled={busy}>Bungie activities</button>
           <button type="button" aria-pressed={tab==="saved"} onClick={()=>chooseTabs("saved")} disabled={busy}>Saved links ({config.mappings.length})</button>
         </nav>
         <p className="destiny-link-muted">Set rewards per activity or difficulty variant. Vanguard and time-based Exploration rewards are deferred.</p>
@@ -93,12 +93,11 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
           {category&&<>
             <h3>Individual completion rewards</h3>
             <div className="destiny-link-fields">
-              {(category==="raid"||category==="dungeon")&&<label>Reward basis<select value={rewards.featured?"featured":"normal"} disabled={busy} onChange={e=>setRewards(old=>({...old,featured:e.target.value==="featured"}))}><option value="normal">Normal</option><option value="featured">Featured</option></select></label>}
               <label>Reward multiplier<input type="number" min="0" max="100" step="any" disabled={busy} value={Number.isNaN(rewards.multiplier)?"":rewards.multiplier} onChange={e=>setRewards(old=>({...old,multiplier:e.target.valueAsNumber}))}/></label>
               <label>Weapon roll attempts<input type="number" min="0" max="20" step="1" disabled={busy} value={Number.isNaN(rewards.rolls)?"":rewards.rolls} onChange={e=>setRewards(old=>({...old,rolls:e.target.valueAsNumber}))}/></label>
               <label className="destiny-link-check"><input type="checkbox" checked={rewards.fresh} disabled={busy} onChange={e=>setRewards(old=>({...old,fresh:e.target.checked}))}/> Require fresh completion</label>
             </div>
-            <p className="destiny-link-muted">{activityId?"Specific activity weapon pool.":"All weapon pools in this activity type."} Settings apply only to this rule.</p>
+            <p className="destiny-link-muted">{activityId?"Specific activity weapon pool.":"All weapon pools in this activity type."} Settings apply only to this rule. Featured raid/dungeon bonuses will be determined automatically from the Discordiny rotation.</p>
           </>}
           {duplicate&&<p className="destiny-link-error">A rule for this hash and difficulty already exists. Select it above to edit.</p>}
           <div className="destiny-link-controls"><button type="button" disabled={!category||busy||!tierValid||!rewardValid||duplicate} onClick={async()=>{if(await write({action:"link",hash:selected.hash,tier:tierValue,name:selected.name,bungieCategory:selected.category,category,activityId:activityId||null,...rewards},"Activity rewards saved."))setSelected(null);}}>{busy?"Saving…":"Save activity rewards"}</button><button type="button" disabled={busy} onClick={()=>setSelected(null)}>Cancel</button></div>

@@ -2591,13 +2591,23 @@ app.post("/api/dev/destiny-links", async c => {
     if(!validHash(body.hash)||!validTier(body.tier)) return c.json({error:"Invalid activity hash or difficulty tier"},400);
     await removeDestinyMapping(db,body.hash,body.tier);
   } else if(body.action==="link") {
-    if(!validHash(body.hash)||!validTier(body.tier)||!validRewards(body)||!validTarget(body.category,body.activityId)||
-      typeof body.name!=="string"||!body.name.trim()||body.name.length>300||
-      typeof body.bungieCategory!=="string"||!body.bungieCategory.trim()||body.bungieCategory.length>100)
+    const {hash,tier,name,bungieCategory,activityId}=body;
+    const rewards={category:body.category,multiplier:body.multiplier,rolls:body.rolls,fresh:body.fresh};
+    if(!validHash(hash)||!validTier(tier)||!validRewards(rewards)||!validTarget(rewards.category,activityId)||
+      typeof name!=="string"||!name.trim()||name.length>300||
+      typeof bungieCategory!=="string"||!bungieCategory.trim()||bungieCategory.length>100)
       return c.json({error:"Invalid activity mapping or reward settings"},400);
     await globalChecklistTables(db);
-    if(!await findGlobalDetection(db,body.hash)) return c.json({error:"No verified PGCR for this exact activity hash"},409);
-    await saveDestinyMapping(db,{hash:body.hash,tier:body.tier,name:body.name,bungieCategory:body.bungieCategory,category:body.category,activityId:body.activityId,multiplier:body.multiplier,rolls:body.rolls,fresh:body.fresh,featured:body.featured});
+    if(!await findGlobalDetection(db,hash)){
+      // Catalogue-only mappings can be prepared before their first detected PGCR.
+      try {
+        const response=await fetch("https://www.bungie.net/Platform/Destiny2/Manifest/DestinyActivityDefinition/"+hash+"/",{headers:{"X-API-Key":c.env.BUNGIE_API_KEY}});
+        const definition=await response.json() as {ErrorCode?:number;Response?:{hash?:number;redacted?:boolean}};
+        if(!response.ok||definition.ErrorCode!==1||String(definition.Response?.hash??"")!==hash||definition.Response?.redacted)
+          return c.json({error:"Bungie could not verify this activity definition"},409);
+      } catch {return c.json({error:"Bungie activity definition is currently unavailable"},502);}
+    }
+    await saveDestinyMapping(db,{hash,tier,name,bungieCategory,activityId,category:rewards.category,multiplier:rewards.multiplier,rolls:rewards.rolls,fresh:rewards.fresh});
   } else return c.json({error:"Unknown action"},400);
   return c.json(await readDestinyLinks(db));
 });

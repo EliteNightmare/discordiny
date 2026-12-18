@@ -150,6 +150,7 @@ export default function BungieApi({checklist=false,picker}:{checklist?:boolean;p
  const detectedHashes=useMemo(()=>new Set(reports.flatMap(r=>[r.reference_hash,r.director_hash]).filter(Boolean)),[reports]);
  const detected=(r:Row)=>r.category==="Extras"||assignments.some(a=>a.hash===r.hash)||detectedHashes.has(r.hash)||(aliases[r.hash]??[]).some(h=>detectedHashes.has(h));
  const control={background:"#202936",color:"#e5edf8",border:"1px solid #485568",padding:"10px",borderRadius:6};
+ const [pickerDetection,setPickerDetection]=useState<"all"|"detected"|"undetected">("all");
  const isPicker=!!picker;
  const pickerRows=useMemo(()=>{
  if(!isPicker)return [];
@@ -159,22 +160,23 @@ export default function BungieApi({checklist=false,picker}:{checklist?:boolean;p
  const entries=detected.get(hash)??[];entries.push(report);detected.set(hash,entries);
  }
  const catalogue=new Map(catalogueRows.map(r=>[r.hash,r]));
- return [...detected].map(([hash,entries])=>{
+ return [...new Set([...catalogue.keys(),...detected.keys()])].filter(hash=>/^[1-9]\d{0,9}$/.test(hash)).map(hash=>{
+ const entries=detected.get(hash)??[];
  const row=catalogue.get(hash),d=definitions[hash];
  const type=d?typeDefinitions[String(d.activityTypeHash)]?.displayProperties?.name??"":"";
  const modes=d?[...(d.activityModeHashes??[]),...(d.directActivityModeHash?[d.directActivityModeHash]:[])].map(h=>modeDefinitions[String(h)]?.displayProperties?.name??"").join(" "):"";
- return {hash,name:row?.name||d?.displayProperties?.name||d?.originalDisplayProperties?.name||activityTitle(entries[0],definitions,modeDefinitions,typeDefinitions),category:row?.category||(d?classify(d,type,modes):"Extras"),modeIds:[...new Set(entries.map(r=>r.mode))].join(", "),power:d?.activityLightLevel??0,description:d?.displayProperties?.description??"",originalName:d?.originalDisplayProperties?.name??"",roles:[entries.some(e=>e.reference_hash===hash)?"Reference":"",entries.some(e=>e.director_hash===hash)?"Director":""].filter(Boolean).join(" / ")};
+ return {hash,name:row?.name||d?.displayProperties?.name||d?.originalDisplayProperties?.name||(entries[0]?activityTitle(entries[0],definitions,modeDefinitions,typeDefinitions):"Unknown activity"),category:row?.category||(d?classify(d,type,modes):"Extras"),modeIds:[...new Set(entries.map(r=>r.mode))].join(", ")||row?.modeIds||"",verified:entries.length>0,power:d?.activityLightLevel??0,description:d?.displayProperties?.description??"",originalName:d?.originalDisplayProperties?.name??"",roles:[entries.some(e=>e.reference_hash===hash)?"Reference":"",entries.some(e=>e.director_hash===hash)?"Director":""].filter(Boolean).join(" / ")};
  }).sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name)||a.hash.localeCompare(b.hash));
  },[isPicker,reports,catalogueRows,definitions,modeDefinitions,typeDefinitions]);
  if(picker){
  const groups=[...new Set(pickerRows.map(r=>r.category))];
- const matches=pickerRows.filter(r=>(category==="All"||category===r.category)&&[r.name,r.hash,r.category,r.modeIds,r.description,r.originalName,r.power,r.roles].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+ const matches=pickerRows.filter(r=>(pickerDetection==="all"||(pickerDetection==="detected"&&r.verified)||(pickerDetection==="undetected"&&!r.verified))&&(category==="All"||category===r.category)&&[r.name,r.hash,r.category,r.modeIds,r.description,r.originalName,r.power,r.roles].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
  return <section className="destiny-picker">
- {loading?<p>Loading detected Bungie activities…</p>:error?<div role="alert">{error} <button type="button" onClick={()=>setReload(n=>n+1)}>Retry</button></div>:<>
- <div className="destiny-link-controls"><input aria-label="Search detected activities" placeholder="Search activity, hash or mode" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/><select aria-label="Bungie category" value={category} onChange={e=>{setCategory(e.target.value);setPage(0);}}><option value="All">All Bungie categories</option>{groups.map(g=><option key={g}>{g}</option>)}</select></div>
- <p className="destiny-link-muted">{matches.length.toLocaleString()} matching verified hashes. Each variant is linked individually.</p>
- <div className="destiny-picker-results">{matches.slice(page*40,page*40+40).map(r=><div className="destiny-link-row" key={r.hash}><div><strong>{r.name}</strong><small>{r.category} · Hash {r.hash} · Mode {r.modeIds} · {r.roles}{r.power>0?" · Power "+r.power:""}</small>{r.originalName&&r.originalName!==r.name&&<small>{r.originalName}</small>}{r.description&&<small>{r.description}</small>}</div><button type="button" onClick={()=>picker.onPick(r)}>{picker.linkedHashes.has(r.hash)?"Edit link":"Link"}</button></div>)}</div>
- {!matches.length&&<p>No detected activities match your search.</p>}
+ {loading?<p>Loading Bungie activities…</p>:error?<div role="alert">{error} <button type="button" onClick={()=>setReload(n=>n+1)}>Retry</button></div>:<>
+ <div className="destiny-link-controls"><input aria-label="Search Bungie activities" placeholder="Search activity, hash or mode" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/><select aria-label="Bungie category" value={category} onChange={e=>{setCategory(e.target.value);setPage(0);}}><option value="All">All Bungie categories</option>{groups.map(g=><option key={g}>{g}</option>)}</select><select aria-label="Detection status" value={pickerDetection} onChange={e=>{setPickerDetection(e.target.value as "all"|"detected"|"undetected");setPage(0);}}><option value="all">All activities</option><option value="detected">Detected</option><option value="undetected">Not detected yet</option></select></div>
+ <p className="destiny-link-muted">{matches.length.toLocaleString()} matching activity hashes. Detected and catalogue-only variants can be linked individually.</p>
+ <div className="destiny-picker-results">{matches.slice(page*40,page*40+40).map(r=><div className="destiny-link-row" key={r.hash}><div><strong>{r.name}</strong><small>{r.category} · Hash {r.hash} · Mode {r.modeIds||"—"} · {r.verified?"Detected":"Catalogue only"}{r.roles?" · "+r.roles:""}{r.power>0?" · Power "+r.power:""}</small>{r.originalName&&r.originalName!==r.name&&<small>{r.originalName}</small>}{r.description&&<small>{r.description}</small>}</div><button type="button" onClick={()=>picker.onPick(r)}>{picker.linkedHashes.has(r.hash)?"Edit link":"Link"}</button></div>)}</div>
+ {!matches.length&&<p>No activities match your search.</p>}
  <div className="destiny-link-controls"><button type="button" disabled={!page} onClick={()=>setPage(p=>p-1)}>Previous</button><span>Page {page+1} / {Math.max(1,Math.ceil(matches.length/40))}</span><button type="button" disabled={(page+1)*40>=matches.length} onClick={()=>setPage(p=>p+1)}>Next</button></div>
  </>}
  </section>;

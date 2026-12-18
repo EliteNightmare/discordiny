@@ -39,24 +39,23 @@ test("exact valid hashes and category-specific targets",()=>{
   for(const tier of [-1,1.5,"1",2147483648,undefined])assert.equal(validTier(tier),false);
 });
 test("individual reward validation, defaults, and independent difficulty rules",async()=>{
-  assert.deepEqual(defaultRewards("raid"),{multiplier:2,rolls:2,fresh:true,featured:true});
+  assert.deepEqual(defaultRewards("raid"),{multiplier:2,rolls:2,fresh:true});
   assert.equal(defaultRewards("dungeon").fresh,true);
-  assert.equal(defaultRewards("dungeon").featured,false);
   assert.equal(validRewards({category:"raid",...defaultRewards("raid")}),true);
-  assert.equal(validRewards({category:"dungeon",...defaultRewards("dungeon"),featured:true}),true);
-  for(const override of [{multiplier:-1},{multiplier:Infinity},{rolls:2.5},{rolls:21},{fresh:1},{featured:1},{category:"strike"},{category:"crawl"},{category:"exploration"}])
+  assert.equal(validRewards({category:"dungeon",...defaultRewards("dungeon")}),true);
+  for(const override of [{multiplier:-1},{multiplier:Infinity},{rolls:2.5},{rolls:21},{fresh:1},{category:"strike"},{category:"exploration"}])
     assert.equal(validRewards({category:"raid",...defaultRewards("raid"),...override}),false);
   const sql=new DatabaseSync(":memory:");let db=adapter(sql);
   const initial=await readDestinyLinks(db);assert.equal(initial.payoutsEnabled,false);assert.equal(initial.policies,undefined);
   const mapping={hash:"123",tier:null,name:"Garden of Salvation",bungieCategory:"Raids",category:"raid",activityId:"garden",...defaultRewards("raid")};
   await saveDestinyMapping(db,mapping);
-  await saveDestinyMapping(db,{...mapping,tier:3,multiplier:3,rolls:4,featured:false});
+  await saveDestinyMapping(db,{...mapping,tier:3,multiplier:3,rolls:4});
   await saveDestinyMapping(db,{...mapping,hash:"321",tier:null,multiplier:1,rolls:1});
   db=adapter(sql);const saved=await readDestinyLinks(db);
   assert.equal(saved.mappings.length,3);
   assert.equal(saved.mappings.find(m=>m.hash==="123"&&m.tier===null).multiplier,2);
   assert.equal(saved.mappings.find(m=>m.hash==="123"&&m.tier===3).multiplier,3);
-  assert.equal(saved.mappings.find(m=>m.hash==="123"&&m.tier===3).featured,false);
+  assert.equal(saved.mappings.find(m=>m.hash==="123"&&m.tier===3).featured,undefined);
   await saveDestinyMapping(db,{...mapping,tier:3,activityId:null,multiplier:4});
   const edited=await readDestinyLinks(db);assert.equal(edited.mappings.length,3);
   assert.equal(edited.mappings.find(m=>m.hash==="123"&&m.tier===3).activity_id,null);
@@ -73,10 +72,14 @@ test("migration preserves existing mappings and per-category settings once; expl
   let db=adapter(sql);
   const result=await readDestinyLinks(db);assert.equal(result.mappings.length,2);
   const raid=result.mappings.find(m=>m.hash==="123");
-  assert.deepEqual([raid.tier,raid.multiplier,raid.rolls,raid.fresh,raid.featured],[null,3,4,false,true]);
+  assert.deepEqual([raid.tier,raid.multiplier,raid.rolls,raid.fresh,raid.featured],[null,3,4,false,undefined]);
   const dungeon=result.mappings.find(m=>m.hash==="789");
-  assert.deepEqual([dungeon.multiplier,dungeon.rolls,dungeon.fresh,dungeon.featured],[1,1,true,false]);
+  assert.deepEqual([dungeon.multiplier,dungeon.rolls,dungeon.fresh,dungeon.featured],[1,1,true,undefined]);
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM d2_reward_links WHERE category='exploration'").get().n,1);
+  sql.prepare("UPDATE d2_reward_links_v2 SET featured=1 WHERE hash=?").run("123");
+  assert.equal((await readDestinyLinks(db)).mappings.find(m=>m.hash==="123").featured,undefined);
+  await saveDestinyMapping(db,{hash:"123",tier:null,name:"Garden",bungieCategory:"Raids",category:"raid",activityId:"garden",multiplier:3,rolls:4,fresh:false});
+  assert.equal(sql.prepare("SELECT featured FROM d2_reward_links_v2 WHERE hash=?").get("123").featured,0);
   await removeDestinyMapping(db,"123",null);
   db=adapter(sql);assert.equal((await readDestinyLinks(db)).mappings.length,1);
   sql.close();

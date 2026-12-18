@@ -28,17 +28,16 @@ export function validTarget(category: LinkCategory, activityId: unknown): activi
 export function validTier(value: unknown): value is number|null {
   return value===null || (typeof value==="number" && Number.isInteger(value) && value>=0 && value<=2147483647);
 }
-export type LinkRewards = {multiplier:number; rolls:number; fresh:boolean; featured:boolean};
+export type LinkRewards = {multiplier:number; rolls:number; fresh:boolean};
 export const defaultRewards = (category: LinkCategory): LinkRewards => ({
   multiplier: category === "raid" ? 2 : 1, rolls: category === "raid" ? 2 : 1,
-  fresh: category === "raid" || category === "dungeon", featured:category==="raid",
+  fresh: category === "raid" || category === "dungeon",
 });
-export function validRewards(body: Record<string, unknown>): body is LinkRewards & {category:LinkCategory} {
+export function validRewards(body: Record<string, unknown>): body is Record<string,unknown> & LinkRewards & {category:LinkCategory} {
   return isLinkCategory(body.category) && typeof body.multiplier === "number" &&
     Number.isFinite(body.multiplier) && body.multiplier >= 0 && body.multiplier <= 100 &&
     typeof body.rolls === "number" && Number.isInteger(body.rolls) && body.rolls >= 0 && body.rolls <= 20 &&
-    typeof body.fresh === "boolean" && typeof body.featured === "boolean" &&
-    (!body.featured || body.category==="raid" || body.category==="dungeon");
+    typeof body.fresh === "boolean";
 }
 
 const ready = new WeakSet<D1Database>();
@@ -71,7 +70,7 @@ export async function ensureDestinyLinkTables(db: D1Database) {
             COALESCE(p.multiplier,CASE WHEN l.category='raid' THEN 2 ELSE 1 END),
             COALESCE(p.rolls,CASE WHEN l.category='raid' THEN 2 ELSE 1 END),
             COALESCE(p.fresh,CASE WHEN l.category IN ('raid','dungeon') THEN 1 ELSE 0 END),
-            CASE WHEN l.category='raid' THEN 1 ELSE 0 END,l.updated_at
+            0,l.updated_at
           FROM d2_reward_links l LEFT JOIN d2_reward_policies p ON l.category=p.category
           WHERE l.category IN ('infiltration','showdown','crawl','dungeon','raid','daily_showdown')`)
       ]);
@@ -81,15 +80,16 @@ export async function ensureDestinyLinkTables(db: D1Database) {
 }
 export async function readDestinyLinks(db: D1Database) {
   await ensureDestinyLinkTables(db);
-  const mappings=await db.prepare("SELECT hash,CASE WHEN difficulty_tier=-1 THEN NULL ELSE difficulty_tier END AS tier,name,bungie_category,category,activity_id,multiplier,rolls,fresh,featured,updated_at FROM d2_reward_links_v2 ORDER BY name,hash,difficulty_tier").all<{hash:string;tier:number|null;name:string;bungie_category:string;category:LinkCategory;activity_id:string|null;multiplier:number;rolls:number;fresh:number;featured:number;updated_at:string}>();
-  return {targets:LINK_TARGETS, mappings:mappings.results.map(m=>({...m,fresh:m.fresh===1,featured:m.featured===1})), payoutsEnabled:false};
+  const mappings=await db.prepare("SELECT hash,CASE WHEN difficulty_tier=-1 THEN NULL ELSE difficulty_tier END AS tier,name,bungie_category,category,activity_id,multiplier,rolls,fresh,updated_at FROM d2_reward_links_v2 ORDER BY name,hash,difficulty_tier").all<{hash:string;tier:number|null;name:string;bungie_category:string;category:LinkCategory;activity_id:string|null;multiplier:number;rolls:number;fresh:number;updated_at:string}>();
+  return {targets:LINK_TARGETS, mappings:mappings.results.map(m=>({...m,fresh:m.fresh===1})), payoutsEnabled:false};
 }
 
 export async function saveDestinyMapping(db:D1Database, mapping:LinkRewards & {hash:string;tier:number|null;name:string;bungieCategory:string;category:LinkCategory;activityId:string|null}) {
   await ensureDestinyLinkTables(db);
+  // The legacy featured column is retained for schema compatibility only; rotation bonuses are not mapping settings.
   await db.prepare(`INSERT INTO d2_reward_links_v2(hash,difficulty_tier,name,bungie_category,category,activity_id,multiplier,rolls,fresh,featured,updated_at)
     VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(hash,difficulty_tier) DO UPDATE SET name=excluded.name,bungie_category=excluded.bungie_category,category=excluded.category,activity_id=excluded.activity_id,multiplier=excluded.multiplier,rolls=excluded.rolls,fresh=excluded.fresh,featured=excluded.featured,updated_at=excluded.updated_at`)
-    .bind(mapping.hash,mapping.tier??-1,mapping.name.trim(),mapping.bungieCategory.trim(),mapping.category,mapping.activityId,mapping.multiplier,mapping.rolls,mapping.fresh?1:0,mapping.featured?1:0,new Date().toISOString()).run();
+    .bind(mapping.hash,mapping.tier??-1,mapping.name.trim(),mapping.bungieCategory.trim(),mapping.category,mapping.activityId,mapping.multiplier,mapping.rolls,mapping.fresh?1:0,0,new Date().toISOString()).run();
 }
 export async function removeDestinyMapping(db:D1Database, hash:string,tier:number|null) {
   await ensureDestinyLinkTables(db);
