@@ -22,6 +22,7 @@ import {
   setCookie,
 } from "hono/cookie";
 import { ACTIVITIES } from "./game/activities";
+import { readGroupedRules, parseRule, saveGroupedRule, removeGroupedRule } from "./game/destiny-rules";
 import { readDestinyLinks, validHash, validTarget, validTier, validRewards, saveDestinyMapping, removeDestinyMapping } from "./game/destiny-links";
 import {
   runEndgameActivity,
@@ -2576,6 +2577,36 @@ async function scanGlobalPgcr(env:Env){
  if(processed>0)error="";
  await commitGlobalScan(db,state.cursor,String(cursor),[...detections.values()],error||null);
 }
+// Grouped difficulty rules are configuration only; legacy hash mappings are
+// preserved for review and are not activated as grouped rules automatically.
+app.get("/api/dev/destiny-rules",async c=>{
+  if(c.env.DISCORDINY_ENV!=="beta")return c.json({error:"Beta only"},404);
+  if(!betaOwnerRequests.has(c.req.raw))return c.json({error:"Developer access required"},403);
+  return c.json(await readGroupedRules(c.env.DB));
+});
+app.post("/api/dev/destiny-rules",async c=>{
+  if(c.env.DISCORDINY_ENV!=="beta")return c.json({error:"Beta only"},404);
+  if(!betaOwnerRequests.has(c.req.raw))return c.json({error:"Developer access required"},403);
+  const body=await c.req.json<Record<string,unknown>>().catch(()=>null);
+  if(!body||typeof body!=="object")return c.json({error:"Invalid request"},400);
+  const db=c.env.DB;
+  try{
+    if(body.action==="save"){
+      const rule=parseRule(body.rule);
+      if(!rule)return c.json({error:"Invalid difficulty rule"},400);
+      await saveGroupedRule(db,rule);
+    }else if(body.action==="remove"){
+      if(!await removeGroupedRule(db,body.id))return c.json({error:"Invalid rule ID"},400);
+    }else return c.json({error:"Unknown action"},400);
+  }catch(e){
+    const message=e instanceof Error?e.message:String(e);
+    if(/unique constraint|SQLITE_CONSTRAINT/i.test(message))return c.json({error:"A selected signature is already linked to a different difficulty rule."},409);
+    if(message.startsWith("Unverified difficulty signature"))return c.json({error:message},409);
+    throw e;
+  }
+  return c.json(await readGroupedRules(db));
+});
+
 // Beta configuration only: no inclusion in the reward or completion processing path.
 app.get("/api/dev/destiny-links", async c => {
   if(c.env.DISCORDINY_ENV!=="beta") return c.json({error:"Beta only"},404);

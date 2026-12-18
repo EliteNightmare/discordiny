@@ -26,3 +26,15 @@
 .destiny-link-error{color:#ffa9a3}.destiny-link-notice{color:#96e2b4}
 .destiny-picker-results{margin-bottom:12px}
 @media(max-width:600px){.destiny-link-dialog{width:calc(100vw - 12px);max-height:94dvh}.destiny-link-body{padding:12px}.destiny-link-header{padding:12px}.destiny-link-row{align-items:flex-start;flex-wrap:wrap}.destiny-link-fields label{flex-basis:100%}}
+
+.destiny-activity-group{border:1px solid #35485b;border-radius:8px;background:#15202c;margin:8px 0;overflow:hidden}
+.destiny-link-dialog .destiny-group-heading{display:flex;width:100%;border:0;border-radius:0;text-align:left;align-items:center;justify-content:space-between;white-space:normal;padding:12px 14px}
+.destiny-group-heading small{display:block;color:#aab8ca;margin-top:3px}
+.destiny-group-details{padding:10px 14px}
+.destiny-tier{padding:5px 0 10px;border-bottom:1px solid #35485b}
+.destiny-signature{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 8px;background:#101922;border-radius:4px;margin:4px 0;overflow-wrap:anywhere}
+.destiny-signature small{display:block;color:#b9c9d9}
+.destiny-signature .destiny-link-check{display:flex;align-items:center;gap:5px;flex-shrink:0}
+.destiny-selected-signatures{max-height:220px;overflow:auto;margin:8px 0}
+.destiny-saved-heading{cursor:pointer;padding:12px 14px}
+@media(max-width:600px){.destiny-signature{align-items:flex-start;flex-wrap:wrap}}

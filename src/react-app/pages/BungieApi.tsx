@@ -47,8 +47,19 @@ function classify(a:Definition,type:string,modeNames:string){
  if(ids.includes(3)||ids.includes(46)||/strike|nightfall/i.test(type))return "Fireteam Ops";
  return "Misc";
 }
-export type BungieLinkChoice = {hash:string;name:string;category:string};
-export default function BungieApi({checklist=false,picker}:{checklist?:boolean;picker?:{onPick:(row:BungieLinkChoice)=>void;linkedHashes:ReadonlySet<string>}}){
+export type BungieSignature = {reference_hash:string;director_hash:string;mode:number;tier:number};
+type VariantEvidence = Report & {tier:number|null;count:number};
+export const bungieSignatureKey=(s:{reference_hash:string;director_hash:string;mode:number;tier:number|null})=>JSON.stringify([s.reference_hash,s.director_hash,s.mode,s.tier]);
+export type BungieGroupChoice={name:string;category:string;difficulty:string;signatures:BungieSignature[]};
+type PickerProps={onStart:(choice:BungieGroupChoice)=>void;onToggle:(signature:BungieSignature)=>void;selectedKeys:ReadonlySet<string>;owners:ReadonlyMap<string,string>;editingId:string|null;editing:boolean;disabled:boolean;legacyHash?:string};
+const baseActivityName=(name:string)=>{
+ let base=name.trim(),previous="";
+ while(previous!==base){previous=base;base=base.replace(/(?:\s*[:–—-]\s*|\s*\()(?:customize|matchmade|normal|advanced|expert|master|grandmaster|legend|legendary|hero|adept|ultimate|standard|challenging|contest)\)?\s*$/i,"").trim();}
+ return base||name.trim();
+};
+export default function BungieApi({checklist=false,picker}:{checklist?:boolean;picker?:PickerProps}){
+ const [variants,setVariants]=useState<VariantEvidence[]>([]);
+ const isPicker=!!picker;
  const [assignments,setAssignments]=useState<Assignment[]>([]),[choices,setChoices]=useState<Record<string,string>>({}),[saving,setSaving]=useState(""),[assignmentError,setAssignmentError]=useState("");
  const [reports,setReports]=useState<{instance:string;reference_hash:string;director_hash:string;mode:number}[]>([]),[scanState,setScanState]=useState<{activated:string;cursor:string;last_scan:string|null;processed:number;error:string|null}|null>(null),[syncError,setSyncError]=useState(""),[aliases,setAliases]=useState<Record<string,string[]>>({}),[definitions,setDefinitions]=useState<Record<string,Definition>>({}),[modeDefinitions,setModeDefinitions]=useState<Record<string,Definition>>({}),[typeDefinitions,setTypeDefinitions]=useState<Record<string,Definition>>({});
 
@@ -76,7 +87,7 @@ export default function BungieApi({checklist=false,picker}:{checklist?:boolean;p
  return()=>{controller.abort();clearInterval(timer);document.removeEventListener("visibilitychange",onVisibility);};
  },[checklist]);
  useEffect(()=>{const controller=new AbortController();const signal=controller.signal;setLoading(true);setError("");(async()=>{
- const res=await fetch("/api/dev/bungie-catalogue"+(checklist?"":"?includeDetections=1"),{signal});const meta=await res.json();if(!res.ok)throw Error(meta.error||"Catalogue unavailable");
+ const res=await fetch("/api/dev/bungie-catalogue"+(checklist?"":"?includeDetections=1"+(isPicker?"&includeVariants=1":"")),{signal});const meta=await res.json();if(!res.ok)throw Error(meta.error||"Catalogue unavailable");
  const load=async(key:string):Promise<Record<string,Definition>>=>{const response=await fetch(meta.urls[key],{signal});if(!response.ok)throw Error(key+" HTTP "+response.status);return response.json();};
  const [activities,types,modes]=await Promise.all([load("DestinyActivityDefinition"),load("DestinyActivityTypeDefinition"),load("DestinyActivityModeDefinition")]);
  const active=new Set<string>(meta.activeHashes);
@@ -113,8 +124,8 @@ export default function BungieApi({checklist=false,picker}:{checklist?:boolean;p
  for(const row of result){const name=normalize(row.name),custom=/:\s*customize$/.test(name)&&customizeCategories.has(row.category),base=name.replace(/:\s*customize$/,"");index[row.hash]=all.filter(a=>a.category===row.category&&(a.name===name||(custom&&(a.name===base||a.name.startsWith(base+":")||a.name.startsWith(base+" - ")||a.name.startsWith(base+" ("))))).map(a=>a.hash);}
  if(!signal.aborted){setAliases(index);setDefinitions(activities);}
  }
- result.sort((a,b)=>CATEGORY_ORDER.indexOf(a.category)-CATEGORY_ORDER.indexOf(b.category)||a.name.localeCompare(b.name)||a.hash.localeCompare(b.hash));if(!signal.aborted){setRows(result);setDefinitions(activities);setModeDefinitions(modes);setTypeDefinitions(types);setVersion(meta.version);setPage(0);if(!checklist){setReports(meta.reports??[]);setAssignments(meta.assignments??[]);}}
- })().catch(e=>{if(!signal.aborted)setError(String(e.message??e));}).finally(()=>{if(!signal.aborted)setLoading(false);});return()=>controller.abort();},[reload,checklist]);
+ result.sort((a,b)=>CATEGORY_ORDER.indexOf(a.category)-CATEGORY_ORDER.indexOf(b.category)||a.name.localeCompare(b.name)||a.hash.localeCompare(b.hash));if(!signal.aborted){setRows(result);setDefinitions(activities);setModeDefinitions(modes);setTypeDefinitions(types);setVersion(meta.version);setPage(0);if(!checklist){setReports(meta.reports??[]);setAssignments(meta.assignments??[]);setVariants(meta.variants??[]);}}
+ })().catch(e=>{if(!signal.aborted)setError(String(e.message??e));}).finally(()=>{if(!signal.aborted)setLoading(false);});return()=>controller.abort();},[reload,checklist,isPicker]);
  const catalogueRows=useMemo(()=>{
  const assigned=new Set(assignments.map(a=>a.hash));
  const merged=rows.filter(r=>!assigned.has(r.hash));
@@ -151,34 +162,90 @@ export default function BungieApi({checklist=false,picker}:{checklist?:boolean;p
  const detected=(r:Row)=>r.category==="Extras"||assignments.some(a=>a.hash===r.hash)||detectedHashes.has(r.hash)||(aliases[r.hash]??[]).some(h=>detectedHashes.has(h));
  const control={background:"#202936",color:"#e5edf8",border:"1px solid #485568",padding:"10px",borderRadius:6};
  const [pickerDetection,setPickerDetection]=useState<"all"|"detected"|"undetected">("all");
- const isPicker=!!picker;
- const pickerRows=useMemo(()=>{
+ const [expandedGroups,setExpandedGroups]=useState<Set<string>>(new Set());
+ const pickerGroups=useMemo(()=>{
  if(!isPicker)return [];
- const detected=new Map<string,Report[]>();
- for(const report of reports)for(const hash of new Set([report.reference_hash,report.director_hash])){
- if(!/^[1-9]\d{0,9}$/.test(hash))continue;
- const entries=detected.get(hash)??[];entries.push(report);detected.set(hash,entries);
- }
+ type Group={key:string;name:string;category:string;variants:VariantEvidence[];catalogue:Row[];text:string};
+ const groups=new Map<string,Group>();
  const catalogue=new Map(catalogueRows.map(r=>[r.hash,r]));
- return [...new Set([...catalogue.keys(),...detected.keys()])].filter(hash=>/^[1-9]\d{0,9}$/.test(hash)).map(hash=>{
- const entries=detected.get(hash)??[];
- const row=catalogue.get(hash),d=definitions[hash];
+ const assigned=new Map(assignments.map(r=>[r.hash,r]));
+ const observed=new Set<string>();
+ const groupFor=(name:string,category:string,disambiguate="")=>{
+ const base=baseActivityName(name),key=JSON.stringify([category,base.toLowerCase().replace(/\s+/g," "),disambiguate]);
+ let group=groups.get(key);if(!group){group={key,name:base,category,variants:[],catalogue:[],text:""};groups.set(key,group);}return group;
+ };
+ const ambiguous=/^(?:unknown(?: activity)?|activity|customize|matchmade|raid|dungeon|strike|patrol|(?:solo|fireteam|arena|pinnacle|crucible) ops)$/i;
+ const seen=new Set<string>();
+ for(const variant of variants){
+ const key=bungieSignatureKey(variant);if(seen.has(key))continue;seen.add(key);
+ const hashes=[...new Set([variant.director_hash,variant.reference_hash])].filter(h=>h&&h!=="0");
+ hashes.forEach(h=>observed.add(h));
+ const candidates=hashes.map(hash=>{
+ const d=definitions[hash],r=catalogue.get(hash),manual=assigned.get(hash);
+ const name=manual?.name||r?.name||d?.displayProperties?.name||d?.originalDisplayProperties?.name||"";
  const type=d?typeDefinitions[String(d.activityTypeHash)]?.displayProperties?.name??"":"";
  const modes=d?[...(d.activityModeHashes??[]),...(d.directActivityModeHash?[d.directActivityModeHash]:[])].map(h=>modeDefinitions[String(h)]?.displayProperties?.name??"").join(" "):"";
- return {hash,name:row?.name||d?.displayProperties?.name||d?.originalDisplayProperties?.name||(entries[0]?activityTitle(entries[0],definitions,modeDefinitions,typeDefinitions):"Unknown activity"),category:row?.category||(d?classify(d,type,modes):"Extras"),modeIds:[...new Set(entries.map(r=>r.mode))].join(", ")||row?.modeIds||"",verified:entries.length>0,power:d?.activityLightLevel??0,description:d?.displayProperties?.description??"",originalName:d?.originalDisplayProperties?.name??"",roles:[entries.some(e=>e.reference_hash===hash)?"Reference":"",entries.some(e=>e.director_hash===hash)?"Director":""].filter(Boolean).join(" / ")};
- }).sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name)||a.hash.localeCompare(b.hash));
- },[isPicker,reports,catalogueRows,definitions,modeDefinitions,typeDefinitions]);
+ return {name,category:manual?.category||r?.category||(d?classify(d,type,modes):"Extras"),manual:!!manual};
+ });
+ // A single report goes into exactly one presentation group, even when both
+ // identifier definitions appear in the catalogue. Conflicting manual
+ // classifications are kept in Review, not automatically merged.
+ const manualCategories=new Set(candidates.filter(c=>c.manual).map(c=>c.category));
+ const specific=candidates.find(c=>c.manual&&c.name&&!ambiguous.test(baseActivityName(c.name)))??candidates.find(c=>c.name&&!ambiguous.test(baseActivityName(c.name)));
+ const label=specific?.name||activityTitle(variant,definitions,modeDefinitions,typeDefinitions);
+ const specificNames=new Set(candidates.filter(c=>c.name&&!ambiguous.test(baseActivityName(c.name))).map(c=>baseActivityName(c.name).toLowerCase()));
+ const needsReview=manualCategories.size>1||specificNames.size>1||ambiguous.test(baseActivityName(label));
+ const category=needsReview?"Needs review":specific?.category??"Extras";
+ const group=groupFor(label,category,needsReview?JSON.stringify([variant.reference_hash,variant.director_hash,variant.mode]):"");
+ group.variants.push(variant);
+ group.text+=" "+hashes.join(" ")+" "+candidates.map(c=>c.name).join(" ")+" "+variant.mode+" "+(variant.tier??"unknown");
+ }
+ // Only add catalogue suggestions not already represented by a PGCR pair.
+ for(const row of catalogueRows){
+ if(observed.has(row.hash))continue;
+ const group=groupFor(row.name,row.category);group.catalogue.push(row);group.text+=" "+row.name+" "+row.hash+" "+row.description;
+ }
+ return [...groups.values()].sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name));
+ },[isPicker,variants,catalogueRows,assignments,definitions,modeDefinitions,typeDefinitions]);
  if(picker){
- const groups=[...new Set(pickerRows.map(r=>r.category))];
- const matches=pickerRows.filter(r=>(pickerDetection==="all"||(pickerDetection==="detected"&&r.verified)||(pickerDetection==="undetected"&&!r.verified))&&(category==="All"||category===r.category)&&[r.name,r.hash,r.category,r.modeIds,r.description,r.originalName,r.power,r.roles].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+ const categories=[...new Set(pickerGroups.map(g=>g.category))];
+ const matches=pickerGroups.filter(g=>(pickerDetection==="all"||(pickerDetection==="detected"&&g.variants.length>0)||(pickerDetection==="undetected"&&!g.variants.length))&&(category==="All"||category===g.category)&&[g.name,g.category,g.text].join(" ").toLowerCase().includes(query.trim().toLowerCase())&&(!picker.legacyHash||g.variants.some(v=>v.reference_hash===picker.legacyHash||v.director_hash===picker.legacyHash)||g.catalogue.some(r=>r.hash===picker.legacyHash)));
+ const toggleGroup=(key:string)=>setExpandedGroups(old=>{const next=new Set(old);if(next.has(key))next.delete(key);else next.add(key);return next;});
  return <section className="destiny-picker">
- {loading?<p>Loading Bungie activities…</p>:error?<div role="alert">{error} <button type="button" onClick={()=>setReload(n=>n+1)}>Retry</button></div>:<>
- <div className="destiny-link-controls"><input aria-label="Search Bungie activities" placeholder="Search activity, hash or mode" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/><select aria-label="Bungie category" value={category} onChange={e=>{setCategory(e.target.value);setPage(0);}}><option value="All">All Bungie categories</option>{groups.map(g=><option key={g}>{g}</option>)}</select><select aria-label="Detection status" value={pickerDetection} onChange={e=>{setPickerDetection(e.target.value as "all"|"detected"|"undetected");setPage(0);}}><option value="all">All activities</option><option value="detected">Detected</option><option value="undetected">Not detected yet</option></select></div>
- <p className="destiny-link-muted">{matches.length.toLocaleString()} matching activity hashes. Detected and catalogue-only variants can be linked individually.</p>
- <div className="destiny-picker-results">{matches.slice(page*40,page*40+40).map(r=><div className="destiny-link-row" key={r.hash}><div><strong>{r.name}</strong><small>{r.category} · Hash {r.hash} · Mode {r.modeIds||"—"} · {r.verified?"Detected":"Catalogue only"}{r.roles?" · "+r.roles:""}{r.power>0?" · Power "+r.power:""}</small>{r.originalName&&r.originalName!==r.name&&<small>{r.originalName}</small>}{r.description&&<small>{r.description}</small>}</div><button type="button" onClick={()=>picker.onPick(r)}>{picker.linkedHashes.has(r.hash)?"Edit link":"Link"}</button></div>)}</div>
- {!matches.length&&<p>No activities match your search.</p>}
- <div className="destiny-link-controls"><button type="button" disabled={!page} onClick={()=>setPage(p=>p-1)}>Previous</button><span>Page {page+1} / {Math.max(1,Math.ceil(matches.length/40))}</span><button type="button" disabled={(page+1)*40>=matches.length} onClick={()=>setPage(p=>p+1)}>Next</button></div>
- </>}
+ {loading?<p>Loading grouped Bungie activities…</p>:error?<div role="alert">{error} <button type="button" onClick={()=>setReload(n=>n+1)}>Retry</button></div>:<>
+ <div className="destiny-link-controls"><input aria-label="Search Bungie activities" placeholder="Search activity, hash or tier" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/><select aria-label="Bungie category" value={category} onChange={e=>{setCategory(e.target.value);setPage(0);}}><option value="All">All Bungie categories</option>{categories.map(g=><option key={g}>{g}</option>)}</select><select aria-label="Detection status" value={pickerDetection} onChange={e=>{setPickerDetection(e.target.value as "all"|"detected"|"undetected");setPage(0);}}><option value="all">All activities</option><option value="detected">Detected</option><option value="undetected">Catalogue only</option></select></div>
+ <p className="destiny-link-muted">{matches.length.toLocaleString()} activity groups · Expand a group to review its difficulty evidence. Hash pairs appear together.</p>
+ <div className="destiny-picker-results">{matches.slice(page*24,page*24+24).map(g=>{
+ const tiers=[...new Set(g.variants.map(v=>v.tier))].sort((a,b)=>(a??999999)-(b??999999));
+ const open=expandedGroups.has(g.key);
+ return <article className="destiny-activity-group" key={g.key}>
+ <button type="button" className="destiny-group-heading" aria-expanded={open} onClick={()=>toggleGroup(g.key)}><span><strong>{g.name}</strong><small>{g.category} · {tiers.filter(t=>t!==null).length} verified tiers · {g.variants.length} signatures{g.catalogue.length?" · "+g.catalogue.length+" catalogue variants":""}</small></span><span>{open?"−":"+"}</span></button>
+ {open&&<div className="destiny-group-details">
+ {tiers.map(tier=>{
+ const evidence=g.variants.filter(v=>v.tier===tier);
+ const selectable=evidence.filter((v):v is VariantEvidence&BungieSignature=>v.tier!==null).map(({reference_hash,director_hash,mode,tier})=>({reference_hash,director_hash,mode,tier}));
+ const available=selectable.filter(v=>!picker.owners.has(bungieSignatureKey(v)));
+ const label=tier===null?"Unknown difficulty · review only":"PGCR tier "+tier;
+ return <section className="destiny-tier" key={tier??"unknown"}>
+ <div className="destiny-link-row"><div><strong>{label}</strong><small>{evidence.reduce((n,v)=>n+v.count,0)} sampled reports · {evidence.length} signatures</small></div>
+ {tier!==null&&!picker.editing&&<button type="button" disabled={picker.disabled||!available.length} onClick={()=>picker.onStart({name:g.name,category:g.category,difficulty:label,signatures:available.length<=60?available:[]})}>{available.length>60?"Configure (choose signatures)":available.length?"Configure difficulty":"Already linked"}</button>}
+ {tier===null&&!picker.editing&&<button type="button" disabled={picker.disabled} onClick={()=>picker.onStart({name:g.name,category:g.category,difficulty:"Unverified difficulty",signatures:[]})}>Create draft</button>}
+ </div>
+ {evidence.map(v=>{
+ const key=bungieSignatureKey(v),owner=picker.owners.get(key),checked=picker.selectedKeys.has(key);
+ const blocked=!!owner&&owner!==picker.editingId;
+ return <div key={key} className="destiny-signature"><div><small>Director {v.director_hash||"—"} · Reference {v.reference_hash||"—"} · Mode {v.mode}</small><small>{v.count} samples · PGCR {v.instance}{blocked?" · Linked to another rule":owner?" · Saved":""}</small></div>
+ {picker.editing&&v.tier!==null&&<label className="destiny-link-check"><input type="checkbox" checked={checked} disabled={picker.disabled||blocked} onChange={()=>picker.onToggle({reference_hash:v.reference_hash,director_hash:v.director_hash,mode:v.mode,tier:v.tier!})}/> Include</label>}</div>;
+ })}
+ </section>;
+ })}
+ {!!g.catalogue.length&&<details><summary>{g.catalogue.length} catalogue-only variants (awaiting PGCR)</summary>{g.catalogue.map(r=><p className="destiny-link-muted" key={r.hash}>{r.name} · {r.hash}</p>)}</details>}
+ {!g.variants.length&&!picker.editing&&<button type="button" disabled={picker.disabled} onClick={()=>picker.onStart({name:g.name,category:g.category,difficulty:"Unverified difficulty",signatures:[]})}>Create draft rule</button>}
+ </div>}
+ </article>;
+ })}</div>
+ {!matches.length&&<p>No activity groups match your search.</p>}
+ <div className="destiny-link-controls"><button type="button" disabled={!page} onClick={()=>setPage(p=>p-1)}>Previous</button><span>Page {page+1} / {Math.max(1,Math.ceil(matches.length/24))}</span><button type="button" disabled={(page+1)*24>=matches.length} onClick={()=>setPage(p=>p+1)}>Next</button></div></>}
  </section>;
  }
  return <main style={{minHeight:"100vh",background:"#10151e",color:"#e5edf8",padding:"24px",fontFamily:"system-ui,sans-serif"}}>
