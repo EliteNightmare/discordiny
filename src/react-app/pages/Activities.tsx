@@ -1,3 +1,4 @@
+import { getWeaponImage } from "../lib/weaponIcons";
 import { createPortal } from "react-dom";
 import { groupFeedEvents } from "../lib/groupFeedEvents";
 import FeedWeaponIcon from "../components/FeedWeaponIcon";
@@ -229,15 +230,6 @@ const activityBanners = import.meta.glob(
   },
 ) as Record<string, string>;
 
-const weaponImages = import.meta.glob(
-  "../assets/icons/weapons/**/*.png",
-  {
-    eager: true,
-    import: "default",
-    query: "?url",
-  },
-) as Record<string, string>;
-
 function normalizeAssetName(
   value: string,
 ) {
@@ -414,32 +406,6 @@ function getActivityBanner(
         `/activitybanners/${filename}`,
       ),
   )?.[1];
-}
-
-function getWeaponImage(
-  weaponName: string | null,
-): string | undefined {
-  if (!weaponName) return undefined;
-
-  // Do not use normalizeAssetName here: it removes "(Adept)" and
-  // would cause Normal and Adept filenames to compare as identical.
-  const normalizeWeaponFilename = (value: string) =>
-    value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-
-  const requested = normalizeWeaponFilename(weaponName.trim());
-  const normal = normalizeWeaponFilename(
-    weaponName.replace(/\s*\(Adept\)\s*$/i, "").trim(),
-  );
-  const entries = Object.entries(weaponImages);
-
-  const findExact = (name: string) =>
-    entries.find(([path]) => {
-      const filename = (path.split("/").pop() ?? "").replace(/\.png$/i, "");
-      return normalizeWeaponFilename(filename) === name;
-    })?.[1];
-
-  // Exact variant first; only fall back for a missing Adept asset.
-  return findExact(requested) ?? (requested !== normal ? findExact(normal) : undefined);
 }
 
 function formatCooldownTime(

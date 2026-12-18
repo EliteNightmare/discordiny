@@ -1,3 +1,4 @@
+import { findWeaponIcon, fallbackWeaponIconOnError } from "../lib/weaponIcons";
 import { useEffect, useRef, useState } from "react";
 import TopBar from "../components/TopBar";
 import { fetchProfileSnapshot } from "../lib/profileRequest";
@@ -27,11 +28,7 @@ type VaultOverview = {
   favoriteWeapons: { name: string; source: string; masterwork?: number }[];
   sources: Record<string, { normal: { owned: number; total: number; maxed: number }; adept: { owned: number; total: number; maxed: number } }>;
 };
-const weaponIcons = import.meta.glob('../assets/icons/weapons/**/*.png', { eager: true, import: 'default', query: '?url' }) as Record<string, string>;
-function weaponIcon(source: string, name: string): string | undefined {
-  const suffix = `/icons/weapons/${source.toLowerCase()}/${name.toLowerCase()}.png`;
-  return Object.entries(weaponIcons).find(([path]) => path.toLowerCase().replace(/\\/g, '/').endsWith(suffix))?.[1];
-}
+
 function sourceLocation(source: string): { category: VaultCategory; activity?: string } | null {
   for (const category of VAULT_CATEGORIES) {
     if (category.directSource?.toLowerCase() === source.toLowerCase()) return { category };
@@ -218,10 +215,10 @@ function Vault() {
           const adept = isAdeptFavorite(weapon.name);
           const favorite = overview?.favorites.includes(weapon.name) ?? false;
           const full = (adept ? adeptFavorites : normalFavorites).length >= 4;
-          const icon = weaponIcon(weapon.source, weapon.name);
+          const icon = findWeaponIcon(weapon.source, weapon.name);
           return <div key={`${weapon.name}-${index}`} className={`collections-recent-tile${adept ? " adept" : ""}`}>
             <button type="button" className="collections-recent-open" title={weapon.name} onClick={() => jumpToWeapon(weapon)}>
-              {icon ? <img src={icon} alt="" /> : <span>◆</span>}
+              {icon ? <img src={icon} onError={fallbackWeaponIconOnError} alt="" /> : <span>◆</span>}
               <span className="collections-recent-name">{weapon.name}</span>
             </button>
             <button type="button" className={`collections-recent-fav${favorite ? " active" : ""}`} aria-label={`${favorite ? "Remove" : "Add"} ${weapon.name} ${favorite ? "from" : "to"} favourites`} disabled={favoritesBusy || (!favorite && full)} title={!favorite && full ? "Four favourites per tier" : "Toggle favourite"} onClick={() => void toggleFavorite(weapon.name)}>{favorite ? "★" : "☆"}</button>
@@ -241,10 +238,10 @@ function Vault() {
         <div className="collections-favorite-row">{Array.from({ length: 4 }, (_, index) => {
           const name = names[index];
           const weapon = name ? overview?.favoriteWeapons.find(item => item.name === name) : undefined;
-          const icon = weapon ? weaponIcon(weapon.source, weapon.name) : undefined;
+          const icon = weapon ? findWeaponIcon(weapon.source, weapon.name) : undefined;
           const rank = Math.min(77, Math.max(0, weapon?.masterwork ?? 0));
           return <button type="button" key={`${label}-${index}`} className={`collections-favorite-slot${name ? " filled" : ""}${label === 'ADEPT' ? " adept" : ""}`} disabled={!weapon} title={name ? `${name} · ${rank}/77 masterworked` : `${label} slot ${index + 1}`} aria-label={name ? `View ${name}` : `Empty ${label} favourite slot`} onClick={() => weapon && jumpToWeapon(weapon)}>
-            {icon ? <img src={icon} alt="" /> : <span>{name ? "★" : "+"}</span>}
+            {icon ? <img src={icon} onError={fallbackWeaponIconOnError} alt="" /> : <span>{name ? "★" : "+"}</span>}
           </button>;
         })}</div>
       </div>) }

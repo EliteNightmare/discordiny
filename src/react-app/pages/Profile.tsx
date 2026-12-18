@@ -1,3 +1,4 @@
+import { getWeaponImage } from "../lib/weaponIcons";
 import { groupFeedEvents } from "../lib/groupFeedEvents";
 import FeedWeaponIcon from "../components/FeedWeaponIcon";
 import { fetchProfileSnapshot, invalidateProfileSnapshot } from "../lib/profileRequest";
@@ -45,15 +46,6 @@ const upgradeMaterialIcons = Object.fromEntries(
   ]),
 );
 const getUpgradeMaterialIcon = (name: string) => upgradeMaterialIcons[normalizeMaterialName(name)];
-const weaponImages = import.meta.glob("../assets/icons/weapons/**/*.png", { eager: true, query: "?url", import: "default" }) as Record<string,string>;
-const getWeaponImage = (name: string) => {
-  const canonical = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
-  const exact = canonical(name);
-  const normal = canonical(name.replace(/\s*\(Adept\)\s*$/i, ""));
-  const find = (target: string) => Object.entries(weaponImages).find(([path]) =>
-    canonical(path.split("/").pop()?.replace(/\.png$/i, "") || "") === target)?.[1];
-  return find(exact) ?? (exact !== normal ? find(normal) : undefined);
-};
 function formatFeedTime(createdAt:string, now:number):string {
   const parsed=Date.parse(createdAt.includes("T")?createdAt:`${createdAt.replace(" ","T")}Z`);
   if(!Number.isFinite(parsed))return "";

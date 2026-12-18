@@ -1,3 +1,4 @@
+import { findWeaponIcon, fallbackWeaponIconOnError } from "../lib/weaponIcons";
 import { createPortal } from "react-dom";
 
 import {
@@ -157,19 +158,6 @@ function getMasterworkPreview(
 
 
 /*
- * Weapon icons.
- */
-const weaponImages =
-  import.meta.glob(
-    "../assets/icons/weapons/**/*.png",
-    {
-      eager: true,
-      import: "default",
-      query: "?url",
-    },
-  ) as Record<string, string>;
-
-/*
  * Activity banners.
  *
  * Examples:
@@ -187,82 +175,6 @@ const activityBanners =
       query: "?url",
     },
   ) as Record<string, string>;
-
-function normalizeName(
-  value: string,
-): string {
-  return value
-    .trim()
-    .toLowerCase()
-    .replace(/['’]/g, "'")
-    .replace(/\s+/g, " ");
-}
-
-
-function findWeaponImage(
-  source: string,
-  weaponName: string,
-): string | null {
-  const normalizedDesired =
-    normalizeName(
-      weaponName,
-    );
-
-  const sourceSegment =
-    `/icons/weapons/${source.toLowerCase()}/`;
-
-  for (
-    const [path, imageUrl]
-    of Object.entries(
-      weaponImages,
-    )
-  ) {
-    const normalizedPath =
-      path.replace(
-        /\\/g,
-        "/",
-      );
-
-    const lowerPath =
-      normalizedPath.toLowerCase();
-
-    if (
-      !lowerPath.includes(
-        sourceSegment,
-      )
-    ) {
-      continue;
-    }
-
-    const filenameWithExtension =
-      normalizedPath
-        .split("/")
-        .pop();
-
-    if (
-      !filenameWithExtension
-    ) {
-      continue;
-    }
-
-    const filename =
-      filenameWithExtension.replace(
-        /\.png$/i,
-        "",
-      );
-
-    if (
-      normalizeName(
-        filename,
-      ) ===
-      normalizedDesired
-    ) {
-      return imageUrl;
-    }
-  }
-
-  return null;
-}
 
 function findActivityBanner(
   source: string,
@@ -486,7 +398,7 @@ function WeaponVault({
               name: displayName, catalogName: baseName, rarity: weapon.rarity,
               source: weapon.source, activityType: weapon.activityType,
               owned: ownership.owned, masterwork: ownership.masterwork,
-              image: findWeaponImage(weaponSource, displayName) ?? findWeaponImage(weaponSource, weapon.name),
+              image: findWeaponIcon(weaponSource, displayName) ?? findWeaponIcon(weaponSource, weapon.name) ?? null,
             };
           };
           // Show the Adept slot alongside its Normal counterpart only when the catalog supports it.
@@ -824,6 +736,7 @@ function WeaponVault({
                                   weapon.name
                                 }
                                 className="weapon-vault-image"
+                                onError={fallbackWeaponIconOnError}
                               />
                             ) : (
                               <div className="weapon-vault-image-missing">
@@ -896,6 +809,7 @@ function WeaponVault({
                         src={selectedWeapon.image}
                         alt=""
                         className="weapon-masterwork-image"
+                        onError={fallbackWeaponIconOnError}
                       />
                     )}
 

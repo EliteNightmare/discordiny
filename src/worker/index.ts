@@ -13,6 +13,7 @@ import { Hono } from "hono";
 import { globalChecklistTables, readGlobalDetections, findGlobalDetection, commitGlobalScan, readGlobalVariants, pgcrDifficulty, type GlobalDetection } from "./bungie-detections";
 import { readWeaponSummary } from "./game/weapon-summary";
 import { sourceWeaponCatalog, allWeaponCatalog } from "./game/weapon-catalog";
+import { readPoolOwnership } from "./game/weapon-ownership";
 import { registerArticleRoutes } from "./articles.routes";
 import { registerAdminAssetRoutes } from "./admin-assets.routes";
 import { registerBetaRoutes } from "./beta.routes";
@@ -663,9 +664,7 @@ app.post("/api/events/operation-cleanse/nanite-break/encounters/:id/clear", asyn
     if (Math.random() < weaponChance) {
       const catalog = await sourceWeaponCatalog(c,"opnb","lower");
 
-      const owned = await c.env.DB.prepare(`
-        SELECT weapon_name FROM player_weapons WHERE user_id = ?
-      `).bind(user.user_id).all() as { results?: Array<{ weapon_name: string }> };
+      const owned = await readPoolOwnership(c.env.DB, user.user_id, catalog.results, "catalog");
 
       const ownedNames = new Set((owned.results ?? []).map((row) => row.weapon_name.toLowerCase()));
       const available = (catalog.results ?? []).filter((row) => !ownedNames.has(row.name.toLowerCase()));
@@ -3751,19 +3750,7 @@ app.get("/api/game/weapons", async (c) => {
   /*
    * Load the current player's owned weapons.
    */
-  const owned = await c.env.DB
-    .prepare(
-      `SELECT
-         weapon_name,
-         masterwork
-       FROM player_weapons
-       WHERE user_id = ?`
-    )
-    .bind(session.user_id)
-    .all<{
-      weapon_name: string;
-      masterwork: number;
-    }>();
+  const owned = await readPoolOwnership(c.env.DB, session.user_id, catalog.results, "vault");
 
   /*
    * Map owned weapon names for fast lookup.
@@ -4578,9 +4565,7 @@ app.post("/api/game/explore/claim", async (c) => {
   const destinationSource = profile.zone.trim().toLowerCase();
   const weaponCatalog = await sourceWeaponCatalog(c,destinationSource,"trim-lower");
 
-  const ownedWeapons = await c.env.DB.prepare(
-    `SELECT weapon_name FROM player_weapons WHERE user_id = ?`,
-  ).bind(session.user_id).all<{ weapon_name: string }>();
+  const ownedWeapons = await readPoolOwnership(c.env.DB, session.user_id, weaponCatalog.results);
 
   const ownedNames = new Set((ownedWeapons.results ?? []).map(w => w.weapon_name.trim().toLowerCase()));
   const baseName = (name: string) => name.replace(/\s*\(Adept\)\s*$/i, "").trim();
@@ -6888,21 +6873,7 @@ app.get("/api/game/weapons", async (c) => {
 
   const catalog = await sourceWeaponCatalog(c,source);
 
-  const owned = await c.env.DB
-    .prepare(
-      `
-        SELECT
-          weapon_name,
-          masterwork
-        FROM player_weapons
-        WHERE user_id = ?
-      `,
-    )
-    .bind(session.user_id)
-    .all<{
-      weapon_name: string;
-      masterwork: number;
-    }>();
+  const owned = await readPoolOwnership(c.env.DB, session.user_id, catalog.results, "catalog");
 
   return c.json({
     authenticated: true,
@@ -7375,19 +7346,7 @@ app.post(
 
     const catalog = await sourceWeaponCatalog(c,pending.weapon_source);
 
-    const owned =
-      await c.env.DB
-        .prepare(
-          `SELECT weapon_name
-           FROM player_weapons
-           WHERE user_id = ?`,
-        )
-        .bind(
-          session.user_id,
-        )
-        .all<{
-          weapon_name: string;
-        }>();
+    const owned = await readPoolOwnership(c.env.DB, session.user_id, catalog.results);
 
     const ownedWeaponNames =
       (owned.results ?? [])
@@ -7771,19 +7730,7 @@ app.post("/api/game/activity/run", async (c) => {
        OWNED WEAPONS
     ===================================================== */
 
-    const ownedWeapons =
-      await c.env.DB
-        .prepare(
-          `SELECT weapon_name
-           FROM player_weapons
-           WHERE user_id = ?`,
-        )
-        .bind(
-          session.user_id,
-        )
-        .all<{
-          weapon_name: string;
-        }>();
+    const ownedWeapons = await readPoolOwnership(c.env.DB, session.user_id, infiltrationCatalog.results);
 
 
     const ownedWeaponNames =
@@ -8183,9 +8130,7 @@ app.post("/api/game/activity/run", async (c) => {
     }
 
     const weaponCatalog = await sourceWeaponCatalog(c,vanguardActivity.weapon_source);
-    const ownedWeapons = await c.env.DB.prepare(
-      `SELECT weapon_name FROM player_weapons WHERE user_id = ?`,
-    ).bind(session.user_id).all<{ weapon_name: string }>();
+    const ownedWeapons = await readPoolOwnership(c.env.DB, session.user_id, weaponCatalog.results);
     const ownedWeaponNames =
       (ownedWeapons.results ?? [])
         .map(
@@ -8498,11 +8443,10 @@ app.post("/api/game/activity/run", async (c) => {
       "./game/level"
     );
 
-    const [showdownSummary,showdownWeapons] = await Promise.all([
+    const [showdownSummary,showdownWeaponCatalog] = await Promise.all([
       readWeaponSummary(c.env.DB,session.user_id,VAULT_MAX_MASTERWORK),
-      c.env.DB.prepare("SELECT weapon_name FROM player_weapons WHERE user_id=?").bind(session.user_id).all<{weapon_name:string}>(),
+      sourceWeaponCatalog(c,showdownActivity.weapon_source),
     ]);
-    const showdownWeaponRows = showdownWeapons.results ?? [];
 
     const showdownArmor =
       await c.env.DB
@@ -8560,7 +8504,7 @@ app.post("/api/game/activity/run", async (c) => {
        WEAPON POOL
     ===================================================== */
 
-    const showdownWeaponCatalog = await sourceWeaponCatalog(c,showdownActivity.weapon_source);
+    const showdownWeaponRows = (await readPoolOwnership(c.env.DB, session.user_id, showdownWeaponCatalog.results)).results;
 
     const showdownOwnedWeaponNames =
       showdownWeaponRows.map(
@@ -9306,19 +9250,7 @@ app.post("/api/game/activity/run", async (c) => {
      */
     const catalog = await sourceWeaponCatalog(c,crawlSource);
 
-    const owned =
-      await c.env.DB
-        .prepare(
-          `SELECT weapon_name
-           FROM player_weapons
-           WHERE user_id = ?`,
-        )
-        .bind(
-          session.user_id,
-        )
-        .all<{
-          weapon_name: string;
-        }>();
+    const owned = await readPoolOwnership(c.env.DB, session.user_id, catalog.results);
 
     const ownedWeaponNames =
       (owned.results ?? [])
@@ -9735,11 +9667,10 @@ app.post("/api/game/activity/run", async (c) => {
     getLevelProgress,
   } = await import("./game/level");
 
-  const [weaponSummary,playerWeapons] = await Promise.all([
+  const [weaponSummary,weaponCatalog] = await Promise.all([
     readWeaponSummary(c.env.DB,session.user_id,VAULT_MAX_MASTERWORK),
-    c.env.DB.prepare("SELECT weapon_name FROM player_weapons WHERE user_id=?").bind(session.user_id).all<{weapon_name:string}>(),
+    sourceWeaponCatalog(c,activity.weapon_source),
   ]);
-  const weaponRows = playerWeapons.results ?? [];
 
   const armor =
     await c.env.DB
@@ -9833,7 +9764,7 @@ app.post("/api/game/activity/run", async (c) => {
      WEAPON POOL
   ======================================================= */
 
-  const weaponCatalog = await sourceWeaponCatalog(c,activity.weapon_source);
+  const weaponRows = (await readPoolOwnership(c.env.DB, session.user_id, weaponCatalog.results)).results;
 
   const ownedWeaponNames =
     weaponRows.map(

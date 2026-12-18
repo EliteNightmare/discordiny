@@ -1,3 +1,4 @@
+import { getWeaponImage, fallbackWeaponIconOnError } from "../lib/weaponIcons";
 import { useEffect, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import "./ActivityLootOverlay.css";
@@ -6,11 +7,9 @@ export type ActivityLootPayload = { weapons: Weapon[]; materials: Record<string,
 export type LevelProgress = { current: number; currentXp: number; nextXp: number; percentage: number };
 type Props = { loot: ActivityLootPayload; before: LevelProgress | null; onDone: () => void; durationMs?: number };
 type Entry = Props & { id: number };
-const weaponImages = import.meta.glob("../assets/icons/weapons/**/*.png", { eager:true, import:"default", query:"?url" }) as Record<string,string>;
 const materialImages = import.meta.glob("../assets/icons/{currencies,upgrade-materials,destination-materials,dungeon-materials,raid-materials}/*.png", { eager:true, import:"default", query:"?url" }) as Record<string,string>;
 const norm = (s:string) => s.toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"");
 const asset = (images:Record<string,string>,name:string) => Object.entries(images).find(([path])=>norm(path.split("/").pop()?.replace(/\.png$/i,"") ?? "")===norm(name))?.[1];
-const weaponIcon = (name:string) => asset(weaponImages,name) ?? (/\(Adept\)/i.test(name) ? asset(weaponImages,name.replace(/\s*\(Adept\)\s*$/i,"")) : undefined);
 const fmt = (n:number) => Math.max(0,Math.round(n)).toLocaleString();
 function CountingAmount({amount}:{amount:number}) {
   const [display,setDisplay]=useState(amount);
@@ -98,7 +97,7 @@ function LootBatch({entry,expire}:{entry:Entry;expire:()=>void}) {
   if(!weapons.length&&!materials.length)return null;
   return <div className="activity-loot-batch">
     {weapons.map((w,i)=><div className="activity-loot-weapon" key={`${w.name}-${i}`} style={{animationDelay:`${i*90}ms`}}>
-      <div className="activity-loot-weapon-art">{w.name&&weaponIcon(w.name)?<img src={weaponIcon(w.name)} alt=""/>:<span>✦</span>}</div>
+      <div className="activity-loot-weapon-art">{w.name&&getWeaponImage(w.name)?<img src={getWeaponImage(w.name)} onError={fallbackWeaponIconOnError} alt=""/>:<span>✦</span>}</div>
       <div className="activity-loot-weapon-details"><span>{w.adept?"ADEPT WEAPON ACQUIRED":"WEAPON ACQUIRED"}</span><strong>{w.name}</strong><small>{w.rarity??"LEGENDARY"}</small></div>
     </div>)}
     {materials.map(([name,amount],i)=><div className="activity-loot-material" key={name} style={{animationDelay:`${(weapons.length+i)*90}ms`}}>
