@@ -1,0 +1,185 @@
+import { ensureRules } from "./destiny-rules";
+
+type TrackerEnv = {
+  DB: D1Database; ACCESS_DB?: D1Database; DISCORDINY_ENV?: string;
+  DESTINY_TRACKER_TOKEN?: string; DESTINY_TRACKER_EXTERNAL?: string;
+};
+type Eligible = { membership_id:string; membership_type:number; discord_id:string; updated_at:string|null; redeemed_at:string|null };
+export type TrackerAccount = { membership:string; membership_id:string; membership_type:number; version:string; eligible_from:string };
+type Enrollment = { membership:string; version:string; eligible_from:string };
+export const TRACKER_BATCH_LIMIT = 20;
+const record = (v:unknown):v is Record<string,unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const id = (v:unknown):v is string => typeof v === "string" && /^[1-9]\d{0,19}$/.test(v);
+const hash = (v:unknown):v is string => typeof v==="string" && (v===""||v==="0"||(/^[1-9]\d{0,9}$/.test(v)&&Number(v)<=4294967295));
+const int = (v:unknown,max=2147483647):v is number => typeof v==="number"&&Number.isInteger(v)&&v>=0&&v<=max;
+const member = (v:unknown):v is string => typeof v==="string"&&/^[1-9]\d?:[1-9]\d{0,19}$/.test(v);
+const version = (v:unknown):v is string => typeof v==="string"&&/^[a-f0-9]{64}$/.test(v);
+const digest = async (value:string) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value))),b=>b.toString(16).padStart(2,"0")).join("");
+export async function trackerAuthorized(env:TrackerEnv,authorization:string|undefined){
+  const token=env.DESTINY_TRACKER_TOKEN;
+  if(env.DISCORDINY_ENV!=="beta"||!token||token.length<32||!authorization?.startsWith("Bearer ")||authorization.length>512)return false;
+  const [a,b]=await Promise.all([digest(token),digest(authorization.slice(7))]);
+  let difference=0;for(let i=0;i<a.length;i++)difference|=a.charCodeAt(i)^b.charCodeAt(i);
+  return difference===0;
+}
+
+const initialized=new WeakSet<D1Database>();
+export async function ensureTrackerTables(db:D1Database){
+  if(initialized.has(db))return;
+  // Share the existing account history tables; no destructive migration.
+  await db.batch([
+    db.prepare("CREATE TABLE IF NOT EXISTS d2_tracker_reports (membership TEXT, instance TEXT, character TEXT, mode INTEGER, period TEXT, completed INTEGER, PRIMARY KEY(membership,instance,character))"),
+    db.prepare("CREATE TABLE IF NOT EXISTS d2_tracker_sync (membership TEXT PRIMARY KEY, attempted INTEGER NOT NULL DEFAULT 0, synced INTEGER, characters INTEGER DEFAULT 0, error TEXT)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS d2_tracker_match_details (membership TEXT, instance TEXT, character TEXT, mode INTEGER, outcome TEXT, PRIMARY KEY(membership,instance,character))"),
+    db.prepare("CREATE TABLE IF NOT EXISTS d2_tracker_activity_names (hash TEXT PRIMARY KEY, name TEXT NOT NULL)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS d2_tracker_activity_refs (membership TEXT, instance TEXT, hash TEXT, PRIMARY KEY(membership,instance))"),
+    db.prepare(`CREATE TABLE IF NOT EXISTS d2_external_tracker_accounts (
+      membership TEXT PRIMARY KEY, version TEXT NOT NULL, eligible_from TEXT NOT NULL,
+      attempted INTEGER, synced INTEGER, characters INTEGER NOT NULL DEFAULT 0, error TEXT)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS d2_external_tracker_evidence (
+      membership TEXT NOT NULL, instance TEXT NOT NULL, character TEXT NOT NULL, version TEXT NOT NULL,
+      period TEXT NOT NULL, eligible_from TEXT NOT NULL, completed INTEGER NOT NULL, fresh INTEGER,
+      reference_hash TEXT NOT NULL, director_hash TEXT NOT NULL, mode INTEGER NOT NULL, tier INTEGER,
+      display_mode INTEGER NOT NULL, outcome TEXT, name_hash TEXT, activity_name TEXT, received_at TEXT NOT NULL,
+      PRIMARY KEY(membership,instance)) WITHOUT ROWID`),
+    db.prepare("CREATE INDEX IF NOT EXISTS d2_external_tracker_latest ON d2_external_tracker_evidence(received_at DESC)"),
+    db.prepare(`CREATE TRIGGER IF NOT EXISTS d2_external_tracker_history AFTER INSERT ON d2_external_tracker_evidence BEGIN
+      INSERT INTO d2_tracker_reports(membership,instance,character,mode,period,completed)
+        VALUES(NEW.membership,NEW.instance,NEW.character,NEW.display_mode,NEW.period,NEW.completed)
+        ON CONFLICT(membership,instance,character) DO UPDATE SET mode=excluded.mode,period=excluded.period,completed=excluded.completed;
+      INSERT INTO d2_tracker_match_details(membership,instance,character,mode,outcome)
+        VALUES(NEW.membership,NEW.instance,NEW.character,NEW.display_mode,NEW.outcome)
+        ON CONFLICT(membership,instance,character) DO UPDATE SET mode=excluded.mode,outcome=excluded.outcome;
+      INSERT OR IGNORE INTO d2_tracker_activity_names(hash,name)
+        SELECT NEW.name_hash,NEW.activity_name WHERE NEW.name_hash IS NOT NULL AND NEW.activity_name IS NOT NULL;
+      INSERT INTO d2_tracker_activity_refs(membership,instance,hash)
+        SELECT NEW.membership,NEW.instance,NEW.name_hash WHERE NEW.name_hash IS NOT NULL AND NEW.activity_name IS NOT NULL
+        ON CONFLICT(membership,instance) DO UPDATE SET hash=excluded.hash;
+    END`),
+  ]);
+  initialized.add(db);
+}
+
+// Access is derived from the production invitation registry but only Beta's
+// D1 receives writes. OAuth access tokens, Discord IDs and names never leave the Worker.
+export async function eligibleTrackerAccounts(env:TrackerEnv):Promise<TrackerAccount[]|null>{
+  if(env.DISCORDINY_ENV!=="beta"||!env.ACCESS_DB)return null;
+  const registry=env.ACCESS_DB;
+  const setting=await registry.prepare("SELECT enabled FROM beta_settings WHERE id=1").first<{enabled:number}>();
+  if(setting?.enabled!==1)return null;
+  // Start with the small invitation registry rather than scanning all production
+  // Bungie links. Read only the corresponding Beta users and enrollments.
+  const {results}=await registry.prepare(`WITH allowed AS (
+    SELECT u.id,u.discord_id,(SELECT MAX(i.redeemed_at) FROM beta_invites i WHERE i.redeemed_by_discord_id=u.discord_id) AS redeemed_at
+      FROM users u WHERE u.id=1
+    UNION ALL
+    SELECT u.id,u.discord_id,MAX(i.redeemed_at) FROM beta_invites i JOIN users u ON u.discord_id=i.redeemed_by_discord_id
+      WHERE u.id<>1 GROUP BY u.id,u.discord_id
+  ) SELECT CAST(b.membership_id AS TEXT) AS membership_id,b.membership_type,a.discord_id,b.updated_at,a.redeemed_at
+    FROM allowed a JOIN bungie_accounts b ON b.user_id=a.id`).all<Eligible>();
+  const db=env.DB;
+  await ensureTrackerTables(db);
+  const candidates=results.filter(a=>id(a.membership_id)&&int(a.membership_type,99)&&a.membership_type>0);
+  const wanted=[...new Set(candidates.map(a=>a.discord_id))];
+  const localIds=new Set<string>();
+  for(let i=0;i<wanted.length;i+=90){
+    const chunk=wanted.slice(i,i+90);
+    for(const row of (await db.prepare("SELECT discord_id FROM users WHERE discord_id IN ("+chunk.map(()=>"?").join(",")+")").bind(...chunk).all<{discord_id:string}>()).results)localIds.add(row.discord_id);
+  }
+  const eligible=candidates.filter(a=>localIds.has(a.discord_id));
+  const membershipKeys=[...new Set(eligible.map(a=>a.membership_type+":"+a.membership_id))];
+  const existing=new Map<string,Enrollment>();
+  for(let i=0;i<membershipKeys.length;i+=90){
+    const chunk=membershipKeys.slice(i,i+90);
+    for(const row of (await db.prepare("SELECT membership,version,eligible_from FROM d2_external_tracker_accounts WHERE membership IN ("+chunk.map(()=>"?").join(",")+")").bind(...chunk).all<Enrollment>()).results)existing.set(row.membership,row);
+  }
+  const now=new Date().toISOString();
+  const accounts:TrackerAccount[]=[];
+  for(const a of eligible){
+    const membership=a.membership_type+":"+a.membership_id;
+    const v=await digest(JSON.stringify([membership,a.discord_id,a.updated_at,a.redeemed_at]));
+    let enrollment=existing.get(membership);
+    if(enrollment?.version!==v){
+      // A new enrollment or re-link starts a new prospective eligibility window.
+      // Concurrent first polls cannot move that window forward.
+      await db.prepare(`INSERT INTO d2_external_tracker_accounts(membership,version,eligible_from) VALUES(?,?,?)
+        ON CONFLICT(membership) DO UPDATE SET version=excluded.version,eligible_from=excluded.eligible_from,
+        attempted=NULL,synced=NULL,characters=0,error=NULL WHERE version<>excluded.version`).bind(membership,v,now).run();
+      enrollment=await db.prepare("SELECT membership,version,eligible_from FROM d2_external_tracker_accounts WHERE membership=?").bind(membership).first<Enrollment>()??undefined;
+    }
+    if(enrollment?.version===v)accounts.push({membership,membership_id:a.membership_id,membership_type:a.membership_type,version:v,eligible_from:enrollment.eligible_from});
+  }
+  return accounts;
+}
+
+export type Evidence = {membership:string;version:string;instance:string;character:string;period:string;completed:boolean;fresh:boolean|null;
+  reference_hash:string;director_hash:string;mode:number;tier:number|null;display_mode:number;outcome:"Victory"|"Defeat"|null;name_hash:string|null;activity_name:string|null};
+export type SyncStatus = {membership:string;version:string;characters:number;success:boolean;error:string|null};
+export function parseEvidence(v:unknown):Evidence|null{
+  if(!record(v)||!member(v.membership)||!version(v.version)||!id(v.instance)||!id(v.character)||
+    typeof v.period!=="string"||!/^\d{4}-\d{2}-\d{2}T/.test(v.period)||!Number.isFinite(Date.parse(v.period))||Date.parse(v.period)>Date.now()+300000||
+    typeof v.completed!=="boolean"||(v.fresh!==null&&typeof v.fresh!=="boolean")||
+    !hash(v.reference_hash)||!hash(v.director_hash)||!int(v.mode)||!(v.tier===null||int(v.tier))||!int(v.display_mode)||
+    !(v.outcome===null||v.outcome==="Victory"||v.outcome==="Defeat")||
+    !(v.name_hash===null||(hash(v.name_hash)&&v.name_hash!==""&&v.name_hash!=="0"&&[v.reference_hash,v.director_hash].includes(v.name_hash)))||
+    !(v.activity_name===null||(typeof v.activity_name==="string"&&v.activity_name.trim().length>0&&v.activity_name.length<=300))||
+    (v.name_hash===null)!==(v.activity_name===null))return null;
+  return {...v,period:new Date(v.period).toISOString()} as Evidence;
+}
+export function parseSync(v:unknown):SyncStatus|null{
+  if(!record(v)||!member(v.membership)||!version(v.version)||!int(v.characters,20)||typeof v.success!=="boolean"||
+    !(v.error===null||(typeof v.error==="string"&&v.error.length<=300)))return null;
+  return v as SyncStatus;
+}
+
+export async function ingestTracker(env:TrackerEnv,reports:Evidence[],statuses:SyncStatus[]){
+  const accounts=await eligibleTrackerAccounts(env);
+  if(!accounts)return null;
+  const allowed=new Map(accounts.map(a=>[a.membership,a]));
+  const writes:D1PreparedStatement[]=[];
+  const now=Date.now(),received=new Date(now).toISOString();
+  const keys:string[]=[];
+  const rejected:string[]=[];
+  for(const r of reports){
+    const key=r.membership+":"+r.instance;
+    const a=allowed.get(r.membership);
+    if(a?.version!==r.version){rejected.push(key);continue;}
+    keys.push(key);
+    // The trigger populates legacy account history once per membership/PGCR.
+    // The unique key also makes retries after a lost response harmless.
+    writes.push(env.DB.prepare(`INSERT OR IGNORE INTO d2_external_tracker_evidence
+      (membership,instance,character,version,period,eligible_from,completed,fresh,reference_hash,director_hash,mode,tier,display_mode,outcome,name_hash,activity_name,received_at)
+      SELECT ?,?,?,?,?,eligible_from,?,?,?,?,?,?,?,?,?,?,? FROM d2_external_tracker_accounts
+      WHERE membership=? AND version=?`)
+      .bind(r.membership,r.instance,r.character,r.version,r.period,r.completed?1:0,r.fresh===null?null:r.fresh?1:0,
+        r.reference_hash,r.director_hash,r.mode,r.tier,r.display_mode,r.outcome,r.name_hash,r.activity_name,received,r.membership,r.version));
+  }
+  for(const s of statuses){
+    if(allowed.get(s.membership)?.version!==s.version)continue;
+    writes.push(env.DB.prepare(`UPDATE d2_external_tracker_accounts SET attempted=?,synced=CASE WHEN ?=1 THEN ? ELSE synced END,
+      characters=?,error=? WHERE membership=? AND version=?`).bind(now,s.success?1:0,now,s.characters,s.error,s.membership,s.version));
+  }
+  if(writes.length)await env.DB.batch(writes);
+  return {accepted:keys,rejected,payoutsEnabled:false};
+}
+
+export async function trackerStatus(env:TrackerEnv){
+  await ensureTrackerTables(env.DB);
+  await ensureRules(env.DB);
+  const accounts=await env.DB.prepare("SELECT membership,eligible_from,attempted,synced,characters,error FROM d2_external_tracker_accounts ORDER BY attempted DESC LIMIT 100").all();
+  const recent=await env.DB.prepare(`SELECT e.membership,e.instance,e.period,e.activity_name,e.mode,e.tier,e.completed,e.fresh,e.received_at,
+    r.name AS rule_name,r.difficulty,r.category,r.activity_id,r.multiplier,r.rolls,
+    CASE WHEN e.period<e.eligible_from THEN 'history_only'
+      WHEN e.completed<>1 THEN 'incomplete'
+      WHEN e.tier IS NULL THEN 'unknown_difficulty'
+      WHEN r.id IS NULL THEN 'unmapped'
+      WHEN r.fresh=1 AND e.fresh IS NULL THEN 'fresh_unknown'
+      WHEN r.fresh=1 AND e.fresh<>1 THEN 'checkpoint'
+      ELSE 'eligible_preview' END AS review
+    FROM d2_external_tracker_evidence e
+    LEFT JOIN d2_grouped_reward_signatures s ON s.reference_hash=e.reference_hash AND s.director_hash=e.director_hash AND s.mode=e.mode AND s.tier=e.tier
+    LEFT JOIN d2_grouped_reward_rules r ON r.id=s.rule_id
+    ORDER BY e.received_at DESC,e.instance DESC LIMIT 30`).all();
+  return {configured:!!env.DESTINY_TRACKER_TOKEN&&env.DESTINY_TRACKER_TOKEN.length>=32,
+    externalOnly:env.DESTINY_TRACKER_EXTERNAL==="1",payoutsEnabled:false,accounts:accounts.results,recent:recent.results};
+}

@@ -1,0 +1,5 @@
+tracker.env
+*.sqlite3
+*.sqlite3-*
+*.sqlite3.lock
+__pycache__/

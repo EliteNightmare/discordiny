@@ -1,0 +1,105 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {registerHooks} from "node:module";
+const hooks=registerHooks({resolve(specifier,context,next){
+  if(["./activities","./destiny-links","./destiny-rules","../bungie-detections"].includes(specifier)&&context.parentURL?.includes("/worker/game/"))return next(specifier+".ts",context);
+  return next(specifier,context);
+}});
+const {trackerAuthorized,eligibleTrackerAccounts,parseEvidence,parseSync,ingestTracker,trackerStatus}=await import("../src/worker/game/external-tracker.ts");
+const {ensureRules}=await import("../src/worker/game/destiny-rules.ts");
+hooks.deregister();
+function adapter(sql){
+  return {prepare(query){return {args:[],bind(...args){this.args=args;return this;},
+    async run(){return sql.prepare(query).run(...this.args);},async all(){return {results:sql.prepare(query).all(...this.args).map(r=>({...r}))};},
+    async first(){return (await this.all()).results[0]??null;},async execute(){return query.startsWith("SELECT")?this.all():this.run();}};},
+    async batch(statements){sql.exec("BEGIN");try{const results=[];for(const statement of statements)results.push(await statement.execute());sql.exec("COMMIT");return results;}catch(e){sql.exec("ROLLBACK");throw e;}}};
+}
+function fixture(){
+ const sql=new DatabaseSync(":memory:"),access=new DatabaseSync(":memory:");
+ sql.exec("CREATE TABLE users(discord_id TEXT); INSERT INTO users VALUES('owner'),('invited'),('not-invited');");
+ access.exec(`CREATE TABLE users(id INTEGER PRIMARY KEY,discord_id TEXT); INSERT INTO users VALUES(1,'owner'),(2,'invited'),(3,'not-invited'),(4,'no-beta-user');
+ CREATE TABLE beta_settings(id INTEGER PRIMARY KEY,enabled INTEGER); INSERT INTO beta_settings VALUES(1,1);
+ CREATE TABLE beta_invites(redeemed_by_discord_id TEXT,redeemed_at TEXT); INSERT INTO beta_invites VALUES('invited','2026-01-01'),('no-beta-user','2026-01-01');
+ CREATE TABLE bungie_accounts(user_id INTEGER,membership_id TEXT,membership_type INTEGER,updated_at TEXT,access_token TEXT);
+ INSERT INTO bungie_accounts VALUES(1,'1234567890123456789',3,'2026-01-01','PRIVATE_TOKEN'),(2,'234',2,'2026-01-01','PRIVATE_TOKEN'),(3,'345',3,'2026-01-01','PRIVATE_TOKEN'),(4,'456',3,'2026-01-01','PRIVATE_TOKEN');`);
+ const env={DISCORDINY_ENV:"beta",DESTINY_TRACKER_TOKEN:"x".repeat(64),DB:adapter(sql),ACCESS_DB:adapter(access)};
+ return {sql,access,env};
+}
+test("service secret is separate, fails closed, and roster only includes eligible linked Beta users",async()=>{
+ const {env,sql,access}=fixture();
+ assert.equal(await trackerAuthorized({...env,DISCORDINY_ENV:"production"},"Bearer "+env.DESTINY_TRACKER_TOKEN),false);
+ assert.equal(await trackerAuthorized(env,"Bearer wrong"),false);
+ assert.equal(await trackerAuthorized(env,"Bearer "+env.DESTINY_TRACKER_TOKEN),true);
+ assert.equal(await trackerAuthorized({...env,DESTINY_TRACKER_TOKEN:undefined},"Bearer x"),false);
+ const a=await eligibleTrackerAccounts(env);
+ assert.equal(a.length,2);
+ assert.equal(JSON.stringify(a).includes("PRIVATE_TOKEN"),false);
+ assert.equal(JSON.stringify(a).includes("discord_id"),false);
+ assert.deepEqual(await eligibleTrackerAccounts(env),a);
+ access.exec("UPDATE beta_settings SET enabled=0");
+ assert.equal(await eligibleTrackerAccounts(env),null);
+ assert.equal(access.prepare("SELECT COUNT(*) AS n FROM bungie_accounts").get().n,4);
+ sql.close();access.close();
+});
+
+test("idempotent PGCR ingestion, strict difficulty/fresh preview, stale relink and revoked membership",async()=>{
+ const {env,sql,access}=fixture();
+ const a=(await eligibleTrackerAccounts(env)).find(a=>a.membership_type===3);
+ await ensureRules(env.DB);
+ sql.exec(`INSERT INTO d2_grouped_reward_rules VALUES('rule','Garden','Master','raid','garden',2,2,1,'today');
+ INSERT INTO d2_grouped_reward_signatures VALUES('123','456',4,3,'rule')`);
+ const evidence={membership:a.membership,version:a.version,instance:"11111",character:"55555",period:new Date(Date.now()+1000).toISOString(),
+ completed:true,fresh:true,reference_hash:"123",director_hash:"456",mode:4,tier:3,display_mode:4,outcome:null,name_hash:"123",activity_name:"Garden"};
+ assert.ok(parseEvidence(evidence));
+ assert.equal(parseEvidence({...evidence,instance:9007199254740994}),null);
+ assert.equal(parseEvidence({...evidence,fresh:1}),null);
+ assert.equal(parseEvidence({...evidence,period:"invalid"}),null);
+ assert.equal(parseEvidence({...evidence,name_hash:"999"}),null);
+ assert.ok(parseSync({membership:a.membership,version:a.version,characters:3,success:true,error:null}));
+ const reports=[evidence,{...evidence,instance:"11112",fresh:false},{...evidence,instance:"11113",fresh:null},{...evidence,instance:"11114",tier:null},{...evidence,instance:"11115",director_hash:"999",name_hash:"123"},{...evidence,instance:"11116",period:"2025-01-01T00:00:00.000Z"},{...evidence,instance:"11117",completed:false}];
+ const submit=await ingestTracker(env,reports,[{membership:a.membership,version:a.version,characters:3,success:true,error:null}]);
+ assert.equal(submit.accepted.length,7);
+ assert.equal(submit.payoutsEnabled,false);
+ await ingestTracker(env,reports,[]);
+ assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM d2_external_tracker_evidence").get().n,7);
+ assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM d2_tracker_reports").get().n,7);
+ assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM d2_tracker_match_details").get().n,7);
+ const preview=await trackerStatus(env);
+ assert.deepEqual(new Map(preview.recent.map(r=>[r.instance,r.review])),new Map([
+  ["11111","eligible_preview"],["11112","checkpoint"],["11113","fresh_unknown"],["11114","unknown_difficulty"],["11115","unmapped"],["11116","history_only"],["11117","incomplete"]]));
+ assert.equal(preview.payoutsEnabled,false);
+ access.exec("UPDATE bungie_accounts SET updated_at='2026-02-01' WHERE user_id=1");
+ const stale=await ingestTracker(env,[{...evidence,instance:"22222"}],[]);
+ assert.deepEqual(stale.rejected,[a.membership+":22222"]);
+ const invited=(await eligibleTrackerAccounts(env)).find(a=>a.membership_type===2);
+ access.exec("DELETE FROM beta_invites WHERE redeemed_by_discord_id='invited'");
+ const revoked=await ingestTracker(env,[{...evidence,membership:invited.membership,version:invited.version,instance:"33333"}],[]);
+ assert.equal(revoked.rejected.length,1);
+ assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM d2_external_tracker_evidence").get().n,7);
+ sql.close();access.close();
+});
+
+test("Hono intake rejects unauthorized and malformed requests before database mutation",async()=>{
+ const hook=registerHooks({resolve(specifier,context,next){
+   if(specifier==="./game/external-tracker"&&context.parentURL?.includes("/worker/tracker.routes"))return next(specifier+".ts",context);
+   return next(specifier,context);
+ }});
+ const {registerTrackerRoutes}=await import("../src/worker/tracker.routes.ts");
+ hook.deregister();
+ const {Hono}=await import("hono");
+ const app=new Hono();registerTrackerRoutes(app);
+ const {env,sql,access}=fixture();
+ const url="https://beta.discordiny.com/api/tracker/v1/";
+ assert.equal((await app.request(url+"accounts",{},env)).status,401);
+ const headers={Authorization:"Bearer "+env.DESTINY_TRACKER_TOKEN,"Content-Type":"application/json"};
+ assert.equal((await app.request(url+"accounts",{headers},{...env,DISCORDINY_ENV:"production"})).status,404);
+ assert.equal((await app.request(url+"ingest",{method:"POST",headers,body:JSON.stringify({reports:[{}],statuses:[]})},env)).status,400);
+ assert.equal((await app.request(url+"accounts",{headers},env)).status,200);
+ const over={reports:Array(21).fill({}),statuses:[]};
+ assert.equal((await app.request(url+"ingest",{method:"POST",headers,body:JSON.stringify(over)},env)).status,400);
+ access.exec("UPDATE beta_settings SET enabled=0");
+ assert.equal((await app.request(url+"accounts",{headers},env)).status,403);
+ assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM d2_external_tracker_evidence").get().n,0);
+ sql.close();access.close();
+});

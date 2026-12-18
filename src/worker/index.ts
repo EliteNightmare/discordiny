@@ -2,6 +2,8 @@ declare global {
   interface Env {
     DISCORD_CLIENT_SECRET: string;
     BUNGIE_API_KEY: string;
+    DESTINY_TRACKER_TOKEN?: string;
+    DESTINY_TRACKER_EXTERNAL?: string;
     DB: D1Database;
     ACCESS_DB?: D1Database;
     DISCORDINY_ENV?: string;
@@ -10,6 +12,8 @@ declare global {
 }
 
 import { Hono } from "hono";
+import { registerTrackerRoutes } from "./tracker.routes";
+import { ensureTrackerTables, trackerStatus } from "./game/external-tracker";
 import { globalChecklistTables, readGlobalDetections, findGlobalDetection, commitGlobalScan, readGlobalVariants, pgcrDifficulty, type GlobalDetection } from "./bungie-detections";
 import { readWeaponSummary } from "./game/weapon-summary";
 import { sourceWeaponCatalog, allWeaponCatalog } from "./game/weapon-catalog";
@@ -99,6 +103,8 @@ const betaOwnerRequests = new WeakSet<Request>();
 app.use("/api/*", async (c, next) => {
   if (c.env.DISCORDINY_ENV !== "beta") return next();
   const path = c.req.path;
+  // The two service endpoints have their own secret authentication.
+  if ((path === "/api/tracker/v1/accounts" && c.req.method==="GET") || (path === "/api/tracker/v1/ingest" && c.req.method==="POST")) return next();
   if (path.startsWith("/api/bungie/") && !["/api/bungie/tracker","/api/bungie/me"].includes(path)) return c.json({ error: "Bungie linking is not yet supported on beta" }, 403);
   if (path === "/api/auth/login" || path === "/api/auth/callback" ||
       path === "/api/auth/logout" || path === "/api/auth/me" ||
@@ -127,6 +133,13 @@ app.use("/api/*", async (c, next) => {
   return next();
 });
 
+
+registerTrackerRoutes(app);
+app.get("/api/dev/destiny-tracker/status",async c=>{
+  if(c.env.DISCORDINY_ENV!=="beta"||!betaOwnerRequests.has(c.req.raw))return c.json({error:"Developer access required"},403);
+  c.header("Cache-Control","no-store");
+  return c.json(await trackerStatus(c.env));
+});
 
 /* Read-only Armory assets from the shared R2 binding. */
 app.get("/api/game/armory/icons", async c => {
@@ -2720,12 +2733,17 @@ app.get("/api/bungie/tracker",async c=>{
  const user=await getTerminalUser(c);if(!user)return c.json({error:"Not authenticated"},401);
  const account=await trackerAccount(c.env,user);if(!account)return c.json({linked:false});
  const db=c.env.DB;
+ if(c.env.DISCORDINY_ENV==="beta")await ensureTrackerTables(db);
+ else {
  await db.prepare("CREATE TABLE IF NOT EXISTS d2_tracker_reports (membership TEXT, instance TEXT, character TEXT, mode INTEGER, period TEXT, completed INTEGER, PRIMARY KEY(membership,instance,character))").run();
  await db.prepare("CREATE TABLE IF NOT EXISTS d2_tracker_sync (membership TEXT PRIMARY KEY, attempted INTEGER NOT NULL DEFAULT 0, synced INTEGER, characters INTEGER DEFAULT 0, error TEXT)").run();
  await db.prepare("CREATE TABLE IF NOT EXISTS d2_tracker_match_details (membership TEXT, instance TEXT, character TEXT, mode INTEGER, outcome TEXT, PRIMARY KEY(membership,instance,character))").run();
  await db.prepare("CREATE TABLE IF NOT EXISTS d2_tracker_activity_names (hash TEXT PRIMARY KEY, name TEXT NOT NULL)").run();
  await db.prepare("CREATE TABLE IF NOT EXISTS d2_tracker_activity_refs (membership TEXT, instance TEXT, hash TEXT, PRIMARY KEY(membership,instance))").run();
+ }
  const membership=account.membership_type+":"+account.membership_id,now=Date.now();
+ const external=c.env.DISCORDINY_ENV==="beta"&&c.env.DESTINY_TRACKER_EXTERNAL==="1";
+ if(!external){
  await db.prepare("INSERT OR IGNORE INTO d2_tracker_sync(membership) VALUES(?)").bind(membership).run();
  const lock=await db.prepare("UPDATE d2_tracker_sync SET attempted=? WHERE membership=? AND attempted<=?").bind(now,membership,now-60000).run();
  if(lock.meta.changes){let stage="profile";let discovered=0, unmatched=0, missingNames=0;let nameError="";try{
@@ -2780,7 +2798,10 @@ app.get("/api/bungie/tracker",async c=>{
  }
  await db.prepare("UPDATE d2_tracker_sync SET synced=?,characters=?,error=? WHERE membership=?").bind(Date.now(),characters.length,discovered===0?"Bungie returned no activity history for this membership.":[unmatched?unmatched+" reports lacked matching completion data.":"",missingNames?missingNames+" activity names unresolved: "+nameError:""].filter(Boolean).join(" ")||null,membership).run();
  }catch(error){await db.prepare("UPDATE d2_tracker_sync SET error=? WHERE membership=?").bind(stage+": "+(error instanceof Error?error.message:"Unknown error")+" (history records found: "+discovered+")",membership).run();}}
- const state=await db.prepare("SELECT synced,characters,error FROM d2_tracker_sync WHERE membership=?").bind(membership).first();
+ }
+ const state=external
+   ?await db.prepare("SELECT synced,characters,error FROM d2_external_tracker_accounts WHERE membership=?").bind(membership).first()
+   :await db.prepare("SELECT synced,characters,error FROM d2_tracker_sync WHERE membership=?").bind(membership).first();
  const count=await db.prepare("SELECT COUNT(DISTINCT instance) AS total FROM d2_tracker_reports WHERE membership=?").bind(membership).first<{total:number}>();
  const recent=await db.prepare("SELECT r.instance,COALESCE(d.mode,r.mode) AS mode,r.period,r.completed,d.outcome,n.name AS activity_name FROM d2_tracker_reports r LEFT JOIN d2_tracker_match_details d ON d.membership=r.membership AND d.instance=r.instance AND d.character=r.character LEFT JOIN d2_tracker_activity_refs ar ON ar.membership=r.membership AND ar.instance=r.instance LEFT JOIN d2_tracker_activity_names n ON n.hash=ar.hash WHERE r.membership=? GROUP BY r.instance ORDER BY r.period DESC LIMIT 20").bind(membership).all();
  return c.json({linked:true,state,total:count?.total??0,recent:recent.results});

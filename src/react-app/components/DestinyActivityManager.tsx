@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import BungieApi, { bungieSignatureKey, type BungieGroupChoice, type BungieSignature } from "../pages/BungieApi";
 import { difficultyOptions } from "../lib/destinyDifficulty";
 import "./DestinyActivityManager.css";
+import DestinyTrackerStatus from "./DestinyTrackerStatus";
 
 type Category="infiltration"|"showdown"|"crawl"|"dungeon"|"raid"|"daily_showdown";
 const LABELS:Record<Category,string>={infiltration:"Infiltration",showdown:"Showdown",crawl:"Crawl",dungeon:"Dungeon",raid:"Raid",daily_showdown:"Daily Showdown"};
@@ -25,7 +26,7 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null),editor=useRef<HTMLElement>(null);
  const [config,setConfig]=useState<Config|null>(null);
  const [error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false);
- const [tab,setTab]=useState<"browse"|"saved"|"legacy">("browse");
+ const [tab,setTab]=useState<"browse"|"saved"|"legacy"|"tracker">("browse");
  const [savedCategory,setSavedCategory]=useState<Category|"all">("all");
  const [draft,setDraft]=useState<ActivityDraft|null>(null),[search,setSearch]=useState(""),[legacyHash,setLegacyHash]=useState<string|undefined>(),[legacySeed,setLegacySeed]=useState<Legacy|null>(null);
  useEffect(()=>{
@@ -111,9 +112,10 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  <button type="button" aria-pressed={tab==="browse"} onClick={()=>chooseTab("browse")} disabled={busy}>Activity groups</button>
  <button type="button" aria-pressed={tab==="saved"} onClick={()=>chooseTab("saved")} disabled={busy}>Saved activities ({savedGroups.length})</button>
  <button type="button" aria-pressed={tab==="legacy"} onClick={()=>chooseTab("legacy")} disabled={busy}>Legacy review ({config.legacyMappings.length})</button>
+ <button type="button" aria-pressed={tab==="tracker"} onClick={()=>chooseTab("tracker")} disabled={busy}>Python tracker</button>
  </nav>
- <p className="destiny-link-muted">Choose an activity once, then set the rewards for its individual difficulties. Vanguard and Exploration are deferred.</p>
- {draft&&<section ref={editor} className="destiny-link-editor" aria-label="Configure activity and difficulty rewards">
+ {tab==="tracker"?<DestinyTrackerStatus/>:<p className="destiny-link-muted">Choose an activity once, then set the rewards for its individual difficulties. Vanguard and Exploration are deferred.</p>}
+ {draft&&tab!=="tracker"&&<section ref={editor} className="destiny-link-editor" aria-label="Configure activity and difficulty rewards">
  <h3>{draft.name||"Configure activity"}</h3>
  <div className="destiny-link-fields">
  <label>Activity group<input maxLength={300} value={draft.name} disabled={busy} onChange={e=>patch({name:e.target.value})}/></label>

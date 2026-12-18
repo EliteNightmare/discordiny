@@ -22,7 +22,7 @@ export function parseRule(body:unknown):Rule|null{
   return {id:id??crypto.randomUUID(),name:name.trim(),difficulty:difficulty.trim(),category:rewards.category,activityId,multiplier:rewards.multiplier,rolls:rewards.rolls,fresh:rewards.fresh,signatures};
 }
 const ready=new WeakSet<D1Database>();
-async function ensureRules(db:D1Database){
+export async function ensureRules(db:D1Database){
   if(ready.has(db))return;
   await db.batch([
     db.prepare(`CREATE TABLE IF NOT EXISTS d2_grouped_reward_rules (
