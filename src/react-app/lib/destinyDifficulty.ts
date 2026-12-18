@@ -1,0 +1,32 @@
+// Difficulty names are derived from explicit Bungie display text, never from
+// a universal numeric tier-to-difficulty conversion.
+type Display={name?:string;description?:string};
+export type DifficultyDefinition={displayProperties?:Display;originalDisplayProperties?:Display;selectionScreenDisplayProperties?:Display};
+const names:Record<string,string>={standard:"Standard",normal:"Normal",advanced:"Advanced",expert:"Expert",master:"Master",grandmaster:"Grandmaster",legend:"Legend",legendary:"Legendary",hero:"Hero",adept:"Adept",ultimate:"Ultimate",contest:"Contest",challenging:"Challenging",easy:"Easy"};
+const labelPattern="standard|normal|advanced|expert|master|grandmaster|legend|legendary|hero|adept|ultimate|contest|challenging|easy";
+const exact=new RegExp("^("+labelPattern+")(?: difficulty| mode)?$","i");
+const suffix=new RegExp("(?:[:–—-]\\s*|\\(\\s*)("+labelPattern+")(?: difficulty| mode)?\\)?$","i");
+function explicit(value:string|undefined){
+ const text=value?.trim()??"";
+ const match=exact.exec(text)??suffix.exec(text);
+ return match?names[match[1].toLowerCase()]:undefined;
+}
+function fromDefinition(def:DifficultyDefinition|undefined){
+ if(!def)return undefined;
+ return explicit(def.selectionScreenDisplayProperties?.name)??explicit(def.displayProperties?.name)??explicit(def.originalDisplayProperties?.name);
+}
+function normalize(name:string|undefined,category:string){
+ return name==="Normal"&&["Dungeons","Raids"].includes(category)?"Standard":name;
+}
+export function identifyDifficulty(director:DifficultyDefinition|undefined,reference:DifficultyDefinition|undefined,category:string):string|null{
+ // The Director selection-screen label describes the selected launch variant.
+ const selected=normalize(explicit(director?.selectionScreenDisplayProperties?.name),category);
+ if(selected)return selected;
+ const a=normalize(fromDefinition(director),category),b=normalize(fromDefinition(reference),category);
+ if(a&&b&&a!==b)return null;
+ return a??b??null;
+}
+export function difficultyOptions(category:string):string[]{
+ if(category==="Dungeons"||category==="Raids")return ["Standard","Master","Contest","Ultimate"];
+ return ["Normal","Advanced","Expert","Master","Grandmaster","Legendary","Ultimate"];
+}

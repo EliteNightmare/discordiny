@@ -22,7 +22,7 @@ import {
   setCookie,
 } from "hono/cookie";
 import { ACTIVITIES } from "./game/activities";
-import { readGroupedRules, parseRule, saveGroupedRule, removeGroupedRule } from "./game/destiny-rules";
+import { readGroupedRules, parseRule, saveGroupedRule, saveGroupedRules, removeGroupedRule } from "./game/destiny-rules";
 import { readDestinyLinks, validHash, validTarget, validTier, validRewards, saveDestinyMapping, removeDestinyMapping } from "./game/destiny-links";
 import {
   runEndgameActivity,
@@ -2595,13 +2595,19 @@ app.post("/api/dev/destiny-rules",async c=>{
       const rule=parseRule(body.rule);
       if(!rule)return c.json({error:"Invalid difficulty rule"},400);
       await saveGroupedRule(db,rule);
+    }else if(body.action==="save-activity"){
+      if(!Array.isArray(body.rules)||!body.rules.length||body.rules.length>15)return c.json({error:"Invalid activity group"},400);
+      const rules=body.rules.map(parseRule);
+      if(!rules.every((rule):rule is NonNullable<ReturnType<typeof parseRule>>=>rule!==null))return c.json({error:"Invalid difficulty rule"},400);
+      if(rules.some(rule=>rule.name!==rules[0].name||rule.category!==rules[0].category||rule.activityId!==rules[0].activityId))return c.json({error:"All difficulties must share the same activity link"},400);
+      await saveGroupedRules(db,rules);
     }else if(body.action==="remove"){
       if(!await removeGroupedRule(db,body.id))return c.json({error:"Invalid rule ID"},400);
     }else return c.json({error:"Unknown action"},400);
   }catch(e){
     const message=e instanceof Error?e.message:String(e);
     if(/unique constraint|SQLITE_CONSTRAINT/i.test(message))return c.json({error:"A selected signature is already linked to a different difficulty rule."},409);
-    if(message.startsWith("Unverified difficulty signature"))return c.json({error:message},409);
+    if(message.startsWith("Unverified difficulty signature")||message.startsWith("Duplicate or too many activity signatures")||message.startsWith("Invalid activity group size"))return c.json({error:message},409);
     throw e;
   }
   return c.json(await readGroupedRules(db));

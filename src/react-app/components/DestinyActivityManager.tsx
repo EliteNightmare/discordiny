@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import BungieApi, { bungieSignatureKey, type BungieGroupChoice, type BungieSignature } from "../pages/BungieApi";
+import { difficultyOptions } from "../lib/destinyDifficulty";
 import "./DestinyActivityManager.css";
 
 type Category="infiltration"|"showdown"|"crawl"|"dungeon"|"raid"|"daily_showdown";
@@ -8,59 +9,92 @@ const LABELS:Record<Category,string>={infiltration:"Infiltration",showdown:"Show
 type Rewards={multiplier:number;rolls:number;fresh:boolean};
 type Rule=Rewards&{id:string;name:string;difficulty:string;category:Category;activityId:string|null;signatures:BungieSignature[]};
 type Legacy=Rewards&{hash:string;tier:number|null;name:string;bungie_category:string;category:Category;activity_id:string|null};
-type Draft=Rewards&{id:string|null;name:string;difficulty:string;category:Category|"";activityId:string|null;signatures:BungieSignature[]};
+type DifficultyDraft=Rewards&{id:string|null;key:string;difficulty:string;signatures:BungieSignature[]};
+type ActivityDraft={name:string;sourceCategory:string;category:Category|"";activityId:string|null;difficulties:DifficultyDraft[];available:BungieSignature[]};
 type Target={id:string;name:string;source:string};
 type Config={targets:Record<Category,Target[]>;rules:Rule[];legacyMappings:Legacy[];payoutsEnabled:boolean};
 const defaults=(category:Category|""):Rewards=>({multiplier:category==="raid"?2:1,rolls:category==="raid"?2:1,fresh:category==="raid"||category==="dungeon"});
 const rewardLabel=(r:Rewards)=>r.multiplier+"× regular rewards · "+r.rolls+" weapon rolls · "+(r.fresh?"Fresh clear":"Completion");
+const keyOf=(s:BungieSignature)=>bungieSignatureKey(s);
+const unique=(values:BungieSignature[])=>[...new Map(values.map(s=>[keyOf(s),s])).values()];
+const blank=(category:Category|"",difficulty="",signatures:BungieSignature[]=[]):DifficultyDraft=>({id:null,key:crypto.randomUUID(),difficulty,signatures,...defaults(category)});
+const technicalLabel=(name:string)=>/^(?:PGCR tier \d+|Unverified difficulty|Review difficulty)$/i.test(name.trim());
+const fromRule=(r:Rule):DifficultyDraft=>({id:r.id,key:r.id,difficulty:r.difficulty,signatures:r.signatures,multiplier:r.multiplier,rolls:r.rolls,fresh:r.fresh});
 
 export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null),editor=useRef<HTMLElement>(null);
  const [config,setConfig]=useState<Config|null>(null);
  const [error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false);
  const [tab,setTab]=useState<"browse"|"saved"|"legacy">("browse");
- const [draft,setDraft]=useState<Draft|null>(null),[search,setSearch]=useState(""),[legacyHash,setLegacyHash]=useState<string|undefined>();
+ const [draft,setDraft]=useState<ActivityDraft|null>(null),[search,setSearch]=useState(""),[legacyHash,setLegacyHash]=useState<string|undefined>(),[legacySeed,setLegacySeed]=useState<Legacy|null>(null);
  useEffect(()=>{
  const el=dialog.current;if(el&&!el.open)el.showModal();
  const controller=new AbortController();
  fetch("/api/dev/destiny-rules",{signal:controller.signal}).then(async res=>{const data=await res.json();if(!res.ok)throw Error(data.error||"Unable to load rules");if(!controller.signal.aborted)setConfig(data);}).catch(e=>{if(!controller.signal.aborted)setError(String(e.message??e));});
  return()=>controller.abort();
  },[]);
- const owners=useMemo(()=>new Map((config?.rules??[]).flatMap(r=>r.signatures.map(s=>[bungieSignatureKey(s),r.id] as const))),[config]);
- const selected=useMemo(()=>new Set((draft?.signatures??[]).map(bungieSignatureKey)),[draft]);
+ const owners=useMemo(()=>new Map((config?.rules??[]).flatMap(r=>r.signatures.map(s=>[keyOf(s),r.id] as const))),[config]);
+ const linkedNames=useMemo(()=>new Set((config?.rules??[]).map(r=>r.name.toLowerCase())),[config]);
  const savedGroups=useMemo(()=>{
  const grouped=new Map<string,Rule[]>();
  for(const rule of config?.rules??[]){
- if(![rule.name,rule.difficulty,LABELS[rule.category],rule.signatures.map(bungieSignatureKey).join(" ")].join(" ").toLowerCase().includes(search.toLowerCase()))continue;
- const rules=grouped.get(rule.name)??[];rules.push(rule);grouped.set(rule.name,rules);
+ if(![rule.name,rule.difficulty,LABELS[rule.category]].join(" ").toLowerCase().includes(search.toLowerCase()))continue;
+ // Previously saved rules with different targets remain separate until the
+ // owner deliberately edits them together using the catalogue.
+ const key=JSON.stringify([rule.name,rule.category,rule.activityId]);
+ const rules=grouped.get(key)??[];rules.push(rule);grouped.set(key,rules);
  }
- return [...grouped].sort(([a],[b])=>a.localeCompare(b));
+ return [...grouped].sort(([,a],[,b])=>a[0].name.localeCompare(b[0].name));
  },[config,search]);
- function edit(next:Draft,filter?:string){setDraft(next);setTab("browse");setLegacyHash(filter);setError("");setNotice("");requestAnimationFrame(()=>editor.current?.scrollIntoView({block:"start"}));}
+ function edit(next:ActivityDraft,filter?:string){setDraft(next);setTab("browse");setLegacyHash(filter);setError("");setNotice("");requestAnimationFrame(()=>editor.current?.scrollIntoView({block:"start"}));}
  function start(choice:BungieGroupChoice){
- // Previously saved difficulty rules for the same display activity may
- // suggest the category, but the owner still approves each rule separately.
- const existing=config?.rules.find(r=>r.name===choice.name);
- const category=existing?.category??"";
- edit({id:null,name:choice.name,difficulty:choice.difficulty,category,activityId:existing?.activityId??null,...defaults(category),signatures:choice.signatures});
+ const existing=(config?.rules??[]).filter(r=>r.name.toLowerCase()===choice.name.toLowerCase());
+ const sameLink=existing.every(r=>r.category===existing[0]?.category&&r.activityId===existing[0]?.activityId);
+ const selectedExisting=sameLink?existing:[];
+ const seed=legacySeed&&legacyHash===legacySeed.hash?legacySeed:null;
+ const category=selectedExisting[0]?.category??seed?.category??"";
+ const rows=selectedExisting.map(fromRule);
+ const already=new Set(rows.flatMap(r=>r.signatures.map(keyOf)));
+ const allowed=new Set(rows.map(r=>r.id));
+ const available=unique([...choice.difficulties.flatMap(d=>d.signatures),...choice.unresolved,...rows.flatMap(r=>r.signatures)]);
+ for(const suggestion of choice.difficulties){
+ const signatures=suggestion.signatures.filter(s=>!already.has(keyOf(s))&&(!owners.has(keyOf(s))||allowed.has(owners.get(keyOf(s))!)));
+ const linked=rows.filter(r=>r.signatures.some(s=>suggestion.signatures.some(v=>keyOf(v)===keyOf(s))));
+ // Upgrade numeric-only old labels when their observed evidence has a single
+ // explicit name. Never overwrite an owner's own chosen difficulty label.
+ if(linked.length===1&&/^PGCR tier \d+$/i.test(linked[0].difficulty)&&linked[0].signatures.every(s=>suggestion.signatures.some(v=>keyOf(v)===keyOf(s))))linked[0].difficulty=suggestion.label;
+ const target=rows.find(r=>r.difficulty.toLowerCase()===suggestion.label.toLowerCase());
+ const remaining=Math.max(0,60-rows.reduce((n,r)=>n+r.signatures.length,0));
+ const accepted=signatures.length<=remaining?signatures:[];
+ if(target){target.signatures=unique([...target.signatures,...accepted]);}
+ else if(!linked.length||accepted.length)rows.push(blank(category,suggestion.label,accepted));
+ accepted.forEach(s=>already.add(keyOf(s)));
  }
- function toggle(signature:BungieSignature){
+ if(!rows.length)rows.push(blank(category));
+ if(seed&&!selectedExisting.length)for(const row of rows){row.multiplier=seed.multiplier;row.rolls=seed.rolls;row.fresh=seed.fresh;}
+ edit({name:choice.name,sourceCategory:choice.category,category,activityId:selectedExisting[0]?.activityId??seed?.activity_id??null,difficulties:rows,available:available});setLegacySeed(null);
+ if(!sameLink)setNotice("Existing links have different targets. Review them in Saved activities before consolidating.");
+ }
+ function patch(value:Partial<ActivityDraft>){setDraft(old=>old?{...old,...value}:old);}
+ function patchRow(key:string,value:Partial<DifficultyDraft>){setDraft(old=>old?{...old,difficulties:old.difficulties.map(r=>r.key===key?{...r,...value}:r)}:old);}
+ function toggle(rowKey:string,signature:BungieSignature){
  setDraft(old=>{
- if(!old)return old;
- const key=bungieSignatureKey(signature);
- if(old.signatures.some(s=>bungieSignatureKey(s)===key))return {...old,signatures:old.signatures.filter(s=>bungieSignatureKey(s)!==key)};
- if(old.signatures.length>=60)return old;
- return {...old,signatures:[...old.signatures,signature]};
+ if(!old)return old;const key=keyOf(signature),row=old.difficulties.find(r=>r.key===rowKey);if(!row)return old;
+ const checked=row.signatures.some(s=>keyOf(s)===key);
+ if(!checked&&old.difficulties.some(r=>r.key!==rowKey&&r.signatures.some(s=>keyOf(s)===key)))return old;
+ if(!checked&&old.difficulties.reduce((n,r)=>n+r.signatures.length,0)>=60)return old;
+ return {...old,difficulties:old.difficulties.map(r=>r.key===rowKey?{...r,signatures:checked?r.signatures.filter(s=>keyOf(s)!==key):[...r.signatures,signature]}:r)};
  });
  }
- function patch(value:Partial<Draft>){setDraft(old=>old?{...old,...value}:old);}
  async function write(body:Record<string,unknown>,message:string){
  if(busy)return false;setBusy(true);setError("");setNotice("");
  try{const res=await fetch("/api/dev/destiny-rules",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const next=await res.json();if(!res.ok)throw Error(next.error||"Save failed");setConfig(next);setNotice(message);return true;}
  catch(e){setError(e instanceof Error?e.message:String(e));return false;}finally{setBusy(false);}
  }
  function chooseTab(next:typeof tab){setTab(next);setError("");setNotice("");setSearch("");}
- const valid=!!draft&&!!draft.category&&!!draft.name.trim()&&!!draft.difficulty.trim()&&draft.name.length<=300&&draft.difficulty.length<=100&&Number.isFinite(draft.multiplier)&&draft.multiplier>=0&&draft.multiplier<=100&&Number.isInteger(draft.rolls)&&draft.rolls>=0&&draft.rolls<=20;
+ const total=draft?.difficulties.reduce((n,r)=>n+r.signatures.length,0)??0;
+ const valid=!!draft&&!!draft.category&&!!draft.name.trim()&&draft.name.length<=300&&draft.difficulties.length>0&&draft.difficulties.length<=15&&total<=60&&draft.difficulties.every(r=>!!r.difficulty.trim()&&!technicalLabel(r.difficulty)&&r.difficulty.length<=100&&Number.isFinite(r.multiplier)&&r.multiplier>=0&&r.multiplier<=100&&Number.isInteger(r.rolls)&&r.rolls>=0&&r.rolls<=20);
+ const optionCategory=draft?.category==="raid"?"Raids":draft?.category==="dungeon"?"Dungeons":draft?.sourceCategory??"";
  return createPortal(<dialog ref={dialog} className="destiny-link-dialog" aria-labelledby="destiny-link-title" onCancel={e=>{e.preventDefault();onClose();}}>
  <header className="destiny-link-header"><div><h2 id="destiny-link-title">Destiny 2 Activity Linking</h2><p>Owner tools · Beta · Automatic payouts disabled</p></div><button type="button" className="destiny-link-close" aria-label="Close activity linking" onClick={onClose}>×</button></header>
  <div className="destiny-link-body">
@@ -68,39 +102,46 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  {!config?<p>{error?"Close and reopen the window to retry.":"Loading activity configuration…"}</p>:<>
  <nav className="destiny-link-tabs" aria-label="Activity linking sections">
  <button type="button" aria-pressed={tab==="browse"} onClick={()=>chooseTab("browse")} disabled={busy}>Activity groups</button>
- <button type="button" aria-pressed={tab==="saved"} onClick={()=>chooseTab("saved")} disabled={busy}>Saved difficulty rules ({config.rules.length})</button>
+ <button type="button" aria-pressed={tab==="saved"} onClick={()=>chooseTab("saved")} disabled={busy}>Saved activities ({savedGroups.length})</button>
  <button type="button" aria-pressed={tab==="legacy"} onClick={()=>chooseTab("legacy")} disabled={busy}>Legacy review ({config.legacyMappings.length})</button>
  </nav>
- <p className="destiny-link-muted">Group by activity, then assign exact PGCR difficulty signatures to one reward rule. Vanguard and Exploration are deferred.</p>
- {draft&&<section ref={editor} className="destiny-link-editor" aria-label="Edit difficulty rule">
- <h3>{draft.id?"Edit difficulty rule":"New difficulty rule"}</h3>
+ <p className="destiny-link-muted">Choose an activity once, then set the rewards for its individual difficulties. Vanguard and Exploration are deferred.</p>
+ {draft&&<section ref={editor} className="destiny-link-editor" aria-label="Configure activity and difficulty rewards">
+ <h3>{draft.name||"Configure activity"}</h3>
  <div className="destiny-link-fields">
  <label>Activity group<input maxLength={300} value={draft.name} disabled={busy} onChange={e=>patch({name:e.target.value})}/></label>
- <label>Difficulty label<input maxLength={100} value={draft.difficulty} disabled={busy} onChange={e=>patch({difficulty:e.target.value})}/></label>
- </div>
- <div className="destiny-link-fields">
- <label>Discordiny activity type<select value={draft.category} disabled={busy} onChange={e=>{const category=e.target.value as Category|"";patch({category,activityId:null,...defaults(category)});}}><option value="">Select type</option>{Object.entries(LABELS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
+ <label>Discordiny activity type<select value={draft.category} disabled={busy} onChange={e=>{const category=e.target.value as Category|"";patch({category,activityId:null,difficulties:draft.difficulties.map(r=>r.id?r:{...r,...defaults(category)})});}}><option value="">Select type</option>{Object.entries(LABELS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
  <label>Discordiny activity<select value={draft.activityId??""} disabled={!draft.category||busy} onChange={e=>patch({activityId:e.target.value||null})}><option value="">General category (shared weapon pool)</option>{draft.category&&config.targets[draft.category].map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
- <label>Reward multiplier<input type="number" min="0" max="100" step="any" disabled={busy} value={Number.isNaN(draft.multiplier)?"":draft.multiplier} onChange={e=>patch({multiplier:e.target.valueAsNumber})}/></label>
- <label>Weapon roll attempts<input type="number" min="0" max="20" step="1" disabled={busy} value={Number.isNaN(draft.rolls)?"":draft.rolls} onChange={e=>patch({rolls:e.target.valueAsNumber})}/></label>
- <label className="destiny-link-check"><input type="checkbox" checked={draft.fresh} disabled={busy} onChange={e=>patch({fresh:e.target.checked})}/> Require fresh completion</label>
  </div>
- <h3>Associated signatures ({draft.signatures.length}/60)</h3>
- <p className="destiny-link-muted">{draft.signatures.length?"Remove identifiers below or include more in any expanded activity group.":"No verified signatures selected. Saving creates a draft that cannot match a completion."} Difficulty labels are your own labels, not guessed from Bungie tier numbers.</p>
- <div className="destiny-selected-signatures">{draft.signatures.map(s=><div className="destiny-signature" key={bungieSignatureKey(s)}><small>Director {s.director_hash||"—"} · Reference {s.reference_hash||"—"} · Mode {s.mode} · Tier {s.tier}</small><button type="button" disabled={busy} onClick={()=>toggle(s)}>Remove</button></div>)}</div>
- {legacyHash&&<div className="destiny-link-controls"><span className="destiny-link-muted">Reviewing legacy hash {legacyHash}</span><button type="button" disabled={busy} onClick={()=>setLegacyHash(undefined)}>Show all groups</button></div>}
- <div className="destiny-link-controls"><button type="button" disabled={!valid||busy} onClick={async()=>{if(await write({action:"save",rule:draft},draft.signatures.length?"Difficulty rule saved.":"Draft saved.")){setDraft(null);setLegacyHash(undefined);}}}>{busy?"Saving…":draft.signatures.length?"Save difficulty rule":"Save draft"}</button><button type="button" disabled={busy} onClick={()=>{setDraft(null);setLegacyHash(undefined);}}>Cancel</button>{tab!=="browse"&&<button type="button" onClick={()=>setTab("browse")}>Browse signatures</button>}</div>
+ <h3>Difficulty rewards</h3>
+ <datalist id="destiny-difficulty-options">{difficultyOptions(optionCategory).map(name=><option key={name} value={name}/>)}</datalist>
+ {draft.difficulties.map(r=><article className="destiny-difficulty-card" key={r.key}>
+ <div className="destiny-link-row"><div><strong>{!r.difficulty||technicalLabel(r.difficulty)?"Choose difficulty":r.difficulty}</strong><small>{r.signatures.length?"Verified completion evidence":"Draft — awaiting verified evidence"}</small></div>{r.id===null&&draft.difficulties.length>1&&<button type="button" disabled={busy} onClick={()=>patch({difficulties:draft.difficulties.filter(d=>d.key!==r.key)})}>Remove</button>}</div>
+ <div className="destiny-link-fields">
+ <label>Difficulty name<input list="destiny-difficulty-options" placeholder="Choose or enter difficulty" maxLength={100} value={technicalLabel(r.difficulty)?"":r.difficulty} disabled={busy} onChange={e=>patchRow(r.key,{difficulty:e.target.value})}/></label>
+ <label>Reward multiplier<input type="number" min="0" max="100" step="any" disabled={busy} value={Number.isNaN(r.multiplier)?"":r.multiplier} onChange={e=>patchRow(r.key,{multiplier:e.target.valueAsNumber})}/></label>
+ <label>Weapon roll attempts<input type="number" min="0" max="20" step="1" disabled={busy} value={Number.isNaN(r.rolls)?"":r.rolls} onChange={e=>patchRow(r.key,{rolls:e.target.valueAsNumber})}/></label>
+ <label className="destiny-link-check"><input type="checkbox" checked={r.fresh} disabled={busy} onChange={e=>patchRow(r.key,{fresh:e.target.checked})}/> Fresh completion only</label>
+ </div>
+ <details className="destiny-advanced"><summary>Advanced details ({r.signatures.length} selected)</summary>
+ <p className="destiny-link-muted">Choose only evidence belonging to this difficulty. A signature can belong to one reward rule.</p>
+ {unique([...draft.available,...r.signatures]).map(s=>{const key=keyOf(s),checked=r.signatures.some(v=>keyOf(v)===key),owner=owners.get(key),other=draft.difficulties.some(d=>d.key!==r.key&&d.signatures.some(v=>keyOf(v)===key)),external=owner&&!draft.difficulties.some(d=>d.id===owner);
+ return <label className="destiny-signature" key={key}><small>Director {s.director_hash||"—"} · Reference {s.reference_hash||"—"} · Mode {s.mode} · Tier {s.tier}{external?" · Linked elsewhere":other?" · Assigned to another difficulty":""}</small><input type="checkbox" checked={checked} disabled={busy||!!external||other||(!checked&&total>=60)} onChange={()=>toggle(r.key,s)}/></label>;})}
+ </details></article>)}
+ <div className="destiny-link-controls"><button type="button" disabled={busy||draft.difficulties.length>=15} onClick={()=>patch({difficulties:[...draft.difficulties,blank(draft.category)]})}>Add difficulty</button>{legacyHash&&<button type="button" disabled={busy} onClick={()=>{setLegacyHash(undefined);setLegacySeed(null);}}>Show all groups</button>}</div>
+ {draft.available.length>total&&<p className="destiny-link-muted">Some identifiers are unresolved. You can assign them manually from Advanced details, or leave them pending.</p>}
+ <div className="destiny-link-controls"><button type="button" disabled={!valid||busy} onClick={async()=>{const rules=draft.difficulties.map(({key,...r})=>({...r,name:draft.name,category:draft.category,activityId:draft.activityId}));if(await write({action:"save-activity",rules},"Activity and difficulty rewards saved.")){setDraft(null);setLegacyHash(undefined);}}}>{busy?"Saving…":"Save activity"}</button><button type="button" disabled={busy} onClick={()=>{setDraft(null);setLegacyHash(undefined);}}>Cancel</button></div>
  </section>}
- {tab==="browse"&&<BungieApi picker={{onStart:start,onToggle:toggle,selectedKeys:selected,owners,editingId:draft?.id??null,editing:!!draft,disabled:busy,legacyHash}}/>}
+ {tab==="browse"&&legacyHash&&!draft&&<div className="destiny-link-controls"><button type="button" onClick={()=>{setLegacyHash(undefined);setLegacySeed(null);}}>Clear legacy filter</button></div>}
+ {tab==="browse"&&<BungieApi picker={{onStart:start,linkedNames,disabled:busy||!!draft,legacyHash}}/>}
  {tab==="saved"&&<section>
- <div className="destiny-link-controls"><input aria-label="Search saved rules" placeholder="Search activity or difficulty" value={search} onChange={e=>setSearch(e.target.value)}/></div>
- {!savedGroups.length&&<p>No saved difficulty rules match.</p>}
- {savedGroups.map(([name,rules])=><details open className="destiny-activity-group" key={name}><summary className="destiny-saved-heading"><strong>{name}</strong> · {rules.length} difficulty rules</summary><div className="destiny-group-details">{rules.map(r=><div className="destiny-link-row" key={r.id}><div><strong>{r.difficulty}</strong><small>{LABELS[r.category]} → {config.targets[r.category].find(t=>t.id===r.activityId)?.name??"General category"}</small><small>{rewardLabel(r)} · {r.signatures.length?r.signatures.length+" verified signatures":"Draft / no evidence"}</small></div><div className="destiny-link-controls"><button type="button" disabled={busy||!!draft} onClick={()=>edit({...r})}>Edit</button><button type="button" disabled={busy||!!draft} onClick={()=>void write({action:"remove",id:r.id},"Difficulty rule removed.")}>Remove</button></div></div>)}</div></details>)}
+ <div className="destiny-link-controls"><input aria-label="Search saved activities" placeholder="Search activity or difficulty" value={search} onChange={e=>setSearch(e.target.value)}/></div>
+ {!savedGroups.length&&<p>No saved activities match.</p>}
+ {savedGroups.map(([key,rules])=><article key={key} className="destiny-activity-group"><div className="destiny-link-row destiny-friendly-row"><div><strong>{rules[0].name}</strong><small>{LABELS[rules[0].category]} → {config.targets[rules[0].category].find(t=>t.id===rules[0].activityId)?.name??"General category"}</small></div><button type="button" disabled={busy||!!draft} onClick={()=>edit({name:rules[0].name,sourceCategory:"",category:rules[0].category,activityId:rules[0].activityId,difficulties:rules.map(fromRule),available:unique(rules.flatMap(r=>r.signatures))})}>Edit activity</button></div><div className="destiny-group-details">{rules.map(r=><div className="destiny-link-row" key={r.id}><div><strong>{technicalLabel(r.difficulty)?"Needs difficulty review":r.difficulty}</strong><small>{rewardLabel(r)} · {r.signatures.length?"Verified":"Draft"}</small></div><button type="button" disabled={busy||!!draft} onClick={()=>void write({action:"remove",id:r.id},"Difficulty removed.")}>Remove</button></div>)}</div></article>)}
  </section>}
- {tab==="legacy"&&<section>
- <p>Old single-hash links are retained for review. Copy their settings into a new rule, then explicitly select the verified signatures. Old links are not active grouped rules.</p>
+ {tab==="legacy"&&<section><p>Old single-hash links are retained for review. Copy settings to an activity, then select verified evidence before activation.</p>
  {!config.legacyMappings.length&&<p>No legacy mappings.</p>}
- {config.legacyMappings.map(m=><div className="destiny-link-row" key={m.hash+":"+(m.tier??"any")}><div><strong>{m.name}</strong><small>{m.bungie_category} · Hash {m.hash} · {m.tier===null?"Any tier":"Tier "+m.tier}</small><small>{LABELS[m.category]} · {rewardLabel(m)}</small></div><button type="button" disabled={busy||!!draft} onClick={()=>edit({id:null,name:m.name,difficulty:m.tier===null?"Review difficulty":"PGCR tier "+m.tier,category:m.category,activityId:m.activity_id,multiplier:m.multiplier,rolls:m.rolls,fresh:m.fresh,signatures:[]},m.hash)}>Review &amp; copy</button></div>)}
+ {config.legacyMappings.map(m=><div className="destiny-link-row" key={m.hash+":"+(m.tier??"any")}><div><strong>{m.name}</strong><small>{m.bungie_category} · {LABELS[m.category]} · {rewardLabel(m)}</small></div><button type="button" disabled={busy||!!draft} onClick={()=>{setTab("browse");setLegacyHash(m.hash);setLegacySeed(m);setNotice("Find the activity to copy its old reward settings, then adjust the individual difficulties.");}}>Find activity</button></div>)}
  </section>}
  </>}
  </div>

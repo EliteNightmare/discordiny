@@ -7,7 +7,7 @@ const hooks=registerHooks({resolve(specifier,context,next){
   if(["./activities","./destiny-links","../bungie-detections"].includes(specifier)&&context.parentURL?.includes("/worker/game/"))return next(specifier+".ts",context);
   return next(specifier,context);
 }});
-const {parseRule,validSignature,readGroupedRules,saveGroupedRule,removeGroupedRule}=await import("../src/worker/game/destiny-rules.ts");
+const {parseRule,validSignature,readGroupedRules,saveGroupedRule,saveGroupedRules,removeGroupedRule}=await import("../src/worker/game/destiny-rules.ts");
 const {globalChecklistTables,commitGlobalScan}=await import("../src/worker/bungie-detections.ts");
 const {saveDestinyMapping}=await import("../src/worker/game/destiny-links.ts");
 hooks.deregister();
@@ -62,5 +62,21 @@ test("old single-hash mappings remain review-only and drafts have no active sign
  assert.equal(config.legacyMappings.length,1);
  assert.equal(config.rules.length,1);
  assert.deepEqual(config.rules[0].signatures,[]);
+ sql.close();
+});
+
+test("saving a parent updates all difficulty rules atomically and allows moving evidence within that parent",async()=>{
+ const sql=new DatabaseSync(":memory:"),db=adapter(sql);
+ await globalChecklistTables(db);sql.exec("INSERT INTO d2_global_scan(id,activated,cursor) VALUES(1,'today','100')");
+ await commitGlobalScan(db,"100","102",[s1,s2].map((s,i)=>({...s,instance:String(101+i),count:1})),null);
+ const first=parseRule({...base,signatures:[s1]});
+ const second=parseRule({...base,difficulty:"Expert",signatures:[s2]});
+ await saveGroupedRules(db,[first,second]);
+ await saveGroupedRules(db,[{...first,category:"raid",activityId:"garden",signatures:[s2]},{...second,category:"raid",activityId:"garden",signatures:[s1]}]);
+ const result=await readGroupedRules(db);
+ assert.ok(result.rules.every(r=>r.activityId==="garden"&&r.category==="raid"));
+ assert.deepEqual(result.rules.find(r=>r.id===first.id).signatures,[s2]);
+ await assert.rejects(saveGroupedRules(db,[{...first,signatures:[s1]},{...second,signatures:[s1]}]),/Duplicate/);
+ assert.deepEqual((await readGroupedRules(db)).rules.find(r=>r.id===first.id).signatures,[s2]);
  sql.close();
 });

@@ -46,23 +46,33 @@ export async function readGroupedRules(db:D1Database){
   for(const {rule_id,...signature} of signatures.results){const list=byRule.get(rule_id)??[];list.push(signature);byRule.set(rule_id,list);}
   return {targets:legacy.targets,legacyMappings:legacy.mappings,rules:rules.results.map(r=>({id:r.id,name:r.name,difficulty:r.difficulty,category:r.category,activityId:r.activity_id,multiplier:r.multiplier,rolls:r.rolls,fresh:r.fresh===1,signatures:byRule.get(r.id)??[]})),payoutsEnabled:false};
 }
-export async function saveGroupedRule(db:D1Database, rule:Rule){
+// Saving a parent activity updates all its difficulty rules atomically.
+// Existing rule IDs are retained so adding a new difficulty cannot erase another.
+export async function saveGroupedRules(db:D1Database,rules:Rule[]){
+  if(!rules.length||rules.length>15)throw new Error("Invalid activity group size.");
+  const ids=new Set(rules.map(r=>r.id));
+  const signatures=rules.flatMap(r=>r.signatures);
+  if(ids.size!==rules.length||new Set(signatures.map(signatureKey)).size!==signatures.length||signatures.length>60)
+    throw new Error("Duplicate or too many activity signatures.");
   await ensureRules(db);
   await globalChecklistTables(db);
-  if(rule.signatures.length){
-    const checks=await db.batch(rule.signatures.map(s=>db.prepare("SELECT 1 AS verified FROM d2_global_difficulty_variants WHERE reference_hash=? AND director_hash=? AND mode=? AND tier=?").bind(s.reference_hash,s.director_hash,s.mode,s.tier)));
+  if(signatures.length){
+    const checks=await db.batch(signatures.map(s=>db.prepare("SELECT 1 AS verified FROM d2_global_difficulty_variants WHERE reference_hash=? AND director_hash=? AND mode=? AND tier=?").bind(s.reference_hash,s.director_hash,s.mode,s.tier)));
     if(checks.some(r=>!r.results.length))throw new Error("Unverified difficulty signature; refresh the catalogue.");
   }
-  // An exact signature belongs to one rule only. A conflicting INSERT rolls
-  // back the entire batch, including removal of the rule's former signatures.
-  await db.batch([
-    db.prepare(`INSERT INTO d2_grouped_reward_rules(id,name,difficulty,category,activity_id,multiplier,rolls,fresh,updated_at)
+  const writes:D1PreparedStatement[]=[];
+  for(const rule of rules){
+    writes.push(db.prepare(`INSERT INTO d2_grouped_reward_rules(id,name,difficulty,category,activity_id,multiplier,rolls,fresh,updated_at)
       VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,difficulty=excluded.difficulty,category=excluded.category,activity_id=excluded.activity_id,multiplier=excluded.multiplier,rolls=excluded.rolls,fresh=excluded.fresh,updated_at=excluded.updated_at`)
-      .bind(rule.id,rule.name,rule.difficulty,rule.category,rule.activityId,rule.multiplier,rule.rolls,rule.fresh?1:0,new Date().toISOString()),
-    db.prepare("DELETE FROM d2_grouped_reward_signatures WHERE rule_id=?").bind(rule.id),
-    ...rule.signatures.map(s=>db.prepare("INSERT INTO d2_grouped_reward_signatures(reference_hash,director_hash,mode,tier,rule_id) VALUES(?,?,?,?,?)").bind(s.reference_hash,s.director_hash,s.mode,s.tier,rule.id))
-  ]);
+      .bind(rule.id,rule.name,rule.difficulty,rule.category,rule.activityId,rule.multiplier,rule.rolls,rule.fresh?1:0,new Date().toISOString()));
+    writes.push(db.prepare("DELETE FROM d2_grouped_reward_signatures WHERE rule_id=?").bind(rule.id));
+  }
+  // Delete old assignments for every edited row before inserting new ones so
+  // a signature can be moved between difficulties of this same parent safely.
+  for(const rule of rules)for(const s of rule.signatures)writes.push(db.prepare("INSERT INTO d2_grouped_reward_signatures(reference_hash,director_hash,mode,tier,rule_id) VALUES(?,?,?,?,?)").bind(s.reference_hash,s.director_hash,s.mode,s.tier,rule.id));
+  await db.batch(writes);
 }
+export async function saveGroupedRule(db:D1Database, rule:Rule){await saveGroupedRules(db,[rule]);}
 export async function removeGroupedRule(db:D1Database,id:unknown){
   if(!validId(id))return false;
   await ensureRules(db);

@@ -38,3 +38,9 @@
 .destiny-selected-signatures{max-height:220px;overflow:auto;margin:8px 0}
 .destiny-saved-heading{cursor:pointer;padding:12px 14px}
 @media(max-width:600px){.destiny-signature{align-items:flex-start;flex-wrap:wrap}}
+
+.destiny-friendly-row{padding:12px 14px}
+.destiny-advanced{padding:8px 14px;color:#aab8ca;font-size:12px;border-top:1px solid #293849}
+.destiny-advanced summary{cursor:pointer}
+.destiny-difficulty-card{padding:8px 12px;margin:10px 0;background:#111b26;border:1px solid #35485b;border-radius:8px}
+.destiny-difficulty-card .destiny-advanced{padding:8px 0}
