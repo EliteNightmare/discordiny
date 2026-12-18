@@ -167,7 +167,7 @@ app.get("/api/game/vanguard/banner", async c => {
   if (type !== "solo_ops" && type !== "fireteam_ops" && type !== "arena_ops") return c.json({error:"Invalid Vanguard playlist"},400);
   const pool = ACTIVITIES[type] as Readonly<Record<string, {name:string}>>;
   if (!Object.prototype.hasOwnProperty.call(pool,id)) return c.json({error:"Unknown activity"},404);
-  const key = `banners/${type.replaceAll("_","-")}/${pool[id].name}.png`;
+  const key = `banners/${type.replaceAll("_","-")}/${pool[id].name.replaceAll(":", "")}.png`;
   const object = await c.env.ASSETS_BUCKET.get(key);
   if (!object) return c.json({error:"Banner not found"},404);
   return new Response(object.body,{headers:{"Content-Type":"image/png","Cache-Control":"public, max-age=3600","ETag":object.httpEtag}});
