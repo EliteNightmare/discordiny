@@ -7,7 +7,7 @@ const hooks=registerHooks({resolve(specifier,context,next){
   if(specifier==="./activities"&&context.parentURL?.endsWith("/destiny-links.ts")) return next("./activities.ts",context);
   return next(specifier,context);
 }});
-const {validHash,isLinkCategory,validTarget,validPolicy,defaultPolicy,LINK_TARGETS,readDestinyLinks,saveDestinyMapping,removeDestinyMapping,saveDestinyPolicy}=await import("../src/worker/game/destiny-links.ts");
+const {validHash,isLinkCategory,validTarget,validTier,validRewards,defaultRewards,LINK_TARGETS,readDestinyLinks,saveDestinyMapping,removeDestinyMapping}=await import("../src/worker/game/destiny-links.ts");
 hooks.deregister();
 function adapter(sql){
   return {
@@ -15,6 +15,7 @@ function adapter(sql){
       return {args:[],bind(...args){this.args=args;return this;},
         async run(){return sql.prepare(query).run(...this.args);},
         async all(){return {results:sql.prepare(query).all(...this.args).map(r=>({...r}))};},
+        async first(){return (await this.all()).results[0]??null;},
         async execute(){return query.startsWith("SELECT")?this.all():this.run();}
       };
     },
@@ -27,31 +28,56 @@ function adapter(sql){
 test("exact valid hashes and category-specific targets",()=>{
   for(const hash of ["1","4294967295"]) assert.equal(validHash(hash),true);
   for(const hash of ["0","01","4294967296","abc",1,null]) assert.equal(validHash(hash),false);
-  for(const category of ["strike","nightfall","gm","vanguard"]) assert.equal(isLinkCategory(category),false);
+  for(const category of ["strike","nightfall","gm","vanguard","exploration"]) assert.equal(isLinkCategory(category),false);
   assert.equal(validTarget("raid","garden"),true);
   assert.equal(validTarget("dungeon","garden"),false);
   assert.equal(validTarget("raid",null),true);
   assert.equal(validTarget("daily_showdown","cos"),true);
   assert.equal(validTarget("showdown","cos"),false);
   assert.equal(LINK_TARGETS.raid.find(a=>a.id==="garden").source,"gos");
-  assert.equal(validTarget("exploration","moon"),true);
+  for(const tier of [null,0,1,2147483647])assert.equal(validTier(tier),true);
+  for(const tier of [-1,1.5,"1",2147483648,undefined])assert.equal(validTier(tier),false);
 });
-test("policy validation, defaults, and persistence",async()=>{
-  assert.deepEqual(defaultPolicy("raid"),{category:"raid",multiplier:2,rolls:2,fresh:true});
-  assert.equal(defaultPolicy("dungeon").fresh,true);
-  assert.equal(validPolicy({category:"raid",multiplier:2,rolls:2,fresh:true}),true);
-  for(const override of [{multiplier:-1},{multiplier:Infinity},{rolls:2.5},{rolls:21},{fresh:1},{category:"strike"}])
-    assert.equal(validPolicy({...defaultPolicy("raid"),...override}),false);
+test("individual reward validation, defaults, and independent difficulty rules",async()=>{
+  assert.deepEqual(defaultRewards("raid"),{multiplier:2,rolls:2,fresh:true,featured:true});
+  assert.equal(defaultRewards("dungeon").fresh,true);
+  assert.equal(defaultRewards("dungeon").featured,false);
+  assert.equal(validRewards({category:"raid",...defaultRewards("raid")}),true);
+  assert.equal(validRewards({category:"dungeon",...defaultRewards("dungeon"),featured:true}),true);
+  for(const override of [{multiplier:-1},{multiplier:Infinity},{rolls:2.5},{rolls:21},{fresh:1},{featured:1},{category:"strike"},{category:"crawl"},{category:"exploration"}])
+    assert.equal(validRewards({category:"raid",...defaultRewards("raid"),...override}),false);
   const sql=new DatabaseSync(":memory:");let db=adapter(sql);
-  const initial=await readDestinyLinks(db);assert.equal(initial.payoutsEnabled,false);assert.equal(initial.policies.length,7);
-  const mapping={hash:"123",name:"Garden of Salvation",bungieCategory:"Raids",category:"raid",activityId:"garden"};
+  const initial=await readDestinyLinks(db);assert.equal(initial.payoutsEnabled,false);assert.equal(initial.policies,undefined);
+  const mapping={hash:"123",tier:null,name:"Garden of Salvation",bungieCategory:"Raids",category:"raid",activityId:"garden",...defaultRewards("raid")};
   await saveDestinyMapping(db,mapping);
-  await saveDestinyPolicy(db,{category:"raid",multiplier:3,rolls:4,fresh:false});
+  await saveDestinyMapping(db,{...mapping,tier:3,multiplier:3,rolls:4,featured:false});
+  await saveDestinyMapping(db,{...mapping,hash:"321",tier:null,multiplier:1,rolls:1});
   db=adapter(sql);const saved=await readDestinyLinks(db);
-  assert.equal(saved.mappings[0].activity_id,"garden");assert.equal(saved.mappings[0].hash,"123");
-  assert.deepEqual(saved.policies.find(p=>p.category==="raid"),{category:"raid",multiplier:3,rolls:4,fresh:false});
-  await saveDestinyMapping(db,{...mapping,activityId:null});
-  const edited=await readDestinyLinks(db);assert.equal(edited.mappings.length,1);assert.equal(edited.mappings[0].activity_id,null);assert.equal(edited.payoutsEnabled,false);
-  await removeDestinyMapping(db,"123");assert.equal((await readDestinyLinks(db)).mappings.length,0);
+  assert.equal(saved.mappings.length,3);
+  assert.equal(saved.mappings.find(m=>m.hash==="123"&&m.tier===null).multiplier,2);
+  assert.equal(saved.mappings.find(m=>m.hash==="123"&&m.tier===3).multiplier,3);
+  assert.equal(saved.mappings.find(m=>m.hash==="123"&&m.tier===3).featured,false);
+  await saveDestinyMapping(db,{...mapping,tier:3,activityId:null,multiplier:4});
+  const edited=await readDestinyLinks(db);assert.equal(edited.mappings.length,3);
+  assert.equal(edited.mappings.find(m=>m.hash==="123"&&m.tier===3).activity_id,null);
+  await removeDestinyMapping(db,"123",3);assert.equal((await readDestinyLinks(db)).mappings.length,2);
+  assert.equal((await readDestinyLinks(db)).payoutsEnabled,false);
+  sql.close();
+});
+test("migration preserves existing mappings and per-category settings once; exploration stays archived",async()=>{
+  const sql=new DatabaseSync(":memory:");
+  sql.exec(`CREATE TABLE d2_reward_links(hash TEXT PRIMARY KEY,name TEXT,bungie_category TEXT,category TEXT,activity_id TEXT,updated_at TEXT);
+    CREATE TABLE d2_reward_policies(category TEXT PRIMARY KEY,multiplier REAL,rolls INTEGER,fresh INTEGER,updated_at TEXT);
+    INSERT INTO d2_reward_links VALUES('123','Garden','Raids','raid','garden','old'),('456','Patrol','Patrol','exploration','moon','old'),('789','Dungeon','Dungeons','dungeon',NULL,'old');
+    INSERT INTO d2_reward_policies VALUES('raid',3,4,0,'old');`);
+  let db=adapter(sql);
+  const result=await readDestinyLinks(db);assert.equal(result.mappings.length,2);
+  const raid=result.mappings.find(m=>m.hash==="123");
+  assert.deepEqual([raid.tier,raid.multiplier,raid.rolls,raid.fresh,raid.featured],[null,3,4,false,true]);
+  const dungeon=result.mappings.find(m=>m.hash==="789");
+  assert.deepEqual([dungeon.multiplier,dungeon.rolls,dungeon.fresh,dungeon.featured],[1,1,true,false]);
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM d2_reward_links WHERE category='exploration'").get().n,1);
+  await removeDestinyMapping(db,"123",null);
+  db=adapter(sql);assert.equal((await readDestinyLinks(db)).mappings.length,1);
   sql.close();
 });

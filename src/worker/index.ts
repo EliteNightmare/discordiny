@@ -22,7 +22,7 @@ import {
   setCookie,
 } from "hono/cookie";
 import { ACTIVITIES } from "./game/activities";
-import { readDestinyLinks, isLinkCategory, validHash, validTarget, validPolicy, saveDestinyMapping, removeDestinyMapping, saveDestinyPolicy } from "./game/destiny-links";
+import { readDestinyLinks, validHash, validTarget, validTier, validRewards, saveDestinyMapping, removeDestinyMapping } from "./game/destiny-links";
 import {
   runEndgameActivity,
   type EndgameActivity,
@@ -2588,19 +2588,16 @@ app.post("/api/dev/destiny-links", async c => {
   if(!body || typeof body!=="object") return c.json({error:"Invalid request"},400);
   const db=c.env.DB;
   if(body.action==="remove") {
-    if(!validHash(body.hash)) return c.json({error:"Invalid activity hash"},400);
-    await removeDestinyMapping(db,body.hash);
-  } else if(body.action==="policy") {
-    if(!validPolicy(body)) return c.json({error:"Invalid category reward policy"},400);
-    await saveDestinyPolicy(db,body);
+    if(!validHash(body.hash)||!validTier(body.tier)) return c.json({error:"Invalid activity hash or difficulty tier"},400);
+    await removeDestinyMapping(db,body.hash,body.tier);
   } else if(body.action==="link") {
-    if(!validHash(body.hash)||!isLinkCategory(body.category)||!validTarget(body.category,body.activityId)||
+    if(!validHash(body.hash)||!validTier(body.tier)||!validRewards(body)||!validTarget(body.category,body.activityId)||
       typeof body.name!=="string"||!body.name.trim()||body.name.length>300||
       typeof body.bungieCategory!=="string"||!body.bungieCategory.trim()||body.bungieCategory.length>100)
-      return c.json({error:"Invalid activity mapping"},400);
+      return c.json({error:"Invalid activity mapping or reward settings"},400);
     await globalChecklistTables(db);
     if(!await findGlobalDetection(db,body.hash)) return c.json({error:"No verified PGCR for this exact activity hash"},409);
-    await saveDestinyMapping(db,{hash:body.hash,name:body.name,bungieCategory:body.bungieCategory,category:body.category,activityId:body.activityId});
+    await saveDestinyMapping(db,{hash:body.hash,tier:body.tier,name:body.name,bungieCategory:body.bungieCategory,category:body.category,activityId:body.activityId,multiplier:body.multiplier,rolls:body.rolls,fresh:body.fresh,featured:body.featured});
   } else return c.json({error:"Unknown action"},400);
   return c.json(await readDestinyLinks(db));
 });
