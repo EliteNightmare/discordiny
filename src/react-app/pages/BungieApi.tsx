@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from "react";
-import {identifyDifficulty} from "../lib/destinyDifficulty";
+import {identifyDifficulty,isEndgameCategory,activityVerificationStatus} from "../lib/destinyDifficulty";
 type Definition={modeType?:number;displayProperties?:{name?:string;description?:string};activityTypeHash?:number;activityModeHashes?:number[];directActivityModeHash?:number;activityModeTypes?:number[];activityLightLevel?:number;originalDisplayProperties?:{name?:string;description?:string};selectionScreenDisplayProperties?:{name?:string;description?:string};redacted?:boolean};
 type Assignment={hash:string;category:string;name:string;mode_ids:string};
 type Row={hash:string;name:string;category:string;modes:string;modeIds:string;power:number;description:string;redacted:boolean;available:boolean};
@@ -61,6 +61,7 @@ const baseActivityName=(name:string)=>{
 };
 export default function BungieApi({checklist=false,picker}:{checklist?:boolean;picker?:PickerProps}){
  const [variants,setVariants]=useState<VariantEvidence[]>([]);
+ const [pickerCatalogue,setPickerCatalogue]=useState<Row[]>([]);
  const isPicker=!!picker;
  const [assignments,setAssignments]=useState<Assignment[]>([]),[choices,setChoices]=useState<Record<string,string>>({}),[saving,setSaving]=useState(""),[assignmentError,setAssignmentError]=useState("");
  const [reports,setReports]=useState<{instance:string;reference_hash:string;director_hash:string;mode:number}[]>([]),[scanState,setScanState]=useState<{activated:string;cursor:string;last_scan:string|null;processed:number;error:string|null}|null>(null),[syncError,setSyncError]=useState(""),[aliases,setAliases]=useState<Record<string,string[]>>({}),[definitions,setDefinitions]=useState<Record<string,Definition>>({}),[modeDefinitions,setModeDefinitions]=useState<Record<string,Definition>>({}),[typeDefinitions,setTypeDefinitions]=useState<Record<string,Definition>>({});
@@ -101,8 +102,9 @@ export default function BungieApi({checklist=false,picker}:{checklist?:boolean;p
  const modeNames=[...(a.activityModeHashes??[]),...(a.directActivityModeHash?[a.directActivityModeHash]:[])].map(h=>modes[String(h)]?.displayProperties?.name||"").join(" ");
  const group=classify(a,type,modeNames);
  const label=name+" "+type+" "+modeNames;
- return ["Arena Ops","Pinnacle Ops","Lawless Frontier","Conquests"].includes(group)||/\b(the message|destiny calls|veil containment)\b/i.test(name)||/savath.n.s spire|world tier|solo ops|fireteam ops/i.test(label)||(["Crucible Ops","Trials of Osiris","Iron Banner"].includes(group)&&CRUCIBLE.test(label)&&!/private match|trials of the nine|crimson doubles/i.test(label));
+ return isEndgameCategory(group)||["Arena Ops","Pinnacle Ops","Lawless Frontier","Conquests"].includes(group)||/\b(the message|destiny calls|veil containment)\b/i.test(name)||/savath.n.s spire|world tier|solo ops|fireteam ops/i.test(label)||(["Crucible Ops","Trials of Osiris","Iron Banner"].includes(group)&&CRUCIBLE.test(label)&&!/private match|trials of the nine|crimson doubles/i.test(label));
  }).map(([hash,a])=>({hash,name:a.displayProperties?.name||a.originalDisplayProperties?.name||"(Unnamed activity)",category:classify(a,types[String(a.activityTypeHash)]?.displayProperties?.name||"",[...(a.activityModeHashes??[]),...(a.directActivityModeHash?[a.directActivityModeHash]:[])].map(h=>modes[String(h)]?.displayProperties?.name||"").join(" ")),modes:[...new Set([...(a.activityModeHashes??[]),...(a.directActivityModeHash?[a.directActivityModeHash]:[])])].map(h=>modes[String(h)]?.displayProperties?.name||String(h)).join(", "),modeIds:(a.activityModeTypes??[]).join(", "),power:a.activityLightLevel??0,description:a.displayProperties?.description??"",redacted:!!a.redacted,available:active.has(hash)}));
+ if(isPicker&&!signal.aborted)setPickerCatalogue(result);
  const customizeCategories=new Set(["Solo Ops","Fireteam Ops","Arena Ops","Pinnacle Ops"]);
  const normalize=(name:string)=>name.trim().toLowerCase().replace(/\s+/g," ");
  const customizeBases=new Map<string,Set<string>>();
@@ -168,7 +170,7 @@ export default function BungieApi({checklist=false,picker}:{checklist?:boolean;p
  if(!isPicker)return [];
  type Group={key:string;name:string;category:string;variants:VariantEvidence[];catalogue:Row[];text:string};
  const groups=new Map<string,Group>();
- const catalogue=new Map(catalogueRows.map(r=>[r.hash,r]));
+ const catalogue=new Map([...pickerCatalogue,...catalogueRows].map(r=>[r.hash,r]));
  const assigned=new Map(assignments.map(r=>[r.hash,r]));
  const observed=new Set<string>();
  const groupFor=(name:string,category:string,disambiguate="")=>{
@@ -192,9 +194,13 @@ export default function BungieApi({checklist=false,picker}:{checklist?:boolean;p
  // identifier definitions appear in the catalogue. Conflicting manual
  // classifications are kept in Review, not automatically merged.
  const manualCategories=new Set(candidates.filter(c=>c.manual).map(c=>c.category));
- const specific=candidates.find(c=>c.manual&&c.name&&!ambiguous.test(baseActivityName(c.name)))??candidates.find(c=>c.name&&!ambiguous.test(baseActivityName(c.name)));
+ const named=candidates.filter(c=>c.name&&!ambiguous.test(baseActivityName(c.name)));
+ const namedEndgame=named.filter(c=>isEndgameCategory(c.category));
+ // Prefer a named endgame activity over a generic/internal definition from
+ // its paired hash. Two conflicting named raids/dungeons still require review.
+ const specific=named.find(c=>c.manual)??namedEndgame[0]??named[0];
  const label=specific?.name||activityTitle(variant,definitions,modeDefinitions,typeDefinitions);
- const specificNames=new Set(candidates.filter(c=>c.name&&!ambiguous.test(baseActivityName(c.name))).map(c=>baseActivityName(c.name).toLowerCase()));
+ const specificNames=new Set((namedEndgame.length?namedEndgame:named).map(c=>baseActivityName(c.name).toLowerCase()));
  const needsReview=manualCategories.size>1||specificNames.size>1||ambiguous.test(baseActivityName(label));
  const category=needsReview?"Needs review":specific?.category??"Extras";
  const group=groupFor(label,category,needsReview?JSON.stringify([variant.reference_hash,variant.director_hash,variant.mode]):"");
@@ -202,12 +208,12 @@ export default function BungieApi({checklist=false,picker}:{checklist?:boolean;p
  group.text+=" "+hashes.join(" ")+" "+candidates.map(c=>c.name).join(" ")+" "+variant.mode+" "+(variant.tier??"unknown");
  }
  // Only add catalogue suggestions not already represented by a PGCR pair.
- for(const row of catalogueRows){
+ for(const row of catalogue.values()){
  if(observed.has(row.hash))continue;
  const group=groupFor(row.name,row.category);group.catalogue.push(row);group.text+=" "+row.name+" "+row.hash+" "+row.description;
  }
  return [...groups.values()].sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name));
- },[isPicker,variants,catalogueRows,assignments,definitions,modeDefinitions,typeDefinitions]);
+ },[isPicker,variants,pickerCatalogue,catalogueRows,assignments,definitions,modeDefinitions,typeDefinitions]);
  const [reviewOnly,setReviewOnly]=useState(false);
  const choicesByGroup=useMemo(()=>pickerGroups.map(g=>{
  const labels=new Map<string,BungieSignature[]>();
@@ -225,24 +231,28 @@ export default function BungieApi({checklist=false,picker}:{checklist?:boolean;p
  labels.get(label)!.push(signature);
  }
  for(const row of g.catalogue){const label=identifyDifficulty(definitions[row.hash],undefined,g.category);if(label&&!labels.has(label))labels.set(label,[]);}
+ // Show an explicitly unverified Standard draft for recognizable endgame
+ // parents even when the manifest has no difficulty display name.
+ if(!labels.size&&isEndgameCategory(g.category))labels.set("Standard",[]);
  const difficulties=[...labels].map(([label,signatures])=>({label,signatures})).sort((a,b)=>a.label.localeCompare(b.label));
- return {group:g,choice:{name:g.name,category:g.category,difficulties,unresolved},needsReview:g.category==="Needs review"||!difficulties.some(d=>d.signatures.length)||unresolved.length>0||evidence.some(e=>e.v.tier===null)};
+  const status=activityVerificationStatus(g.category,g.variants.length,difficulties.filter(d=>d.signatures.length).length,unresolved.length,difficulties.filter(d=>!d.signatures.length).length);
+ return {group:g,choice:{name:g.name,category:g.category,difficulties,unresolved},status,needsReview:status!=="Difficulty confirmed"};
  }),[pickerGroups,definitions]);
  if(picker){
  const categories=[...new Set(pickerGroups.map(g=>g.category))];
- const matches=choicesByGroup.filter(({group:g,choice,needsReview})=>(reviewOnly?needsReview:g.category!=="Needs review"&&choice.difficulties.length>0)&&(pickerDetection==="all"||(pickerDetection==="detected"&&g.variants.length>0)||(pickerDetection==="undetected"&&!g.variants.length))&&(category==="All"||category===g.category)&&[g.name,g.category,g.text].join(" ").toLowerCase().includes(query.trim().toLowerCase())&&(!picker.legacyHash||g.variants.some(v=>v.reference_hash===picker.legacyHash||v.director_hash===picker.legacyHash)||g.catalogue.some(r=>r.hash===picker.legacyHash)));
+ const matches=choicesByGroup.filter(({group:g,needsReview})=>(!reviewOnly||needsReview)&&(pickerDetection==="all"||(pickerDetection==="detected"&&g.variants.length>0)||(pickerDetection==="undetected"&&!g.variants.length))&&(category==="All"||category===g.category)&&[g.name,g.category,g.text].join(" ").toLowerCase().includes(query.trim().toLowerCase())&&(!picker.legacyHash||g.variants.some(v=>v.reference_hash===picker.legacyHash||v.director_hash===picker.legacyHash)||g.catalogue.some(r=>r.hash===picker.legacyHash)));
  return <section className="destiny-picker">
  {loading?<p>Loading Bungie activities…</p>:error?<div role="alert">{error} <button type="button" onClick={()=>setReload(n=>n+1)}>Retry</button></div>:<>
- <div className="destiny-link-controls"><button type="button" aria-pressed={!reviewOnly} onClick={()=>{setReviewOnly(false);setPage(0);}}>Activities</button><button type="button" aria-pressed={reviewOnly} onClick={()=>{setReviewOnly(true);setPage(0);}}>Needs review ({choicesByGroup.filter(g=>g.needsReview).length})</button></div>
+ <div className="destiny-link-controls"><button type="button" aria-pressed={!reviewOnly} onClick={()=>{setReviewOnly(false);setPage(0);}}>All activities</button><button type="button" aria-pressed={reviewOnly} onClick={()=>{setReviewOnly(true);setPage(0);}}>Needs verification ({choicesByGroup.filter(g=>g.needsReview).length})</button></div>
  <div className="destiny-link-controls"><input aria-label="Search Bungie activities" placeholder="Search activity name" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/><select aria-label="Bungie category" value={category} onChange={e=>{setCategory(e.target.value);setPage(0);}}><option value="All">All Bungie categories</option>{categories.map(g=><option key={g}>{g}</option>)}</select><select aria-label="Detection status" value={pickerDetection} onChange={e=>{setPickerDetection(e.target.value as "all"|"detected"|"undetected");setPage(0);}}><option value="all">All activities</option><option value="detected">Detected</option><option value="undetected">Catalogue only</option></select></div>
- <p className="destiny-link-muted">{matches.length.toLocaleString()} activity groups. Unknown difficulties are kept in Needs review.</p>
- <div className="destiny-picker-results">{matches.slice(page*24,page*24+24).map(({group:g,choice,needsReview})=><article className="destiny-activity-group" key={g.key}>
- <div className="destiny-link-row destiny-friendly-row"><div><strong>{g.name}</strong><small>{g.category} · {choice.difficulties.map(d=>d.label).join(" / ")||"Difficulty needs review"}{needsReview?" · Some evidence pending":""}</small></div><button type="button" disabled={picker.disabled} onClick={()=>picker.onStart(choice)}>{picker.linkedNames.has(g.name.toLowerCase())?"Edit activity":"Configure activity"}</button></div>
+ <p className="destiny-link-muted">{matches.length.toLocaleString()} activity groups. Nothing is hidden by the verification status. Unconfirmed activities can be configured as drafts.</p>
+ <div className="destiny-picker-results">{matches.slice(page*24,page*24+24).map(({group:g,choice,status})=><article className="destiny-activity-group" key={g.key}>
+ <div className="destiny-link-row destiny-friendly-row"><div><strong>{g.name}</strong><small>{g.category} · {choice.difficulties.map(d=>d.label+(d.signatures.length?"":" (draft)")).join(" / ")||"Difficulty not confirmed"} · {status}</small></div><button type="button" disabled={picker.disabled} onClick={()=>picker.onStart(choice)}>{picker.linkedNames.has(g.name.toLowerCase())?"Edit activity":"Configure activity"}</button></div>
  <details className="destiny-advanced"><summary>Advanced details</summary>
  {g.variants.map(v=><p className="destiny-link-muted" key={bungieSignatureKey(v)}>Director {v.director_hash||"—"} · Reference {v.reference_hash||"—"} · Mode {v.mode} · Tier {v.tier??"unknown"} · {v.count} samples · PGCR {v.instance}</p>)}
  {g.catalogue.map(r=><p className="destiny-link-muted" key={r.hash}>{r.name} · {r.hash} · catalogue only</p>)}
  </details></article>)}</div>
- {!matches.length&&<p>No activity groups match. Check Needs review for unresolved activities.</p>}
+ {!matches.length&&<p>No activity groups match the current filters.</p>}
  <div className="destiny-link-controls"><button type="button" disabled={!page} onClick={()=>setPage(p=>p-1)}>Previous</button><span>Page {page+1} / {Math.max(1,Math.ceil(matches.length/24))}</span><button type="button" disabled={(page+1)*24>=matches.length} onClick={()=>setPage(p=>p+1)}>Next</button></div></>}
  </section>;
  }

@@ -30,3 +30,13 @@ export function difficultyOptions(category:string):string[]{
  if(category==="Dungeons"||category==="Raids")return ["Standard","Master","Contest","Ultimate"];
  return ["Normal","Advanced","Expert","Master","Grandmaster","Legendary","Ultimate"];
 }
+
+export const isEndgameCategory=(category:string)=>category==="Raids"||category==="Dungeons";
+export function activityVerificationStatus(category:string,detected:number,confirmed:number,unresolved:number,drafts:number){
+ if(category==="Needs review")return "Activity identity unresolved";
+ if(!detected)return "Not yet detected";
+ if(!confirmed||unresolved>0)return "Difficulty not confirmed";
+ if(drafts>0)return "Some difficulties pending";
+ // Old reports without a stored tier do not invalidate new verified evidence.
+ return "Difficulty confirmed";
+}
