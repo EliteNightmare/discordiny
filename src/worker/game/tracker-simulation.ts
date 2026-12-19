@@ -23,7 +23,7 @@ export type Report={
 export type Rule={id:string;name:string;difficulty:string;category:LinkCategory;activityId:string|null;multiplier:number;rolls:number;fresh:boolean};
 export type Result={
   policyVersion:1|2;matchBasis?:"exact_signature"|"manifest"|"lowest";rule:Rule;xp:number;rewards:Record<string,number>;rollAttempts:number;
-  drops:{name:string;rarity:string|null;adept:boolean}[];weaponSources:string[];
+  drops:{name:string;rarity:string|null;adept:boolean}[];weaponSources:string[];weaponPoolEmpty?:boolean;
   encounters:number;showdownPower:number|null;targetName:string|null;
   evidence?:{reference_hash:string;director_hash:string;mode:number;tier:number|null;fresh:number|null;eligible_from:string};
 };
@@ -112,11 +112,15 @@ export function simulateCompletion(rule:Rule,catalog:WeaponCatalogEntry[],owned:
   }
   const drops:Result["drops"]=[];
   const ownership=[...owned];
-  for(let i=0;i<rule.rolls;i++){
+  // Missing catalogue entries only disable the optional weapon rolls. The
+  // activity's XP and regular reward budget remain valid independently.
+  const weaponPoolEmpty=rule.rolls>0&&!catalog.some(w=>w.name.trim()&&!/\s*\(adept\)\s*$/i.test(w.name));
+  const attempts=weaponPoolEmpty?0:rule.rolls;
+  for(let i=0;i<attempts;i++){
     const roll=rollEndgameWeapon(catalog,ownership);
     if(roll.dropped&&roll.name){drops.push({name:roll.name,rarity:roll.rarity,adept:roll.adept});ownership.push(roll.name);}
   }
-  return {policyVersion:1,rule,xp:Math.trunc(base.xp*rule.multiplier),rewards,rollAttempts:rule.rolls,drops,weaponSources:sources,
+  return {policyVersion:1,rule,xp:Math.trunc(base.xp*rule.multiplier),rewards,rollAttempts:attempts,drops,weaponSources:sources,...(weaponPoolEmpty?{weaponPoolEmpty:true}:{}),
     encounters,targetName,showdownPower:rule.category==="showdown"||rule.category==="daily_showdown"?power:null};
 }
 
@@ -162,7 +166,7 @@ export async function simulateTrackerBatch(env:SimulationEnv,instance?:string,li
   const roster=new Map(accounts.map(a=>[a.membership,a]));
   const db=env.DB;
   await ensureLedger(db);
-  const where=instance?"e.instance=? AND COALESCE(l.status,'')<>'simulated'":recheckTierless?"e.tier IS NULL AND l.status='skipped' AND l.reason='unknown_difficulty'":"l.instance IS NULL";
+  const where=instance?"e.instance=? AND COALESCE(l.status,'')<>'simulated'":recheckTierless?"e.tier IS NULL AND l.status='skipped' AND l.reason='unknown_difficulty'":"(l.instance IS NULL OR (l.status='skipped' AND l.reason='weapon_pool_empty'))";
   const rows=await db.prepare(`SELECT e.*,r.id AS rule_id,r.name AS rule_name,r.difficulty,r.category,r.activity_id,
     r.multiplier,r.rolls,r.fresh AS requires_fresh
     FROM d2_external_tracker_evidence e
@@ -196,8 +200,7 @@ export async function simulateTrackerBatch(env:SimulationEnv,instance?:string,li
             catalogs.set(key,[...new Map(pool.results.map(w=>[w.name.trim().toLowerCase(),w])).values()]);
           }
           const catalog=rule.rolls?catalogs.get(key)??[]:[];
-          if(rule.rolls&&!catalog.some(w=>!/\s*\(adept\)\s*$/i.test(w.name)))reason="weapon_pool_empty";
-          else{
+          {
             let power=0;
             if(rule.category==="showdown"||rule.category==="daily_showdown"){
               if(!powers.has(userId))powers.set(userId,await currentPower(db,userId));
@@ -205,7 +208,7 @@ export async function simulateTrackerBatch(env:SimulationEnv,instance?:string,li
               if(value==null)reason="profile_unavailable";else power=value;
             }
             if(!reason){
-              const {results}=await readPoolOwnership(db,userId,catalog);
+              const {results}=catalog.some(w=>w.name.trim()&&!/\s*\(adept\)\s*$/i.test(w.name))?await readPoolOwnership(db,userId,catalog):{results:[]};
               payload=simulateCompletion(rule,catalog,results.map(w=>w.weapon_name),power);
               payload.matchBasis=basis??"exact_signature";
               if(basis&&tierless){
@@ -227,7 +230,7 @@ export async function readTrackerSimulations(env:SimulationEnv,instance?:string)
   const db=env.DB;await ensureLedger(db);
   const [counts,pending,tierlessPending,rows]=await Promise.all([
     db.prepare("SELECT status,COUNT(*) AS n FROM d2_tracker_simulations GROUP BY status").all<{status:string;n:number}>(),
-    db.prepare("SELECT COUNT(*) AS n FROM d2_external_tracker_evidence e WHERE NOT EXISTS (SELECT 1 FROM d2_tracker_simulations l WHERE l.membership=e.membership AND l.instance=e.instance)").first<{n:number}>(),
+    db.prepare("SELECT COUNT(*) AS n FROM d2_external_tracker_evidence e WHERE NOT EXISTS (SELECT 1 FROM d2_tracker_simulations l WHERE l.membership=e.membership AND l.instance=e.instance AND NOT (l.status='skipped' AND l.reason='weapon_pool_empty'))").first<{n:number}>(),
     db.prepare("SELECT COUNT(*) AS n FROM d2_tracker_simulations WHERE tier IS NULL AND status='skipped' AND reason='unknown_difficulty'").first<{n:number}>(),
     db.prepare("SELECT membership,instance,period,activity_name,tier,status,reason,payload,processed_at FROM d2_tracker_simulations "+(instance?"WHERE instance=? ":"")+"ORDER BY period DESC,instance DESC LIMIT 30").bind(...(instance?[instance]:[])).all<LedgerRow>(),
   ]);

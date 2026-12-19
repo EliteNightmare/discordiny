@@ -2,14 +2,14 @@ import {useEffect,useState} from "react";
 import {DESTINY_LINK_LABELS,type LinkCategory} from "../../shared/destiny-link-categories.ts";
 
 type Payout={membership:string;instance:string;period:string;category:LinkCategory;paid_at:string;
-  result:{rule:{name:string;difficulty:string};xp:number;rewards:Record<string,number>;drops:{name:string}[];matchBasis?:string}};
+  result:{rule:{name:string;difficulty:string};xp:number;rewards:Record<string,number>;drops:{name:string}[];weaponPoolEmpty?:boolean;matchBasis?:string}};
 type Status={enabled:boolean;cutoff:string;verifiedKeyConfigured:boolean;rosterAvailable:boolean;paid:number;
   categories:{category:LinkCategory;enabled:boolean}[];accounts:{membership:string;enabled:boolean}[];
-  entries:Payout[];attempts:{membership:string;instance:string;period:string;activity_name:string|null;reason:string;attempted_at:string}[]};
+  entries:Payout[];attempts:{membership:string;instance:string;period:string;activity_name:string|null;reason:string;attempted_at:string;tier?:number|null;rule_name?:string|null;difficulty?:string|null;category?:LinkCategory|null}[]};
 const endpoint="/api/dev/destiny-tracker/";
 const date=(v:string)=>new Date(v).toLocaleString();
 const reasons:Record<string,string>={
-  verification_or_transaction_unavailable:"Bungie verification or database transaction unavailable; retry later.",
+  verification_or_transaction_unavailable:"Previous attempt did not record the failing step. Recheck PGCR to see the specific error.",
   bungie_evidence_mismatch:"Live Bungie evidence does not match the stored report.",
   unverified_signature:"Exact numeric signature has not been assigned.",
   tierless_unknown:"No unambiguous saved activity and difficulty.",
@@ -20,9 +20,37 @@ const reasons:Record<string,string>={
   difficulty_conflict:"Saved difficulty conflicts with the report.",invalid_rule:"Invalid saved reward rule.",
   account_unresolved:"Player account could not be resolved.",inactive_enrollment:"Enrollment inactive or changed.",
   duplicate_player_pgcr:"This player has already received a payout for this PGCR.",
-  category_disabled:"Matched category is disabled.",weapon_pool_empty:"Weapon pool is empty.",
+  category_disabled:"Matched category is disabled.",weapon_pool_empty:"Previous version skipped this empty weapon pool. Recheck to credit regular rewards.",
   profile_unavailable:"Player profile is unavailable.",claim_changed_or_already_paid:"Settings, rule, ownership or claim changed; retry if not already paid."
 };
+const stageLabels:Record<string,string>={
+  rule_lookup:"Saved reward rule lookup",evidence_verification:"PGCR verification",account_lookup:"Discordiny account lookup",
+  reward_preparation:"Reward calculation",account_recheck:"Beta enrollment recheck",database_commit:"Reward database transaction"
+};
+const errorLabels:Record<string,string>={
+  missing_key:"Worker Bungie API key is missing.",timeout:"Bungie did not respond within 12 seconds.",network:"Could not connect to Bungie.",
+  redirect:"Bungie returned an unsupported API redirect.",invalid_response:"Bungie returned an unexpected response.",
+  missing_table:"Missing database table",missing_column:"Missing database column",
+  missing_unique_index:"The reward table does not have the required unique index.",
+  foreign_key:"A database reference was rejected.",not_null:"A required database value is missing.",
+  check_constraint:"A database validation constraint rejected the transaction.",unique_constraint:"A database uniqueness constraint rejected the transaction.",
+  request_limit:"Worker request limit reached.",parameter_limit:"Database parameter limit reached.",database_busy:"Database busy or overloaded.",
+  sql_authorization:"Database rejected the SQL operation.",d1_error:"Cloudflare D1 reported an error.",
+  invalid_reward:"Calculated reward type or amount is invalid.",revision_unavailable:"Reward rule revision is unavailable.",
+  evidence_changed:"Stored activity evidence changed during verification.",unexpected:"Unexpected error; no unverified rewards were granted."
+};
+function describeReason(reason:string){
+  if(reasons[reason])return reasons[reason];
+  const [stage,code,detail]=reason.split(":");
+  if(stage==="bungie_pgcr"||stage==="bungie_manifest"){
+    const label=stage==="bungie_pgcr"?"Bungie PGCR verification":"Bungie activity definition verification";
+    if(code==="http")return label+" failed: HTTP "+detail+(detail==="429"?" (rate limited).":detail==="401"||detail==="403"?" (authorization rejected).":".");
+    if(code==="api")return label+" failed: Bungie API error "+detail+".";
+    return label+": "+(errorLabels[code]??code);
+  }
+  if(stageLabels[stage])return stageLabels[stage]+": "+(errorLabels[code]??code)+(detail?" ("+detail+")":"");
+  return reason;
+}
 async function request(path:string,body?:Record<string,unknown>){
   const res=await fetch(endpoint+path,{credentials:"include",cache:"no-store",...(body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{})});
   const data=await res.json();if(!res.ok)throw Error(data.error??"Payout request failed");return data;
@@ -36,7 +64,15 @@ export default function DestinyPayoutManager(){
     try{
       if(body){
         const result=await request(process?"payouts":"payout-settings",body);
-        setNotice(process?result.processed+" report(s) checked · "+result.paid+" newly paid.":"Payout settings updated.");
+        if(process){
+          const summary=result.processed+" report(s) checked · "+result.paid+" newly paid.";
+          if(body.instance&&Array.isArray(result.checks)&&result.checks.length){
+            const details=result.checks.map((check:{reason:string|null;ruleName:string|null;difficulty:string|null})=>
+              (check.ruleName?check.ruleName+(check.difficulty?" · "+check.difficulty:"")+": ":"")+(check.reason?describeReason(check.reason):"Paid.")).join(" ");
+            setNotice(summary+" "+details);
+          }else if(body.instance&&!result.processed)setNotice(summary+" No unpaid report passed the initial cutoff, completion, enrollment and category filters.");
+          else setNotice(summary);
+        }else setNotice("Payout settings updated.");
       }
       setData(await request("payouts"));
     }catch(e){setError(e instanceof Error?e.message:"Payout request failed");}
@@ -68,10 +104,10 @@ export default function DestinyPayoutManager(){
       <div className="destiny-link-controls"><button type="button" disabled={busy||!data.enabled} onClick={()=>void run({},true)}>Process next 3 reports</button><small>Tracker syncs and the Beta scheduled job process small batches automatically while enabled.</small></div>
       <form className="destiny-link-controls destiny-tracker-search" onSubmit={e=>{e.preventDefault();if(/^[1-9]\d{0,19}$/.test(instance.trim()))void run({instance:instance.trim()},true);else setError("Enter a valid PGCR ID.");}}><input aria-label="PGCR ID to verify for payout" inputMode="numeric" placeholder="PGCR ID" value={instance} onChange={e=>setInstance(e.target.value)}/><button type="submit" disabled={busy||!data.enabled||!instance.trim()}>Verify / process PGCR</button></form>
       {!data.entries.length&&<p className="destiny-link-muted">No actual payouts yet.</p>}
-      {data.entries.map(e=><article key={e.membership+":"+e.instance} className="destiny-tracker-evidence"><div className="destiny-link-row"><div><strong>{e.result.rule.name} · {e.result.rule.difficulty}</strong><small>{date(e.period)} · {e.membership} · <a href={"https://www.bungie.net/en/PGCR/"+e.instance} target="_blank" rel="noreferrer">View PGCR</a></small><small>Credited {date(e.paid_at)}</small></div><span className="destiny-link-notice">Paid</span></div><div className="destiny-simulation-rewards"><span>{e.result.xp.toLocaleString()} XP</span>{Object.entries(e.result.rewards).map(([name,value])=><span key={name}>{value.toLocaleString()} {name}</span>)}</div>{e.result.drops.length>0&&<p>Weapons: {e.result.drops.map(d=>d.name).join(", ")}</p>}</article>)}
+      {data.entries.map(e=><article key={e.membership+":"+e.instance} className="destiny-tracker-evidence"><div className="destiny-link-row"><div><strong>{e.result.rule.name} · {e.result.rule.difficulty}</strong><small>{date(e.period)} · {e.membership} · <a href={"https://www.bungie.net/en/PGCR/"+e.instance} target="_blank" rel="noreferrer">View PGCR</a></small><small>Credited {date(e.paid_at)}</small></div><span className="destiny-link-notice">Paid</span></div><div className="destiny-simulation-rewards"><span>{e.result.xp.toLocaleString()} XP</span>{Object.entries(e.result.rewards).map(([name,value])=><span key={name}>{value.toLocaleString()} {name}</span>)}</div>{e.result.weaponPoolEmpty&&<p className="destiny-link-muted">No weapon pool available · regular rewards credited.</p>}{e.result.drops.length>0&&<p>Weapons: {e.result.drops.map(d=>d.name).join(", ")}</p>}</article>)}
       <h3>Recent deferred reports</h3>
       {!data.attempts.length&&<p className="destiny-link-muted">No deferred payout attempts.</p>}
-      {data.attempts.map(a=><article className="destiny-tracker-evidence" key={a.membership+":"+a.instance}><strong>{a.activity_name??"Activity"}</strong><small>{date(a.period)} · {a.membership} · <a href={"https://www.bungie.net/en/PGCR/"+a.instance} target="_blank" rel="noreferrer">View PGCR</a></small><p>{reasons[a.reason]??a.reason}</p><button type="button" disabled={busy||!data.enabled} onClick={()=>void run({instance:a.instance},true)}>Recheck PGCR</button></article>)}
+      {data.attempts.map(a=><article className="destiny-tracker-evidence" key={a.membership+":"+a.instance}><strong>{a.activity_name??"Activity"}</strong><small>{date(a.period)} · {a.membership} · <a href={"https://www.bungie.net/en/PGCR/"+a.instance} target="_blank" rel="noreferrer">View PGCR</a></small>{a.rule_name&&<small>Saved rule: {a.rule_name} · {a.difficulty}{a.category?" · "+DESTINY_LINK_LABELS[a.category]:""}{a.tier!=null?" · Tier "+a.tier:""}</small>}<p>{describeReason(a.reason)}</p><small>Last checked: {date(a.attempted_at)}</small><button type="button" disabled={busy||!data.enabled} onClick={()=>void run({instance:a.instance},true)}>Recheck PGCR</button></article>)}
     </>}
   </section>;
 }

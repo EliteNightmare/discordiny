@@ -226,13 +226,18 @@ not by applying a previous simulation. XP, currencies, upgrade materials
 and weapon drops plus the payout ledger entry commit in a single transaction.
 One payout per Discordiny player/PGCR and per membership/PGCR is enforced.
 No Lumia Leaves, daily charges, cooldowns or in-site secret/rotation bonuses
-are processed.
+are processed. If the selected activity has no eligible base weapons in its
+catalogue, regular XP, currency and upgrade rewards still pay in full; only
+weapon rolls are skipped. The ledger records this separately.
 
 Automatic processing runs in small batches on tracker syncs and the existing
 Beta Worker cron, allowing already submitted reports to be paid while the collector
 is offline. Use **Process
 next 3 reports** or enter a specific PGCR ID for a manual check. Deferred
-reports retry after 15 minutes; the owner can recheck one immediately. The
+reports retry after 15 minutes; the owner can recheck one immediately. Previous
+empty-weapon-pool skips are eligible for immediate regular-reward reprocessing.
+The owner ledger distinguishes Bungie HTTP/API errors, timed-out requests,
+account/rule lookups, reward preparation, and database transaction failures. The
 master switch blocks future transactions but does not reverse paid rewards.
 
 The site uses the committed payout ledger as a personal loot-notification

@@ -70,8 +70,11 @@ export async function readPayoutStatus(env:PayoutEnv){
     db.prepare("SELECT membership,version FROM d2_tracker_payout_accounts WHERE enabled=0").all<{membership:string;version:string}>(),
     db.prepare("SELECT COUNT(*) AS n FROM d2_tracker_payouts").first<{n:number}>(),
     db.prepare("SELECT membership,instance,period,category,payload,paid_at FROM d2_tracker_payouts ORDER BY paid_at DESC LIMIT 30").all<Entry>(),
-    db.prepare(`SELECT a.membership,a.instance,a.reason,a.attempted_at,e.period,e.activity_name
+    db.prepare(`SELECT a.membership,a.instance,a.reason,a.attempted_at,e.period,e.activity_name,e.tier,
+        r.name AS rule_name,r.difficulty,r.category
       FROM d2_tracker_payout_attempts a JOIN d2_external_tracker_evidence e USING(membership,instance)
+      LEFT JOIN d2_grouped_reward_signatures s ON s.reference_hash=e.reference_hash AND s.director_hash=e.director_hash AND s.mode=e.mode AND s.tier=e.tier
+      LEFT JOIN d2_grouped_reward_rules r ON r.id=s.rule_id
       WHERE NOT EXISTS(SELECT 1 FROM d2_tracker_payouts p WHERE p.membership=a.membership AND p.instance=a.instance)
       ORDER BY a.attempted_at DESC LIMIT 30`).all(),
   ]);
@@ -105,13 +108,75 @@ const hash=(v:unknown)=>uint(v,4294967295)===null?"":String(v);
 const object=(v:unknown):Record<string,unknown>=>v&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:{};
 const normalized=(v:string)=>v.trim().toLowerCase().replace(/\s+/g," ");
 const genericNames=new Set(["strike","raid","dungeon","story","activity","nightfall","patrol","all pve"]);
+// Keep only bounded, non-secret diagnostic codes in the owner ledger.
+class PayoutFailure extends Error{
+  readonly reason:string;
+  constructor(reason:string){super(reason);this.name="PayoutFailure";this.reason=reason;}
+}
+type PayoutStage="rule_lookup"|"evidence_verification"|"account_lookup"|"reward_preparation"|"account_recheck"|"database_commit";
+function failureReason(error:unknown,stage:PayoutStage){
+  if(error instanceof PayoutFailure)return error.reason;
+  const message=error instanceof Error?error.message:String(error);
+  // Never save raw error strings, SQL, response bodies, or headers in the
+  // ledger. Identify SQLite/D1 failures using allowlisted patterns only.
+  const missing=message.match(/no such (table|column):\s*([a-z_][a-z0-9_.]{0,80})/i);
+  if(missing)return stage+":missing_"+missing[1]+":"+missing[2];
+  const column=message.match(/table\s+([a-z_][a-z0-9_]{0,60})\s+has no column named\s+([a-z_][a-z0-9_]{0,60})/i);
+  if(column)return stage+":missing_column:"+column[1]+"."+column[2];
+  if(/ON CONFLICT clause does not match/i.test(message))return stage+":missing_unique_index";
+  if(/foreign key constraint/i.test(message))return stage+":foreign_key";
+  if(/not null constraint/i.test(message))return stage+":not_null";
+  if(/check constraint/i.test(message))return stage+":check_constraint";
+  if(/unique constraint|SQLITE_CONSTRAINT_UNIQUE/i.test(message))return stage+":unique_constraint";
+  if(/too many subrequests|subrequest limit|too many queries|query limit|d1.*limit exceeded/i.test(message))return stage+":request_limit";
+  if(/too many SQL variables/i.test(message))return stage+":parameter_limit";
+  if(/database is locked|SQLITE_BUSY|overloaded/i.test(message))return stage+":database_busy";
+  if(/not authorized|SQLITE_AUTH/i.test(message))return stage+":sql_authorization";
+  if(/D1_ERROR|SQLITE_ERROR|SQLITE_CONSTRAINT/i.test(message))return stage+":d1_error";
+  return stage+":unexpected";
+}
+const BUNGIE_API_HOSTS=new Set(["stats.bungie.net","www.bungie.net","bungie.net"]);
 async function bungie(env:PayoutEnv,path:string,pgcr=false){
-  if(!env.BUNGIE_API_KEY)throw Error("verification_unavailable");
-  const res=await fetch((pgcr?"https://stats.bungie.net/Platform/":"https://www.bungie.net/Platform/")+path,
-    {headers:{"X-API-Key":env.BUNGIE_API_KEY},redirect:"error",signal:AbortSignal.timeout(5000)});
-  const data=object(await res.json());
-  if(!res.ok||data.ErrorCode!==1||!data.Response)throw Error("verification_unavailable");
-  return object(data.Response);
+  const prefix=pgcr?"bungie_pgcr":"bungie_manifest";
+  if(!env.BUNGIE_API_KEY)throw new PayoutFailure(prefix+":missing_key");
+  // The local collector already follows Bungie redirects. Do the same only
+  // for HTTPS API paths on approved Bungie hosts; never forward a key elsewhere.
+  let url=new URL("https://"+(pgcr?"stats.bungie.net":"www.bungie.net")+"/Platform/"+path);
+  const apiPath=url.pathname.replace(/\/$/,"");
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),12000);
+  try{
+    for(let redirects=0;redirects<=2;redirects++){
+      let res:Response;
+      try{res=await fetch(url.toString(),{headers:{"X-API-Key":env.BUNGIE_API_KEY},redirect:"manual",signal:controller.signal});}
+      catch(error){
+        if(controller.signal.aborted||(error instanceof Error&&/AbortError|TimeoutError/.test(error.name)))throw new PayoutFailure(prefix+":timeout");
+        if(/subrequest limit|too many subrequests/i.test(String(error)))throw new PayoutFailure(prefix+":request_limit");
+        throw new PayoutFailure(prefix+":network");
+      }
+      if([301,302,303,307,308].includes(res.status)){
+        const location=res.headers.get("Location");
+        if(redirects===2||!location)throw new PayoutFailure(prefix+":redirect");
+        let target:URL;
+        try{target=new URL(location,url);}catch{throw new PayoutFailure(prefix+":redirect");}
+        if(target.protocol!=="https:"||!BUNGIE_API_HOSTS.has(target.hostname)||target.port||target.username||target.password||
+           target.pathname.replace(/\/$/,"")!==apiPath||target.search!==url.search)throw new PayoutFailure(prefix+":redirect");
+        url=target;continue;
+      }
+      if(!res.ok)throw new PayoutFailure(prefix+":http:"+res.status);
+      let data:Record<string,unknown>;
+      try{data=object(await res.json());}catch{
+        throw new PayoutFailure(prefix+(controller.signal.aborted?":timeout":":invalid_response"));
+      }
+      if(data.ErrorCode!==1){
+        const code=uint(data.ErrorCode);
+        throw new PayoutFailure(prefix+(code===null?":invalid_response":":api:"+code));
+      }
+      if(!data.Response||typeof data.Response!=="object"||Array.isArray(data.Response))throw new PayoutFailure(prefix+":invalid_response");
+      return object(data.Response);
+    }
+    throw new PayoutFailure(prefix+":redirect");
+  }finally{clearTimeout(timeout);}
 }
 // Never trust the machine token or locally submitted fields as proof of
 // entitlement. The Worker independently reads Bungie's actual PGCR.
@@ -161,17 +226,17 @@ async function credit(db:D1Database,r:Report,user:number,result:Result,revision:
       WHERE a.membership=? AND a.version=? AND COALESCE(w.enabled,1)=1)
     AND EXISTS(SELECT 1 FROM d2_tracker_payout_rule_revision WHERE id=1 AND revision=?)
     AND EXISTS(SELECT 1 FROM player_profiles WHERE user_id=?)
-    AND NOT EXISTS(SELECT 1 FROM player_weapons WHERE user_id=? AND ${OWNED_NAME_SQL} IN (SELECT value FROM json_each(?)))`)
+    ${ownership.length?`AND NOT EXISTS(SELECT 1 FROM player_weapons WHERE user_id=? AND ${OWNED_NAME_SQL} IN (SELECT value FROM json_each(?)))`:""}`)
     .bind(r.membership,r.instance,user,r.period,rule.category,JSON.stringify(result),new Date().toISOString(),claim,
-      r.period,PAYOUT_CUTOFF,rule.category,r.membership,r.version,revision,user,user,JSON.stringify(ownership));
+      r.period,PAYOUT_CUTOFF,rule.category,r.membership,r.version,revision,user,...(ownership.length?[user,JSON.stringify(ownership)]:[]));
   const guard="EXISTS(SELECT 1 FROM d2_tracker_payouts WHERE claim_id=?)";
-  if(!Number.isSafeInteger(result.xp)||result.xp<0)throw Error("invalid_reward");
+  if(!Number.isSafeInteger(result.xp)||result.xp<0)throw new PayoutFailure("reward_preparation:invalid_reward");
   const writes=[claimStmt,db.prepare("UPDATE player_profiles SET exp=exp+?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND "+guard).bind(result.xp,user,claim)];
   for(const [name,amount] of Object.entries(result.rewards)){
-    if(!Number.isSafeInteger(amount)||amount<=0||(!currency.has(name)&&!material.has(name)))throw Error("invalid_reward");
+    if(!Number.isSafeInteger(amount)||amount<=0||(!currency.has(name)&&!material.has(name)))throw new PayoutFailure("reward_preparation:invalid_reward");
     const table=currency.has(name)?"player_currencies":"player_upgrade_materials",column=currency.has(name)?"currency_name":"material_name";
     writes.push(db.prepare(`INSERT INTO ${table}(user_id,${column},amount) SELECT ?,?,? WHERE ${guard}
-      ON CONFLICT(user_id,${column}) DO UPDATE SET amount=amount+excluded.amount`).bind(user,name,amount,claim));
+      ON CONFLICT(user_id,${column}) DO UPDATE SET amount=${table}.amount+excluded.amount`).bind(user,name,amount,claim));
   }
   for(const drop of result.drops){
     writes.push(db.prepare("INSERT INTO player_weapons(user_id,weapon_name,masterwork) SELECT ?,?,0 WHERE "+guard).bind(user,drop.name,claim));
@@ -206,59 +271,72 @@ export async function processTrackerPayouts(env:PayoutEnv,instance?:string,limit
     WHERE e.period>=? AND e.completed=1 AND COALESCE(w.enabled,1)=1
       AND NOT EXISTS(SELECT 1 FROM d2_tracker_payouts p WHERE p.membership=e.membership AND p.instance=e.instance)
       AND (r.category IS NULL OR r.category IN (SELECT category FROM d2_tracker_payout_categories WHERE enabled=1))
-      AND ${instance?"e.instance=?":"(t.retry_after IS NULL OR t.retry_after<=?)"}
+      AND ${instance?"e.instance=?":"(t.retry_after IS NULL OR t.retry_after<=? OR t.reason='weapon_pool_empty')"}
       ORDER BY CASE WHEN t.attempted_at IS NULL THEN 0 ELSE 1 END,t.retry_after,e.period ASC,e.instance ASC LIMIT ?`)
     .bind(PAYOUT_CUTOFF,instance??new Date().toISOString(),Math.min(5,Math.max(1,limit))).all<Report>();
   let paid=0;
+  const checks:{membership:string;instance:string;reason:string|null;ruleName:string|null;difficulty:string|null}[]=[];
   for(const r of rows.results){
-    let reason:string|null=null;
+    let reason:string|null=null,ruleName:string|null=null,difficulty:string|null=null;
+    let stage:PayoutStage="rule_lookup";
     try{
       if(versions.get(r.membership)!==r.version)reason="inactive_enrollment";
       else{
         const rev=await db.prepare("SELECT revision FROM d2_tracker_payout_rule_revision WHERE id=1").first<{revision:number}>();
-        if(!rev)throw Error("revision_unavailable");
+        if(!rev)throw new PayoutFailure("rule_lookup:revision_unavailable");
         // Reread the exact rule after taking the revision snapshot.
         const current=await db.prepare(`SELECT e.*,r.id AS rule_id,r.name AS rule_name,r.difficulty,r.category,r.activity_id,
            r.multiplier,r.rolls,r.fresh AS requires_fresh FROM d2_external_tracker_evidence e
            LEFT JOIN d2_grouped_reward_signatures s ON s.reference_hash=e.reference_hash AND s.director_hash=e.director_hash AND s.mode=e.mode AND s.tier=e.tier
            LEFT JOIN d2_grouped_reward_rules r ON r.id=s.rule_id WHERE e.membership=? AND e.instance=?`).bind(r.membership,r.instance).first<Report>();
-        if(!current||current.version!==r.version||current.period<PAYOUT_CUTOFF)throw Error("evidence_changed");
+        if(!current||current.version!==r.version||current.period<PAYOUT_CUTOFF)throw new PayoutFailure("rule_lookup:evidence_changed");
         const matches=await resolveTierlessMatches(db,[current]),match=tierlessMatchFor(matches,current);
         const rule=selectRule(match?.automatic_preview??current);
+        ruleName=rule?.name??null;difficulty=rule?.difficulty??null;
         reason=rejection(current,rule,match,true);
         if(!reason&&rule){
+          stage="evidence_verification";
           if(!enabled.has(rule.category))reason="category_disabled";
           else if(!await verifyPayoutEvidence(env,current))reason="bungie_evidence_mismatch";
           else{
+            stage="account_lookup";
             const user=await currentUserId(env,current.membership);
             if(user===null)reason="account_unresolved";
             else if(await db.prepare("SELECT 1 FROM d2_tracker_payouts WHERE user_id=? AND instance=?").bind(user,current.instance).first())reason="duplicate_player_pgcr";
             else{
+              stage="reward_preparation";
               const sources=rewardPlan(rule).sources;
               const catalog=rule.rolls?(await db.prepare("SELECT name,rarity,emoji_id FROM weapons WHERE source IN ("+sources.map(()=>"?").join(",")+") ORDER BY name").bind(...sources).all<WeaponCatalogEntry>()).results:[];
               const unique=[...new Map(catalog.map(w=>[w.name.trim().toLowerCase(),w])).values()];
               const power=rule.category==="showdown"||rule.category==="daily_showdown"?await currentPower(db,user):0;
-              if(rule.rolls&&!unique.some(w=>!/\s*\(adept\)\s*$/i.test(w.name)))reason="weapon_pool_empty";
-              else if(power===null)reason="profile_unavailable";
+              if(power===null)reason="profile_unavailable";
               else{
-                const owned=await readPoolOwnership(db,user,unique);
+                const owned=unique.some(w=>w.name.trim()&&!/\s*\(adept\)\s*$/i.test(w.name))?await readPoolOwnership(db,user,unique):{results:[]};
                 const result=simulateCompletion(rule,unique,owned.results.map(w=>w.weapon_name),power);
                 result.matchBasis=tierlessBasis(match)??"exact_signature";result.policyVersion=tierlessBasis(match)?2:1;
                 result.evidence={reference_hash:current.reference_hash,director_hash:current.director_hash,mode:current.mode,tier:current.tier,fresh:current.fresh,eligible_from:current.eligible_from};
                 // Recheck the live invitation/account registry after network IO.
+                stage="account_recheck";
                 const freshRoster=await eligibleTrackerAccounts(env);
                 if(!freshRoster?.some(a=>a.membership===current.membership&&a.version===current.version)||await currentUserId(env,current.membership)!==user)reason="inactive_enrollment";
-                else if(await credit(db,current,user,result,rev.revision))paid++;
-                else reason="claim_changed_or_already_paid";
+                else{
+                  stage="database_commit";
+                  if(await credit(db,current,user,result,rev.revision))paid++;
+                  else reason="claim_changed_or_already_paid";
+                }
               }
             }
           }
         }
       }
-    }catch{reason="verification_or_transaction_unavailable";}
+    }catch(error){
+      reason=failureReason(error,stage);
+      console.warn("Tracker payout deferred",{pgcr:r.instance,reason});
+    }
+    checks.push({membership:r.membership,instance:r.instance,reason,ruleName,difficulty});
     if(reason)await defer(db,r,reason);
   }
-  return {processed:rows.results.length,paid,enabled:true};
+  return {processed:rows.results.length,paid,enabled:true,checks};
 }
 
 // The ledger is the outbox. Older paid reports remain deliverable after a

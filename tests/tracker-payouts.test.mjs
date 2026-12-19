@@ -186,3 +186,82 @@ test("personal loot endpoint requires a Beta session and same-origin JSON; canno
  const response=await invoke({action:"claim",userId:43});
  assert.equal(response.status,200);assert.deepEqual(await response.json(),{lease:null,entries:[]});
 });
+
+test("linked K1 Logistics Customize can pay Solo Ops; diagnostic distinguishes Bungie and D1 failures",async()=>{
+ const {env,sql}=fixture();
+ const a=(await eligibleTrackerAccounts(env)).find(a=>a.membership_type===3);
+ const report={membership:a.membership,version:a.version,instance:"17316924888",character:"55555",period:"2026-12-19T03:25:41.000Z",
+  completed:true,fresh:true,reference_hash:"9876",director_hash:"1234",mode:3,tier:9,display_mode:3,outcome:null,name_hash:"9876",activity_name:"K1 Logistics: Customize"};
+ await ingestTracker(env,[report],[]);
+ const rule=parseRule({...base,id:null,name:"K1 Logistics",category:"solo_ops",activityId:"solo_ops_k1_logistics",multiplier:2,rolls:1,
+  signatures:[{reference_hash:"9876",director_hash:"1234",mode:3,tier:9}]});
+ assert.ok(rule);
+ await saveGroupedRules(env.DB,[rule]);
+ const original=globalThis.fetch,random=Math.random;
+ const actual={period:report.period,activityDetails:{instanceId:report.instance,referenceId:9876,directorActivityHash:1234,mode:3},
+   activityDifficultyTier:9,activityWasStartedFromBeginning:true,entries:[{characterId:report.character,
+   player:{destinyUserInfo:{membershipId:a.membership_id,membershipType:a.membership_type}},values:{completed:{basic:{value:1}}}}]};
+ try{
+  Math.random=()=>0;
+  // API rate limits do not invalidate the saved rule or credit any rewards.
+  globalThis.fetch=async()=>new Response("rate limited",{status:429});
+  let result=await processTrackerPayouts(env,report.instance);
+  assert.equal(result.paid,0);assert.equal(result.checks[0].reason,"bungie_pgcr:http:429");
+  assert.equal(result.checks[0].ruleName,"K1 Logistics");assert.equal(result.checks[0].difficulty,"Master");
+  let status=await readPayoutStatus(env);
+  assert.equal(status.attempts[0].rule_name,"K1 Logistics");assert.equal(status.attempts[0].category,"solo_ops");
+  // Bungie's API error can be diagnosed even when the HTTP response is 200.
+  globalThis.fetch=async()=>Response.json({ErrorCode:36,Message:"not a secret but should not be stored"});
+  result=await processTrackerPayouts(env,report.instance);assert.equal(result.checks[0].reason,"bungie_pgcr:api:36");
+  // Never send the key to a non-Bungie redirect.
+  let calls=0;
+  globalThis.fetch=async()=>{calls++;return new Response(null,{status:302,headers:{Location:"https://evil.example/Platform/Destiny2/Stats/PostGameCarnageReport/"+report.instance+"/"}});};
+  result=await processTrackerPayouts(env,report.instance);assert.equal(result.checks[0].reason,"bungie_pgcr:redirect");assert.equal(calls,1);
+  // A legitimate same-path Bungie redirect is supported.
+  calls=0;
+  globalThis.fetch=async url=>{
+   calls++;
+   if(url.startsWith("https://stats.bungie.net/"))return new Response(null,{status:302,headers:{Location:url.replace("stats.bungie.net","www.bungie.net")}});
+   assert.ok(url.startsWith("https://www.bungie.net/"));
+   return Response.json({ErrorCode:1,Response:actual});
+  };
+  sql.exec("ALTER TABLE player_upgrade_materials RENAME COLUMN amount TO broken_amount");
+  result=await processTrackerPayouts(env,report.instance);assert.equal(result.paid,0);
+  assert.match(result.checks[0].reason,/^database_commit:missing_column:/);
+  assert.equal(calls,2);assert.equal(sql.prepare("SELECT exp FROM player_profiles WHERE user_id=42").get().exp,12345);
+  assert.equal((await readPayoutStatus(env)).paid,0);
+  sql.exec("ALTER TABLE player_upgrade_materials RENAME COLUMN broken_amount TO amount");
+  result=await processTrackerPayouts(env,report.instance);assert.equal(result.paid,1);
+  assert.equal(sql.prepare("SELECT exp FROM player_profiles WHERE user_id=42").get().exp,32345);
+  status=await readPayoutStatus(env);
+  assert.equal(status.entries[0].result.rule.category,"solo_ops");assert.equal(status.entries[0].result.rule.difficulty,"Master");
+  assert.equal(status.entries[0].result.rewards.Glimmer,10000);
+  assert.equal(status.entries[0].result.rewards["Enhancement Core"],40);
+  assert.equal((await processTrackerPayouts(env,report.instance)).paid,0);
+  const loot=await claimTrackerLoot(env,42);assert.equal(loot.entries[0].name,"K1 Logistics");assert.equal(loot.entries[0].xp,20000);
+  // A second eligible, mapped completion has no weapon catalog. Both
+  // simulation and real payout must award its full regular package.
+  const noPool={...report,instance:"17316924889",period:new Date(Date.now()+1000).toISOString()};
+  await ingestTracker(env,[noPool],[]);
+  sql.exec("DELETE FROM weapons WHERE source='strike'");
+  await readTrackerSimulations(env);
+  sql.prepare("INSERT INTO d2_tracker_simulations(membership,instance,period,activity_name,tier,status,reason,processed_at) VALUES(?,?,?,?,?,'skipped','weapon_pool_empty',?)")
+   .run(noPool.membership,noPool.instance,noPool.period,noPool.activity_name,noPool.tier,new Date().toISOString());
+  await simulateTrackerBatch(env);
+  const simulation=(await readTrackerSimulations(env,noPool.instance)).rows[0];
+  assert.equal(simulation.status,"simulated");assert.equal(simulation.result.xp,20000);
+  assert.equal(simulation.result.weaponPoolEmpty,true);assert.equal(simulation.result.rollAttempts,0);
+  assert.deepEqual(simulation.result.drops,[]);
+  // Old deferred attempts should retry immediately even before retry_after.
+  sql.prepare("INSERT INTO d2_tracker_payout_attempts VALUES(?,?,'weapon_pool_empty',?,?)").run(noPool.membership,noPool.instance,new Date().toISOString(),"2099-01-01T00:00:00.000Z");
+  globalThis.fetch=async()=>Response.json({ErrorCode:1,Response:{...actual,period:noPool.period,activityDetails:{...actual.activityDetails,instanceId:noPool.instance}}});
+  result=await processTrackerPayouts(env,undefined,1);
+  assert.equal(result.paid,1);
+  const emptyPayout=(await readPayoutStatus(env)).entries.find(e=>e.instance===noPool.instance).result;
+  assert.equal(emptyPayout.weaponPoolEmpty,true);assert.equal(emptyPayout.rollAttempts,0);assert.deepEqual(emptyPayout.drops,[]);
+  assert.equal(emptyPayout.xp,20000);assert.equal(emptyPayout.rewards.Glimmer,10000);assert.equal(emptyPayout.rewards["Enhancement Core"],40);
+  assert.equal(sql.prepare("SELECT exp FROM player_profiles WHERE user_id=42").get().exp,52345);
+  assert.equal((await claimTrackerLoot(env,42)).entries[0].xp,20000);
+  assert.equal((await processTrackerPayouts(env,noPool.instance)).paid,0);
+ }finally{globalThis.fetch=original;Math.random=random;}
+});

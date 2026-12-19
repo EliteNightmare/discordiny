@@ -2,7 +2,7 @@ import {useCallback,useEffect,useState} from "react";
 import {DESTINY_LINK_LABELS,type LinkCategory} from "../../shared/destiny-link-categories.ts";
 
 type Result={rule:{id:string;name:string;difficulty:string;category:LinkCategory;activityId:string|null;multiplier:number;rolls:number;fresh:boolean};
-  xp:number;rewards:Record<string,number>;rollAttempts:number;drops:{name:string;rarity:string|null;adept:boolean}[];
+  xp:number;rewards:Record<string,number>;rollAttempts:number;weaponPoolEmpty?:boolean;drops:{name:string;rarity:string|null;adept:boolean}[];
   weaponSources:string[];encounters:number;showdownPower:number|null;policyVersion:number;matchBasis?:"exact_signature"|"manifest"|"lowest";targetName?:string|null;
   evidence?:{reference_hash:string;director_hash:string;mode:number;tier:number|null;fresh:number|null;eligible_from:string}};
 type Entry={membership:string;instance:string;period:string;activity_name:string|null;tier:number|null;
@@ -24,7 +24,7 @@ const reasons:Record<string,string>={
   inactive_enrollment:"Enrollment revoked or changed",
   account_unresolved:"Discordiny account could not be resolved",
   duplicate_player_pgcr:"This player already has a simulation for this PGCR",
-  weapon_pool_empty:"No base weapons found in the selected activity pool",
+  weapon_pool_empty:"Previous version skipped an empty weapon pool — recheck for regular rewards",
   profile_unavailable:"Player profile unavailable",
 };
 const format=(n:number)=>n.toLocaleString();
@@ -85,7 +85,7 @@ export default function DestinyRewardLedger(){
           <div>{DESTINY_LINK_LABELS[row.result.rule.category]} · {row.result.targetName??"Shared category pool"} · {row.result.rule.multiplier}× rewards · {row.result.rule.fresh?"Fresh clear required":"Any completed run"}</div>
           {row.result.matchBasis&&row.result.matchBasis!=="exact_signature"&&<div className="destiny-link-notice">{row.result.matchBasis==="manifest"?"Tierless · named difficulty":"Tierless · lowest configured difficulty"} · simulation only</div>}
           <div className="destiny-simulation-rewards"><span><b>{format(row.result.xp)}</b> XP</span>{Object.entries(row.result.rewards).map(([name,value])=><span key={name}><b>{format(value)}</b> {name}</span>)}</div>
-          <div><b>{row.result.rollAttempts}</b> weapon roll attempts · <b>{row.result.drops.length}</b> simulated drops</div>
+          {row.result.weaponPoolEmpty?<div className="destiny-link-muted">No weapon pool available · XP and regular rewards simulated.</div>:<div><b>{row.result.rollAttempts}</b> weapon roll attempts · <b>{row.result.drops.length}</b> simulated drops</div>}
           {!!row.result.drops.length&&<ul>{row.result.drops.map(drop=><li key={drop.name}>{drop.name}</li>)}</ul>}
           <details className="destiny-advanced"><summary>Simulation details</summary><small>Pool: {row.result.weaponSources.join(", ")} · Policy {row.result.policyVersion}{row.result.showdownPower!==null?" · Power "+format(row.result.showdownPower):""}</small>{row.result.evidence&&<p>Reference {row.result.evidence.reference_hash} · Director {row.result.evidence.director_hash} · Mode {row.result.evidence.mode} · Tier {row.result.evidence.tier??"not reported"} · {row.result.evidence.fresh===1?"Fresh":row.result.evidence.fresh===0?"Checkpoint":"Fresh unknown"}</p>}</details>
         </div>:<><p className="destiny-link-muted">{reasons[row.reason??""]??"Could not simulate this report"}</p><button disabled={busy} type="button" onClick={()=>void load(row.instance,true)}>Recheck PGCR</button></>}
