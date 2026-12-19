@@ -8,12 +8,12 @@ type ConfiguredRule=RulePreview & {signature_count:number};
 type SavedSetting=ConfiguredRule & {name_basis:"activity"|"target"};
 type Evidence={
   membership:string;instance:string;period:string;activity_name:string|null;mode:number;tier:number|null;completed:number;fresh:number|null;
-  reference_hash:string;director_hash:string;historical:number;rule_id:string|null;rule_name:string|null;difficulty:string|null;
+  reference_hash:string;director_hash:string;historical:number;owner_observed?:number;can_assign?:boolean;activity_group_name?:string|null;assignment_options?:ConfiguredRule[];rule_id:string|null;rule_name:string|null;difficulty:string|null;
   category:string|null;activity_id:string|null;target_name:string|null;multiplier:number|null;rolls:number|null;requires_fresh:number|null;
   review:string;match_status:"exact"|"possible"|"ambiguous"|"related"|"tier_mismatch"|"unmapped"|"named_difficulty"|"difficulty_ambiguous"|"difficulty_unmapped"|"difficulty_conflict"|"lowest_difficulty"|"default_ambiguous"|"group_tier"|"group_tier_unmapped"|"group_tier_ambiguous"|"customize_unknown";candidates:RulePreview[];saved_settings?:SavedSetting[];manual_preview?:ConfiguredRule|null;detected_difficulty?:string|null;automatic_preview?:ConfiguredRule|null;difficulty_options?:ConfiguredRule[];ignored_manual_preview?:ConfiguredRule|null;
 };
 type Status = {
-  configured:boolean; externalOnly:boolean; payoutsEnabled:boolean;previewLinksEnabled?:boolean;previewRules?:ConfiguredRule[];
+  configured:boolean; externalOnly:boolean; payoutsEnabled:boolean;previewLinksEnabled?:boolean;signatureAssignmentEnabled?:boolean;previewRules?:ConfiguredRule[];
   accounts:{membership:string;eligible_from:string;attempted:number|null;synced:number|null;characters:number;error:string|null}[];
   recent:Evidence[];
 };
@@ -31,14 +31,20 @@ function RewardPreview({rule}:{rule:Pick<RulePreview,"rule_name"|"difficulty"|"c
     {rule.tiers&&<small>Configured tier{rule.tiers.length===1?"":"s"}: {rule.tiers.join(", ")}</small>}
   </div>;
 }
+export type TrackerActivitySeed={name:string;reference_hash:string;director_hash:string;mode:number;tier:number;difficulty:string|null};
+type AssignAction=(report:Evidence,ruleId:string)=>Promise<void>;
 type PreviewLinkAction=(report:Evidence,ruleId:string,action:"link"|"unlink")=>Promise<void>;
-function EvidenceRow({r,onReviewRule,previewRules,previewLinksEnabled,busy,onPreviewLink}:{r:Evidence;onReviewRule:(name:string)=>void;previewRules:ConfiguredRule[];previewLinksEnabled:boolean;busy:boolean;onPreviewLink:PreviewLinkAction}){
+function EvidenceRow({r,onReviewRule,previewRules,previewLinksEnabled,signatureAssignmentEnabled,busy,onPreviewLink,onAssign,onConfigureActivity}:{r:Evidence;onReviewRule:(name:string)=>void;previewRules:ConfiguredRule[];previewLinksEnabled:boolean;signatureAssignmentEnabled:boolean;busy:boolean;onPreviewLink:PreviewLinkAction;onAssign:AssignAction;onConfigureActivity:(seed:TrackerActivitySeed)=>void}){
+  const [assignment,setAssignment]=useState("");
   const [chosenRule,setChosenRule]=useState("");
   const [ruleSearch,setRuleSearch]=useState("");
   const canLink=previewLinksEnabled&&!r.detected_difficulty&&!r.automatic_preview&&r.match_status!=="customize_unknown"&&r.match_status!=="default_ambiguous"&&r.tier===null&&[r.reference_hash,r.director_hash].some(h=>/^[1-9]\d*$/.test(h));
   const manual=r.manual_preview,automatic=r.automatic_preview,detected=r.detected_difficulty,ignored=r.ignored_manual_preview;
   const found=previewRules.filter(rule=>[rule.rule_name,rule.difficulty,rule.target_name??"",categories[rule.category]??rule.category].join(" ").toLowerCase().includes(ruleSearch.trim().toLowerCase()));
   const selectedRule=previewRules.find(rule=>rule.rule_id===chosenRule);
+  const assignmentOptions=r.assignment_options??[];
+  const assignmentChoice=assignmentOptions.find(rule=>rule.rule_id===assignment);
+  const canAssign=signatureAssignmentEnabled&&r.can_assign&&r.tier!==null;
 
   const candidates=r.candidates??[],saved=r.saved_settings??[];
   const exact=(r.match_status==="exact"||r.match_status==="difficulty_conflict")&&r.rule_name!==null&&r.difficulty!==null&&r.category!==null&&r.multiplier!==null&&r.rolls!==null&&r.requires_fresh!==null;
@@ -69,7 +75,7 @@ function EvidenceRow({r,onReviewRule,previewRules,previewLinksEnabled,busy,onPre
       <RewardPreview rule={manual}/>
       <small className="destiny-link-muted">This is an explicit test association, not a verified difficulty. It applies only to tier-less reports with this exact pair of hashes and mode. No payout can be authorized.</small>
       <div className="destiny-link-controls"><button type="button" disabled={busy} onClick={()=>void onPreviewLink(r,manual.rule_id,"unlink")}>Remove preview link</button><button type="button" onClick={()=>onReviewRule(manual.rule_name)}>Review saved activity</button></div>
-    </>:exact?<><p className={"destiny-tracker-match-label "+(r.match_status==="difficulty_conflict"?"destiny-link-error":"destiny-link-notice")}>{r.match_status==="difficulty_conflict"?"Saved signature conflicts with detected "+detected+" difficulty · review required":"Verified reward rule · preview only"}</p>
+    </>:exact?<><p className={"destiny-tracker-match-label "+(r.match_status==="difficulty_conflict"?"destiny-link-error":"destiny-link-notice")}>{r.match_status==="difficulty_conflict"?"Saved signature conflicts with detected "+detected+" difficulty · review required":r.owner_observed?"Owner-confirmed PGCR signature · preview only":"Verified reward rule · preview only"}</p>
       <RewardPreview rule={{rule_name:r.rule_name!,difficulty:r.difficulty!,category:r.category!,activity_id:r.activity_id,target_name:r.target_name,multiplier:r.multiplier!,rolls:r.rolls!,requires_fresh:r.requires_fresh!}}/>
       {r.match_status==="difficulty_conflict"&&<button type="button" onClick={()=>onReviewRule(r.rule_name!)}>Review saved activity</button>}
     </>:r.match_status==="possible"||r.match_status==="ambiguous"||r.match_status==="related"||r.match_status==="tier_mismatch"?<>
@@ -86,6 +92,17 @@ function EvidenceRow({r,onReviewRule,previewRules,previewLinksEnabled,busy,onPre
         <div className="destiny-link-controls"><button type="button" onClick={()=>onReviewRule(rule.rule_name)}>Review saved activity</button></div>
       </div>)}
     </div>}
+    {canAssign&&<details className="destiny-advanced destiny-tracker-preview-link">
+      <summary>Assign reported tier {r.tier} to a saved difficulty</summary>
+      <p>These are the identifiers observed in this PGCR, including the numeric tier. Choose the real difficulty you played. This assignment applies to the exact signature, not every activity with tier {r.tier}.</p>
+      {assignmentOptions.length>0?<><div className="destiny-link-fields"><label>Saved difficulty<select aria-label="Assign reported tier" value={assignment} onChange={e=>setAssignment(e.target.value)} disabled={busy}>
+        <option value="">Select the played difficulty</option>
+        {assignmentOptions.map(rule=><option key={rule.rule_id} value={rule.rule_id}>{rule.rule_name} · {rule.difficulty} → {rule.target_name??(categories[rule.category]??rule.category)}</option>)}
+      </select></label></div>
+      {assignmentChoice&&<RewardPreview rule={assignmentChoice}/>}
+      <button type="button" disabled={busy||!assignmentChoice} onClick={()=>void onAssign(r,assignment)}>Confirm tier assignment</button></>:<p>No matching saved difficulty rule. Configure this activity and the difficulty you played first.</p>}
+      {r.activity_group_name&&<div className="destiny-link-controls"><button type="button" disabled={busy} onClick={()=>onConfigureActivity({name:r.activity_group_name!,reference_hash:r.reference_hash,director_hash:r.director_hash,mode:r.mode,tier:r.tier!,difficulty:r.detected_difficulty??null})}>Configure from this PGCR</button></div>}
+    </details>}
     {ignored&&<div className="destiny-link-controls"><small className="destiny-link-muted">Previous manual preview link is superseded by the automatic difficulty policy.</small><button type="button" disabled={busy} onClick={()=>void onPreviewLink(r,ignored.rule_id,"unlink")}>Remove old preview link</button></div>}
     {canLink&&!manual&&<details className="destiny-advanced destiny-tracker-preview-link">
       <summary>Link this PGCR to saved rewards (preview only)</summary>
@@ -105,7 +122,7 @@ function EvidenceRow({r,onReviewRule,previewRules,previewLinksEnabled,busy,onPre
     <details className="destiny-advanced"><summary>PGCR signature</summary><small>Reference {r.reference_hash||"—"} · Director {r.director_hash||"—"} · Mode {r.mode} · {detected&&<>Difficulty: {detected} · </>}Tier {r.tier??"unknown"}</small></details>
   </article>;
 }
-export default function DestinyTrackerStatus({onReviewRule}:{onReviewRule:(name:string)=>void}){
+export default function DestinyTrackerStatus({onReviewRule,onConfigureActivity,onRulesChanged}:{onReviewRule:(name:string)=>void;onConfigureActivity:(seed:TrackerActivitySeed)=>void;onRulesChanged:()=>Promise<void>}){
   const [data,setData]=useState<Status|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   const [query,setQuery]=useState(""),[selected,setSelected]=useState("");
   const refresh=useCallback(async(instance:string,signal?:AbortSignal)=>{
@@ -130,6 +147,19 @@ export default function DestinyTrackerStatus({onReviewRule}:{onReviewRule:(name:
     }catch(error){setError(error instanceof Error?error.message:"Unable to save preview link");}
     finally{setBusy(false);}
   };
+  const assignSignature:AssignAction=async(report,ruleId)=>{
+    if(busy)return;
+    setBusy(true);setError("");
+    try{
+      const response=await fetch("/api/dev/destiny-tracker/assign-signature",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"include",
+        body:JSON.stringify({instance:report.instance,membership:report.membership,ruleId})});
+      const result=await response.json();
+      if(!response.ok||result.payoutsEnabled!==false)throw Error(result.error||"Unable to assign signature");
+      await onRulesChanged();
+      await refresh(selected);
+    }catch(error){setError(error instanceof Error?error.message:"Unable to assign signature");}
+    finally{setBusy(false);}
+  };
   useEffect(()=>{const controller=new AbortController();void refresh("",controller.signal);return()=>controller.abort();},[refresh]);
   return <section aria-label="External tracker status">
     <div className="destiny-link-controls"><h3>Python tracker</h3><button type="button" disabled={busy} onClick={()=>void refresh(selected)}>{busy?"Refreshing…":"Refresh"}</button></div>
@@ -137,6 +167,7 @@ export default function DestinyTrackerStatus({onReviewRule}:{onReviewRule:(name:
     {!data?<p>Loading tracker status…</p>:<>
       <p className="destiny-link-muted">{data.configured?"Authentication configured":"Tracker secret not configured"} · {data.externalOnly?"Account page reads tracker data":"Legacy scanner remains available"} · Dry run: no rewards granted</p>
       {data.previewLinksEnabled?<p className="destiny-link-muted">{data.previewRules?.length??0} saved difficulty rules available for PGCR preview linking.</p>:<p className="destiny-link-error">The new PGCR preview linking API is not deployed yet. Refresh after Beta deployment completes.</p>}
+      {data.signatureAssignmentEnabled!==true&&<p className="destiny-link-error">The new tier assignment API is not active yet. Refresh once the latest Beta deployment completes.</p>}
       <h3>Enrolled accounts</h3>
       {!data.accounts.length&&<p>No accounts enrolled yet. Start the local tracker to enroll eligible linked Beta accounts.</p>}
       {data.accounts.map(a=><div className="destiny-link-row" key={a.membership}>
@@ -150,7 +181,7 @@ export default function DestinyTrackerStatus({onReviewRule}:{onReviewRule:(name:
         {selected&&<button type="button" disabled={busy} onClick={()=>{setQuery("");void refresh("");}}>Recent reports</button>}
       </form>
       {!data.recent.length&&<p>{selected?"No stored evidence for this PGCR yet.":"No evidence received yet."}</p>}
-      {data.recent.map(r=><EvidenceRow key={r.membership+":"+r.instance} r={r} onReviewRule={onReviewRule} previewRules={data.previewRules??[]} previewLinksEnabled={data.previewLinksEnabled===true} busy={busy} onPreviewLink={savePreviewLink}/>)}
+      {data.recent.map(r=><EvidenceRow key={r.membership+":"+r.instance} r={r} onReviewRule={onReviewRule} previewRules={data.previewRules??[]} previewLinksEnabled={data.previewLinksEnabled===true} busy={busy} onPreviewLink={savePreviewLink} signatureAssignmentEnabled={data.signatureAssignmentEnabled===true} onAssign={assignSignature} onConfigureActivity={onConfigureActivity}/>)}
     </>}
   </section>;
 }

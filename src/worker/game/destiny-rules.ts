@@ -33,6 +33,14 @@ export async function ensureRules(db:D1Database){
       reference_hash TEXT NOT NULL,director_hash TEXT NOT NULL,mode INTEGER NOT NULL,tier INTEGER NOT NULL,rule_id TEXT NOT NULL,
       PRIMARY KEY(reference_hash,director_hash,mode,tier)
     ) WITHOUT ROWID`),
+    // Owner-reviewed actual tracker evidence is a separate provenance source.
+    // It supports editing/reassigning the exact observed four-part signature
+    // without waiting for the global sampling scanner to find it.
+    db.prepare(`CREATE TABLE IF NOT EXISTS d2_grouped_reward_tracker_observations (
+      reference_hash TEXT NOT NULL,director_hash TEXT NOT NULL,mode INTEGER NOT NULL,tier INTEGER NOT NULL,
+      source_instance TEXT NOT NULL,source_membership TEXT NOT NULL,observed_at TEXT NOT NULL,
+      PRIMARY KEY(reference_hash,director_hash,mode,tier)
+    ) WITHOUT ROWID`),
     db.prepare("CREATE INDEX IF NOT EXISTS d2_grouped_reward_signature_rule ON d2_grouped_reward_signatures(rule_id)"),
     db.prepare("CREATE INDEX IF NOT EXISTS d2_grouped_reward_signature_director ON d2_grouped_reward_signatures(director_hash,mode)"),
     db.prepare("CREATE INDEX IF NOT EXISTS d2_grouped_reward_signature_mode_tier ON d2_grouped_reward_signatures(mode,tier,rule_id)")
@@ -58,11 +66,32 @@ export async function saveGroupedRules(db:D1Database,rules:Rule[]){
     throw new Error("Duplicate or too many activity signatures.");
   await ensureRules(db);
   await globalChecklistTables(db);
-  if(signatures.length){
-    const checks=await db.batch(signatures.map(s=>db.prepare("SELECT 1 AS verified FROM d2_global_difficulty_variants WHERE reference_hash=? AND director_hash=? AND mode=? AND tier=?").bind(s.reference_hash,s.director_hash,s.mode,s.tier)));
-    if(checks.some(r=>!r.results.length))throw new Error("Unverified difficulty signature; refresh the catalogue.");
-  }
   const writes:D1PreparedStatement[]=[];
+  if(signatures.length){
+    // New-rule creation from a tracked PGCR must also work before the global
+    // sampler sees that variant. Only an actually stored known-tier signature
+    // (not a client-invented value) can be selected in the owner editor.
+    const trackerExists=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='d2_external_tracker_evidence'").first();
+    const checks=await db.batch(signatures.map(s=>{
+      const key=[s.reference_hash,s.director_hash,s.mode,s.tier];
+      return db.prepare(`SELECT 1 AS verified,NULL AS source_instance,NULL AS source_membership FROM d2_global_difficulty_variants
+        WHERE reference_hash=? AND director_hash=? AND mode=? AND tier=?
+        UNION ALL SELECT 1,NULL,NULL FROM d2_grouped_reward_tracker_observations
+        WHERE reference_hash=? AND director_hash=? AND mode=? AND tier=?
+        ${trackerExists?"UNION ALL SELECT 1,instance,membership FROM d2_external_tracker_evidence WHERE reference_hash=? AND director_hash=? AND mode=? AND tier=?":""} LIMIT 1`)
+        .bind(...key,...key,...(trackerExists?key:[]));
+    }));
+    if(checks.some(r=>!r.results.length))throw new Error("Unverified difficulty signature; refresh the catalogue.");
+    for(let i=0;i<signatures.length;i++){
+      const source=checks[i].results[0] as {source_instance:string|null;source_membership:string|null};
+      if(source.source_instance&&source.source_membership){
+        const s=signatures[i];
+        writes.push(db.prepare(`INSERT OR IGNORE INTO d2_grouped_reward_tracker_observations
+          (reference_hash,director_hash,mode,tier,source_instance,source_membership,observed_at) VALUES(?,?,?,?,?,?,?)`)
+          .bind(s.reference_hash,s.director_hash,s.mode,s.tier,source.source_instance,source.source_membership,new Date().toISOString()));
+      }
+    }
+  }
   for(const rule of rules){
     writes.push(db.prepare(`INSERT INTO d2_grouped_reward_rules(id,name,difficulty,category,activity_id,multiplier,rolls,fresh,updated_at)
       VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,difficulty=excluded.difficulty,category=excluded.category,activity_id=excluded.activity_id,multiplier=excluded.multiplier,rolls=excluded.rolls,fresh=excluded.fresh,updated_at=excluded.updated_at`)

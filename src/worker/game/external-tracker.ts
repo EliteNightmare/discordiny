@@ -1,4 +1,4 @@
-import { ensureRules } from "./destiny-rules";
+import { ensureRules,validSignature } from "./destiny-rules";
 import { isLinkCategory, LINK_TARGETS } from "./destiny-links";
 
 type TrackerEnv = {
@@ -46,6 +46,7 @@ export async function ensureTrackerTables(db:D1Database){
     db.prepare("CREATE INDEX IF NOT EXISTS d2_external_tracker_latest ON d2_external_tracker_evidence(received_at DESC)"),
     db.prepare("CREATE INDEX IF NOT EXISTS d2_external_tracker_played ON d2_external_tracker_evidence(period DESC,received_at DESC,instance DESC)"),
     db.prepare("CREATE INDEX IF NOT EXISTS d2_external_tracker_instance ON d2_external_tracker_evidence(instance)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS d2_external_tracker_signature ON d2_external_tracker_evidence(reference_hash,director_hash,mode,tier)"),
     // This table is deliberately separate from verified grouped signatures.
     // A missing-tier preview association is never a reward eligibility rule.
     db.prepare(`CREATE TABLE IF NOT EXISTS d2_external_tracker_preview_links (
@@ -182,7 +183,7 @@ type ConfiguredRule=RuleFields & {target_name:string|null;signature_count:number
 type SavedSetting=ConfiguredRule & {name_basis:"activity"|"target"};
 type RecentEvidence=ActivityKey & {
   membership:string;instance:string;period:string;activity_name:string|null;name_hash:string|null;tier:number|null;completed:number;fresh:number|null;
-  received_at:string;historical:number;preview_rule_id:string|null;rule_id:string|null;rule_name:string|null;difficulty:string|null;category:string|null;
+  received_at:string;historical:number;owner_observed:number;preview_rule_id:string|null;rule_id:string|null;rule_name:string|null;difficulty:string|null;category:string|null;
   activity_id:string|null;multiplier:number|null;rolls:number|null;requires_fresh:number|null;review:string;
 };
 const activityKey=(r:ActivityKey)=>JSON.stringify([r.reference_hash,r.director_hash,r.mode]);
@@ -227,13 +228,16 @@ async function candidateRules(db:D1Database,recent:RecentEvidence[]){
 
 // Mirror the catalogue's parent-name grouping but only for configuration
 // display: a name, even an exact one, is not proof of PGCR identity or tier.
-function normalizedActivityName(name:string|null){
-  let base=(name??"").trim().toLowerCase(),previous="";
+function baseActivityName(name:string|null){
+  let base=(name??"").trim(),previous="";
   while(previous!==base){
     previous=base;
     base=base.replace(/(?:\s*[:–—-]\s*|\s*\()(?:customize|matchmade|normal|advanced|expert|master|grandmaster|legend|legendary|hero|adept|ultimate|standard|challenging|contest|easy)(?: difficulty| mode)?\)?\s*$/i,"").trim();
   }
-  base=base.replace(/\s+/g," ");
+  return base.replace(/\s+/g," ");
+}
+function normalizedActivityName(name:string|null){
+  const base=baseActivityName(name).toLowerCase();
   return /^(?:unknown(?: activity)?|activity|customize|matchmade|raid|dungeon|strike|patrol|standard|normal|advanced|expert|master|grandmaster|legend|legendary|ultimate|contest|(?:solo|fireteam|arena|pinnacle|crucible) ops|all pve|all pvp|story|nightfall)$/.test(base)?"":base;
 }
 
@@ -375,6 +379,56 @@ export async function updateTrackerPreviewLink(env:TrackerEnv,body:unknown){
   return {status:200,payoutsEnabled:false} as const;
 }
 
+// Assign the exact numeric tier actually received from the machine tracker.
+// The owner confirms the human-friendly difficulty label; no universal
+// mapping from tier 9 (or any other index) to Master is inferred.
+export async function assignTrackerSignature(env:TrackerEnv,body:unknown){
+  if(env.DISCORDINY_ENV!=="beta")return {status:403,error:"Beta only"} as const;
+  if(!record(body)||!member(body.membership)||!id(body.instance)||
+    typeof body.ruleId!=="string"||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(body.ruleId))
+    return {status:400,error:"Invalid signature assignment"} as const;
+  const db=env.DB;
+  await ensureTrackerTables(db);await ensureRules(db);
+  const evidence=await db.prepare(`SELECT reference_hash,director_hash,mode,tier,activity_name,name_hash
+    FROM d2_external_tracker_evidence WHERE membership=? AND instance=?`)
+    .bind(body.membership,body.instance).first<NamedActivity & {tier:number|null}>();
+  if(!evidence)return {status:404,error:"PGCR evidence not found"} as const;
+  if(!validSignature(evidence))return {status:409,error:"A usable PGCR signature with an actual numeric tier is required."} as const;
+  const rule=await db.prepare(`SELECT id AS rule_id,name AS rule_name,difficulty,category,activity_id,multiplier,rolls,fresh AS requires_fresh
+    FROM d2_grouped_reward_rules WHERE id=?`).bind(body.ruleId).first<RuleFields>();
+  if(!rule)return {status:404,error:"Saved difficulty rule not found. Configure the activity first."} as const;
+  const label=reportedDifficulty(evidence),key=[evidence.reference_hash,evidence.director_hash,evidence.mode,evidence.tier];
+  const parent=normalizedActivityName(rule.rule_name);
+  const sameName=hasNameEvidence(evidence)&&parent===normalizedActivityName(evidence.activity_name);
+  const linkedGroup=await db.prepare(`SELECT 1 AS found FROM d2_grouped_reward_signatures s JOIN d2_grouped_reward_rules r ON r.id=s.rule_id
+    WHERE s.reference_hash=? AND s.director_hash=? AND s.mode=? AND r.name=? AND r.category=? AND r.activity_id IS ? LIMIT 1`)
+    .bind(...key.slice(0,3),rule.rule_name,rule.category,rule.activity_id).first();
+  if(!sameName&&!linkedGroup)return {status:409,error:"Choose a saved difficulty belonging to this Bungie activity."} as const;
+  if(label&&!difficultyMatches(rule.difficulty,label,rule.category))
+    return {status:409,error:"The selected difficulty conflicts with the activity's explicit difficulty label."} as const;
+
+  // D1 executes the assignment and its provenance atomically. Preserve
+  // existing assignments; an owner may move a conflicting signature in the
+  // normal activity editor, not silently overwrite it here.
+  const now=new Date().toISOString();
+  await db.batch([
+    db.prepare(`INSERT INTO d2_grouped_reward_signatures(reference_hash,director_hash,mode,tier,rule_id)
+      SELECT ?,?,?,?,r.id FROM d2_grouped_reward_rules r WHERE r.id=? AND r.name=? AND r.category=? AND r.activity_id IS ? AND r.difficulty=?
+      AND (SELECT COUNT(*) FROM d2_grouped_reward_signatures s JOIN d2_grouped_reward_rules g ON g.id=s.rule_id
+        WHERE g.name=r.name AND g.category=r.category AND g.activity_id IS r.activity_id)<60
+      ON CONFLICT(reference_hash,director_hash,mode,tier) DO NOTHING`)
+      .bind(...key,rule.rule_id,rule.rule_name,rule.category,rule.activity_id,rule.difficulty),
+    db.prepare(`INSERT INTO d2_grouped_reward_tracker_observations(reference_hash,director_hash,mode,tier,source_instance,source_membership,observed_at)
+      SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM d2_grouped_reward_signatures WHERE reference_hash=? AND director_hash=? AND mode=? AND tier=? AND rule_id=?)
+      ON CONFLICT(reference_hash,director_hash,mode,tier) DO NOTHING`)
+      .bind(...key,body.instance,body.membership,now,...key,rule.rule_id),
+  ]);
+  const saved=await db.prepare("SELECT rule_id FROM d2_grouped_reward_signatures WHERE reference_hash=? AND director_hash=? AND mode=? AND tier=?")
+    .bind(...key).first<{rule_id:string}>();
+  if(saved?.rule_id!==rule.rule_id)return {status:409,error:saved?"This signature is already assigned to another difficulty. Review the saved activity.":"The activity changed or has reached the 60-signature limit. Refresh and review it."} as const;
+  return {status:200,payoutsEnabled:false} as const;
+}
+
 export async function trackerStatus(env:TrackerEnv,instance?:string){
   await ensureTrackerTables(env.DB);
   await ensureRules(env.DB);
@@ -382,7 +436,7 @@ export async function trackerStatus(env:TrackerEnv,instance?:string){
   // Sort by actual activity time so newly played reports stay visible during
   // a historical backfill. Owner can inspect any indexed PGCR by its ID.
   const recentQuery=env.DB.prepare(`SELECT e.membership,e.instance,e.period,e.activity_name,e.name_hash,e.mode,e.tier,e.completed,e.fresh,e.received_at,
-    e.reference_hash,e.director_hash,(e.period<e.eligible_from) AS historical,p.rule_id AS preview_rule_id,
+    e.reference_hash,e.director_hash,(e.period<e.eligible_from) AS historical,p.rule_id AS preview_rule_id,CASE WHEN o.source_instance IS NOT NULL AND r.id IS NOT NULL THEN 1 ELSE 0 END AS owner_observed,
     r.id AS rule_id,r.name AS rule_name,r.difficulty,r.category,r.activity_id,r.multiplier,r.rolls,r.fresh AS requires_fresh,
     CASE WHEN e.period<e.eligible_from THEN 'history_only'
       WHEN e.completed<>1 THEN 'incomplete'
@@ -394,6 +448,7 @@ export async function trackerStatus(env:TrackerEnv,instance?:string){
     FROM d2_external_tracker_evidence e
     LEFT JOIN d2_grouped_reward_signatures s ON s.reference_hash=e.reference_hash AND s.director_hash=e.director_hash AND s.mode=e.mode AND s.tier=e.tier
     LEFT JOIN d2_grouped_reward_rules r ON r.id=s.rule_id
+    LEFT JOIN d2_grouped_reward_tracker_observations o ON o.reference_hash=e.reference_hash AND o.director_hash=e.director_hash AND o.mode=e.mode AND o.tier=e.tier
     LEFT JOIN d2_external_tracker_preview_links p ON e.tier IS NULL AND p.reference_hash=e.reference_hash AND p.director_hash=e.director_hash AND p.mode=e.mode
     ${instance?"WHERE e.instance=?":""}
     ORDER BY e.period DESC,e.received_at DESC,e.instance DESC LIMIT 30`);
@@ -405,7 +460,7 @@ export async function trackerStatus(env:TrackerEnv,instance?:string){
   for(const rule of configuredRules){
     const key=rewardGroupKey(rule),list=groups.get(key)??[];list.push(rule);groups.set(key,list);
   }
-  const evidence=recent.results.map(r=>{
+  const matchedEvidence=recent.results.map(r=>{
     const group=possible.get(activityKey(r));
     const exact=r.rule_id!==null;
     const pair=!exact?[...(group?.pair.values()??[])]:[];
@@ -473,6 +528,14 @@ export async function trackerStatus(env:TrackerEnv,instance?:string){
     return {...r,match_status,candidates,saved_settings,detected_difficulty,automatic_preview:null,difficulty_options:[],
       manual_preview:priorManual,ignored_manual_preview:null,target_name:targetName(r.category,r.activity_id)};
   });
+  const evidence=matchedEvidence.map(r=>{
+    const usable=validSignature(r),can_assign=usable&&r.rule_id===null;
+    const named=can_assign?(settings.get(normalizedActivityName(r.activity_name))??[]):[];
+    const pair=can_assign?[...(possible.get(activityKey(r))?.pair.values()??[])]:[];
+    const activity=groupRulesFor(pair,named,groups);
+    const assignment_options=can_assign?activity.rules.filter(rule=>!r.detected_difficulty||difficultyMatches(rule.difficulty,r.detected_difficulty,rule.category)):[];
+    return {...r,can_assign,assignment_options,activity_group_name:hasNameEvidence(r)?baseActivityName(r.activity_name):null};
+  });
   return {configured:!!env.DESTINY_TRACKER_TOKEN&&env.DESTINY_TRACKER_TOKEN.length>=32,
-    externalOnly:env.DESTINY_TRACKER_EXTERNAL==="1",payoutsEnabled:false,previewLinksEnabled:true,previewRules:configuredRules,accounts:accounts.results,recent:evidence};
+    externalOnly:env.DESTINY_TRACKER_EXTERNAL==="1",payoutsEnabled:false,previewLinksEnabled:true,signatureAssignmentEnabled:true,previewRules:configuredRules,accounts:accounts.results,recent:evidence};
 }

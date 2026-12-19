@@ -421,3 +421,89 @@ test("plain activity names use lowest configured label, Customize requires real 
  assert.equal((await trackerStatus(env,e.instance)).recent[0].match_status,"default_ambiguous");
  sql.close();access.close();
 });
+
+test("owner can calibrate The Warrior Customize tier 9 to Master from actual tracker evidence",async()=>{
+ const hook=registerHooks({resolve(specifier,context,next){
+  if(specifier==="./game/external-tracker"&&context.parentURL?.includes("/worker/tracker.routes"))return next(specifier+".ts",context);
+  return next(specifier,context);
+ }});
+ const {registerTrackerOwnerRoutes}=await import("../src/worker/tracker.routes.ts");
+ hook.deregister();
+ const {Hono}=await import("hono");
+ const {readGroupedRules,saveGroupedRules,parseRule}=await import("../src/worker/game/destiny-rules.ts");
+ const {env,sql,access}=fixture();
+ const a=(await eligibleTrackerAccounts(env)).find(a=>a.membership_type===3);
+ await ensureRules(env.DB);
+ const master="a1234567-0000-4000-8000-000000000009",expert="a1234567-0000-4000-8000-000000000010",other="a1234567-0000-4000-8000-000000000011";
+ for(const [id,name,difficulty,multiplier,rolls] of [[master,"The Warrior","Master",3,2],[expert,"The Warrior","Expert",2,1],[other,"Other Activity","Master",5,5]]){
+  sql.prepare("INSERT INTO d2_grouped_reward_rules VALUES(?,?,?,?,?,?,?,?,?)").run(id,name,difficulty,"crawl",null,multiplier,rolls,1,"today");
+ }
+ const e={membership:a.membership,version:a.version,instance:"70000",character:"55555",period:new Date(Date.now()+1000).toISOString(),
+ completed:true,fresh:true,reference_hash:"47604735",director_hash:"47604735",mode:3,tier:9,display_mode:3,outcome:null,name_hash:"47604735",activity_name:"The Warrior: Customize"};
+ const reports=[e,
+  {...e,instance:"70001"},{...e,instance:"70002",tier:8},{...e,instance:"70003",tier:null},
+  {...e,instance:"70004",reference_hash:"777",director_hash:"777",name_hash:"777",activity_name:"Other Activity: Customize"},
+  {...e,instance:"70005",reference_hash:"999",director_hash:"999",name_hash:"999"},
+  {...e,instance:"70006",reference_hash:"888",director_hash:"888",name_hash:"888",activity_name:"New Activity: Customize"},
+  {...e,instance:"70007",reference_hash:"444",director_hash:"444",name_hash:"444",activity_name:"The Warrior: Expert"},
+  {...e,instance:"70008",completed:false},
+  {...e,instance:"70009",fresh:false}];
+ assert.ok(reports.every(parseEvidence));
+ assert.equal((await ingestTracker(env,reports,[])).accepted.length,reports.length);
+ const app=new Hono();registerTrackerOwnerRoutes(app,r=>r.headers.get("X-Test-Owner")==="yes");
+ const url="https://beta.discordiny.com/api/dev/destiny-tracker/";
+ const body={membership:e.membership,instance:e.instance,ruleId:master};
+ const request=(data,bindings=env,owner=true)=>app.request(url+"assign-signature",{method:"POST",headers:{"Content-Type":"application/json",...(owner?{"X-Test-Owner":"yes"}:{Authorization:"Bearer "+env.DESTINY_TRACKER_TOKEN})},body:JSON.stringify(data)},bindings);
+ const initial=(await trackerStatus(env,e.instance)).recent[0];
+ assert.equal(initial.match_status,"group_tier_unmapped");
+ assert.equal(initial.can_assign,true);
+ assert.equal(initial.activity_group_name,"The Warrior");
+ assert.deepEqual(new Set(initial.assignment_options.map(r=>r.rule_id)),new Set([master,expert]));
+ assert.equal((await request(body,env,false)).status,403);
+ assert.equal((await request(body,{...env,DISCORDINY_ENV:"production"})).status,403);
+ assert.equal((await request({...body,instance:"99999"})).status,404);
+ assert.equal((await request({...body,instance:"70003"})).status,409);
+ assert.equal((await request({...body,ruleId:other})).status,409);
+ assert.equal((await request({...body,instance:"70007"})).status,409);
+ assert.equal((await request(body)).status,200);
+ assert.equal((await request(body)).status,200);
+ assert.equal((await request({...body,ruleId:expert})).status,409);
+ const {recent,payoutsEnabled}=await trackerStatus(env);
+ const byId=new Map(recent.map(r=>[r.instance,r]));
+ assert.equal(byId.get("70000").match_status,"exact");
+ assert.equal(byId.get("70000").owner_observed,1);
+ assert.equal(byId.get("70000").rule_id,master);
+ assert.equal(byId.get("70000").difficulty,"Master");
+ assert.equal(byId.get("70000").review,"eligible_preview");
+ assert.equal(byId.get("70001").rule_id,master);
+ assert.equal(byId.get("70002").match_status,"group_tier_unmapped");
+ assert.equal(byId.get("70003").match_status,"customize_unknown");
+ assert.equal(byId.get("70004").match_status,"group_tier_unmapped");
+ assert.equal(byId.get("70005").match_status,"group_tier");
+ assert.equal(byId.get("70005").automatic_preview.rule_id,master);
+ assert.equal(byId.get("70008").review,"incomplete");
+ assert.equal(byId.get("70009").review,"checkpoint");
+ assert.equal(payoutsEnabled,false);
+ const observation=sql.prepare("SELECT * FROM d2_grouped_reward_tracker_observations").get();
+ assert.equal(observation.source_instance,"70000");
+ assert.equal(observation.tier,9);
+ assert.equal(observation.reference_hash,"47604735");
+ const config=await readGroupedRules(env.DB);
+ const rule=config.rules.find(r=>r.id===master);
+ assert.deepEqual(rule.signatures,[{reference_hash:"47604735",director_hash:"47604735",mode:3,tier:9}]);
+ // Editing saved reward settings retains the owner-observed signature even
+ // when the global scanner never detected it.
+ await saveGroupedRules(env.DB,[{...rule,multiplier:4}]);
+ assert.equal((await trackerStatus(env,e.instance)).recent[0].multiplier,4);
+ // The tracking panel can also seed a brand-new activity with actual
+ // evidence. Inventing an unobserved tier is rejected.
+ const seeded=parseRule({id:null,name:"New Activity",difficulty:"Master",category:"crawl",activityId:null,multiplier:2,rolls:2,fresh:true,signatures:[{reference_hash:"888",director_hash:"888",mode:3,tier:9}]});
+ assert.ok(seeded);
+ await saveGroupedRules(env.DB,[seeded]);
+ const created=(await trackerStatus(env,"70006")).recent[0];
+ assert.equal(created.rule_id,seeded.id);
+ assert.equal(created.owner_observed,1);
+ await assert.rejects(saveGroupedRules(env.DB,[{...seeded,signatures:[{...seeded.signatures[0],tier:10}]}]),/Unverified/);
+ assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM d2_grouped_reward_tracker_observations").get().n,2);
+ sql.close();access.close();
+});

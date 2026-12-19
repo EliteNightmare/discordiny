@@ -1,6 +1,6 @@
 import type { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { eligibleTrackerAccounts, ingestTracker, parseEvidence, parseSync, trackerAuthorized, trackerStatus, updateTrackerPreviewLink, TRACKER_BATCH_LIMIT } from "./game/external-tracker";
+import { eligibleTrackerAccounts, ingestTracker, parseEvidence, parseSync, trackerAuthorized, trackerStatus, updateTrackerPreviewLink, assignTrackerSignature, TRACKER_BATCH_LIMIT } from "./game/external-tracker";
 
 export function registerTrackerRoutes(app:Hono<{Bindings:Env}>){
   app.use("/api/tracker/v1/*",async(c,next)=>{
@@ -37,6 +37,10 @@ export function registerTrackerOwnerRoutes(app:Hono<{Bindings:Env}>,isOwner:(req
     const instance=c.req.query("instance");
     if(instance!==undefined&&!/^[1-9]\d{0,19}$/.test(instance))return c.json({error:"Enter a valid PGCR ID"},400);
     return c.json(await trackerStatus(c.env,instance));
+  });
+  app.post("/api/dev/destiny-tracker/assign-signature",bodyLimit({maxSize:4096,onError:c=>c.json({error:"Request too large"},413)}),async c=>{
+    const result=await assignTrackerSignature(c.env,await c.req.json().catch(()=>null));
+    return "error" in result?c.json({error:result.error},result.status):c.json({payoutsEnabled:false});
   });
   app.post("/api/dev/destiny-tracker/preview-link",bodyLimit({maxSize:4096,onError:c=>c.json({error:"Request too large"},413)}),async c=>{
     const result=await updateTrackerPreviewLink(c.env,await c.req.json().catch(()=>null));

@@ -95,6 +95,17 @@ The dry-run matching order is:
    explicit difficulty or numeric tier evidence. If Bungie supplies neither,
    leave the difficulty unknown.
 
+If a Customize PGCR reports a numeric tier but its signature has no assigned
+rule, expand **Assign reported tier … to a saved difficulty**, choose the
+activity's actual saved difficulty, and confirm once. The server checks the
+stored PGCR's exact reference hash, director hash, mode and numeric tier,
+records owner-reviewed tracker evidence, and assigns it to the selected rule.
+A different activity using the same tier number is not automatically assigned.
+If the matching difficulty is not saved yet, **Configure from this PGCR**
+opens the activity editor with the observed signature preselected. Enter the
+difficulty actually played and save its reward settings. The tracker evidence
+also supports future edits to this rule without waiting for global sampling.
+
 None of the configuration-based previews alter the original PGCR tier or
 authorize a payout. The stored evidence and exact known-tier rule remain
 separate. If no group or signature can be identified, related identifiers and

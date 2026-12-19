@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import BungieApi, { bungieSignatureKey, type BungieGroupChoice, type BungieSignature } from "../pages/BungieApi";
 import { difficultyOptions } from "../lib/destinyDifficulty";
 import "./DestinyActivityManager.css";
-import DestinyTrackerStatus from "./DestinyTrackerStatus";
+import DestinyTrackerStatus, {type TrackerActivitySeed} from "./DestinyTrackerStatus";
 
 type Category="infiltration"|"showdown"|"crawl"|"dungeon"|"raid"|"daily_showdown";
 const LABELS:Record<Category,string>={infiltration:"Infiltration",showdown:"Showdown",crawl:"Crawl",dungeon:"Dungeon",raid:"Raid",daily_showdown:"Daily Showdown"};
@@ -21,6 +21,11 @@ const unique=(values:BungieSignature[])=>[...new Map(values.map(s=>[keyOf(s),s])
 const blank=(category:Category|"",difficulty="",signatures:BungieSignature[]=[]):DifficultyDraft=>({id:null,key:crypto.randomUUID(),difficulty,signatures,...defaults(category)});
 const technicalLabel=(name:string)=>/^(?:PGCR tier \d+|Unverified difficulty|Review difficulty)$/i.test(name.trim());
 const fromRule=(r:Rule):DifficultyDraft=>({id:r.id,key:r.id,difficulty:r.difficulty,signatures:r.signatures,multiplier:r.multiplier,rolls:r.rolls,fresh:r.fresh});
+const trackerGroupKey=(name:string)=>{
+ let base=name.trim().toLowerCase(),previous="";
+ while(previous!==base){previous=base;base=base.replace(/(?:\s*[:–—-]\s*|\s*\()(?:customize|matchmade|standard|normal|advanced|expert|master|grandmaster|legend|legendary|hero|adept|ultimate|contest|challenging|easy)(?: difficulty| mode)?\)?\s*$/i,"").trim();}
+ return base.replace(/\s+/g," ");
+};
 
 export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null),editor=useRef<HTMLElement>(null);
@@ -100,6 +105,31 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  catch(e){setError(e instanceof Error?e.message:String(e));return false;}finally{setBusy(false);}
  }
  function chooseTab(next:typeof tab){setTab(next);setError("");setNotice("");setSearch("");}
+ async function refreshTrackerRules(){
+   const response=await fetch("/api/dev/destiny-rules",{credentials:"include",cache:"no-store"});
+   const data=await response.json();
+   if(!response.ok)throw Error(data.error||"Unable to refresh saved difficulty rules");
+   setConfig(data);
+ }
+ function configureFromTracker(seed:TrackerActivitySeed){
+   if(draft){setError("Finish or cancel your existing activity draft before configuring a new PGCR.");return;}
+   const existing=(config?.rules??[]).filter(r=>trackerGroupKey(r.name)===trackerGroupKey(seed.name));
+   const sameLink=existing.every(r=>r.name===existing[0]?.name&&r.category===existing[0]?.category&&r.activityId===existing[0]?.activityId);
+   if(!sameLink){chooseTab("saved");setSavedCategory("all");setSearch(seed.name);setNotice("Multiple saved activity groups share this name. Review the intended group first.");return;}
+   const sourceCategory=seed.mode===82?"Dungeons":seed.mode===4?"Raids":"";
+   const category=existing[0]?.category??(seed.mode===82?"dungeon":seed.mode===4?"raid":"");
+   const signature={reference_hash:seed.reference_hash,director_hash:seed.director_hash,mode:seed.mode,tier:seed.tier};
+   const rows=existing.map(fromRule);
+   const used=rows.some(r=>r.signatures.some(s=>keyOf(s)===keyOf(signature)));
+   if(!used){
+     const named=seed.difficulty?rows.find(r=>r.difficulty.toLowerCase()===seed.difficulty!.toLowerCase()):undefined;
+     if(named)named.signatures=unique([...named.signatures,signature]);
+     else rows.push(blank(category,seed.difficulty??"",[signature]));
+   }
+   edit({name:existing[0]?.name??seed.name,sourceCategory,category,activityId:existing[0]?.activityId??null,difficulties:rows,available:unique([...rows.flatMap(r=>r.signatures),signature])});
+   setNotice("Select the difficulty you played and save. This PGCR's observed tier is already selected in Advanced details.");
+ }
+
  const total=draft?.difficulties.reduce((n,r)=>n+r.signatures.length,0)??0;
  const valid=!!draft&&!!draft.category&&!!draft.name.trim()&&draft.name.length<=300&&draft.difficulties.length>0&&draft.difficulties.length<=15&&total<=60&&draft.difficulties.every(r=>!!r.difficulty.trim()&&!technicalLabel(r.difficulty)&&r.difficulty.length<=100&&Number.isFinite(r.multiplier)&&r.multiplier>=0&&r.multiplier<=100&&Number.isInteger(r.rolls)&&r.rolls>=0&&r.rolls<=20);
  const optionCategory=draft?.category==="raid"?"Raids":draft?.category==="dungeon"?"Dungeons":draft?.sourceCategory??"";
@@ -114,7 +144,7 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  <button type="button" aria-pressed={tab==="legacy"} onClick={()=>chooseTab("legacy")} disabled={busy}>Legacy review ({config.legacyMappings.length})</button>
  <button type="button" aria-pressed={tab==="tracker"} onClick={()=>chooseTab("tracker")} disabled={busy}>Python tracker</button>
  </nav>
- {tab==="tracker"?<DestinyTrackerStatus onReviewRule={name=>{chooseTab("saved");setSavedCategory("all");setSearch(name);}}/>:<p className="destiny-link-muted">Choose an activity once, then set the rewards for its individual difficulties. Vanguard and Exploration are deferred.</p>}
+ {tab==="tracker"?<DestinyTrackerStatus onReviewRule={name=>{chooseTab("saved");setSavedCategory("all");setSearch(name);}} onConfigureActivity={configureFromTracker} onRulesChanged={refreshTrackerRules}/>:<p className="destiny-link-muted">Choose an activity once, then set the rewards for its individual difficulties. Vanguard and Exploration are deferred.</p>}
  {draft&&tab!=="tracker"&&<section ref={editor} className="destiny-link-editor" aria-label="Configure activity and difficulty rewards">
  <h3>{draft.name||"Configure activity"}</h3>
  <div className="destiny-link-fields">
