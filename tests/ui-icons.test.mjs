@@ -41,7 +41,7 @@ test("cache preview uses R2 reward icons without a numeric Lumia Leaves preview;
   const code=source("react-app/pages/Activities.tsx");
   assert.match(code,/getUiIcon\("progression\/xp.png"\)/);
   assert.match(code,/getUiIcon\("general\/weapon.png"\)/);
-  assert.match(code,/<div className="cache-reward-preview"><CacheRewardIcon name="Lumia Leaves"\/>/);
+  assert.match(code,/<div className="cache-reward-preview">\{cacheRewardNames\(kind\)\.map/);
   assert.doesNotMatch(code,/500:250/);
   assert.match(code,/cacheReveal\.leaves\.toLocaleString\(\)/);
 });
@@ -67,4 +67,13 @@ test("Deep Stone Crypt is correctly named without changing its activity ID, weap
   const worker=source("worker/index.ts");
   assert.match(worker,/"Deep Stone Crypt":"Deepstone Crypt"/);
   assert.match(worker,/"dsc": "Deep Stone Crypt"/);
+});
+
+test("larger Arsenal menu icons retain row heights and power summary uses R2 icons",()=>{
+  assert.match(source("react-app/components/arsenal/ArsenalIcon.css"),/arsenal-icon--nav\{width:28px;height:28px\}/);
+  const css=source("react-app/components/TopBar.css");
+  assert.match(css,/topbar-dropdown-menu \.arsenal-nav-item\{padding-block:6.5px\}/);
+  assert.match(css,/mobile-submenu \.arsenal-nav-item\{padding-block:5.5px\}/);
+  const profile=source("react-app/pages/Profile.tsx");
+  for(const key of ["general/weapon.png","general/armor.png","general/artifact.png","progression/level.png","progression/power.png"])assert.ok(profile.includes(key));
 });

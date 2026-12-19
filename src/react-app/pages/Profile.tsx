@@ -1,4 +1,5 @@
-import { getCurrencyIcon, getUpgradeMaterialIcon } from "../lib/uiIcons";
+import { cacheKindFromFeedType } from "../../shared/pinnacle-caches";
+import { getCurrencyIcon, getUpgradeMaterialIcon, getUiIcon } from "../lib/uiIcons";
 import { getWeaponImage } from "../lib/weaponIcons";
 import { getDestinationBanner as destinationImage } from "../lib/destinationBanners";
 import { groupFeedEvents } from "../lib/groupFeedEvents";
@@ -124,7 +125,7 @@ function Profile(){
     <header className="guardian-hero">
       <div className="guardian-identity">{avatar?<img className="profile-avatar" src={avatar} alt=""/>:<div className="profile-avatar profile-avatar-placeholder">{name.slice(0,1)}</div>}
         <div><div className="profile-eyebrow">GUARDIAN DOSSIER</div><h1>{name}</h1><div className="profile-title">NO TITLE EQUIPPED</div><div className="guardian-subtitle">LEVEL {fmt(data.level.current)}</div><div className="profile-collection-stats"><span>{fmt(data.weapons.owned)} / {fmt(data.weapons.total)} Unlocked</span><span>{data.weapons.masterworked===undefined?"—":fmt(data.weapons.masterworked)} / {fmt(data.weapons.total)} Masterworked</span></div><div className="profile-hero-actions"><button type="button" onClick={()=>setTitleOpen(true)}>Change Title</button><button type="button" onClick={()=>setSettingsOpen(true)}>⚙ Settings</button></div></div></div>
-      <div className="guardian-power"><span>TOTAL POWER</span><strong>{fmt(data.power.total)}</strong></div>
+      <div className="guardian-power"><span className="profile-power-label"><img className="profile-power-icon" src={getUiIcon("progression/power.png")} alt=""/>TOTAL POWER</span><strong>{fmt(data.power.total)}</strong></div>
     </header>
     {error&&<div className="travel-error" role="alert">{error}</div>}
     <div className="profile-duo">
@@ -135,7 +136,7 @@ function Profile(){
         <p className="profile-help">{capped?"Level-based Power is capped at Level 250. You can continue leveling indefinitely.":"Every level grants Power until Level 250. XP progression continues after that."}</p>
       </section>
       <section className="profile-block"><div className="profile-block-header"><div><div className="profile-eyebrow">POWER SOURCES</div><h2>Power Breakdown</h2></div></div>
-        <div className="guardian-metrics power-metrics">{Object.entries(data.power.breakdown).map(([key,value])=><div key={key}><span>{pretty(key)}</span><strong>{fmt(value)}</strong></div>)}</div>
+        <div className="guardian-metrics power-metrics">{Object.entries(data.power.breakdown).map(([key,value])=><div key={key}><span className="profile-power-label"><img className="profile-power-icon" src={getUiIcon(({weapons:"general/weapon.png",armor:"general/armor.png",artifacts:"general/artifact.png",level:"progression/level.png"} as const)[key as keyof typeof data.power.breakdown])} alt=""/>{pretty(key)}</span><strong>{fmt(value)}</strong></div>)}</div>
       </section>
     </div>
     <section className="profile-block travel-director"><div className="profile-block-header"><div><div className="profile-eyebrow">DESTINATION DIRECTOR</div><h2>Travel</h2></div></div>
@@ -164,7 +165,7 @@ function Profile(){
         {feedError&&<p className="profile-help">Feed temporarily unavailable. Retrying automatically.</p>}
         {groupFeedEvents(feed).slice(0,10).length>0?(
           <div className="global-activity-feed-events">
-            {groupFeedEvents(feed).slice(0,10).map(event=><article className={`global-activity-event${event.activityType === "exotic_achievement" ? " global-activity-event-exotic" : event.activityType === "legendary_achievement" ? " global-activity-event-legendary" : event.activityType === "masterwork" ? " global-activity-event-achievement" : event.weapon ? " global-activity-event-drop" : ""}${event.activityType==="raid_cache"?" global-cache-raid":event.activityType==="dungeon_cache"?" global-cache-dungeon":""}`} key={event.id}>
+            {groupFeedEvents(feed).slice(0,10).map(event=><article className={`global-activity-event${event.activityType === "exotic_achievement" ? " global-activity-event-exotic" : event.activityType === "legendary_achievement" ? " global-activity-event-legendary" : event.activityType === "masterwork" ? " global-activity-event-achievement" : event.weapon ? " global-activity-event-drop" : ""}${cacheKindFromFeedType(event.activityType)?" global-cache-"+cacheKindFromFeedType(event.activityType):""}`} key={event.id}>
               {event.weapon && !["masterwork", "legendary_achievement", "exotic_achievement"].includes(event.activityType) ? (
                 <div className="global-drop-line">
                   <div className="global-activity-event-top">
@@ -176,7 +177,7 @@ function Profile(){
                   </div>
                   <div className="global-drop-message">
                     <div className="global-drop-icons">{event.drops.map((weapon, index) => <FeedWeaponIcon key={index} name={weapon.name} adept={weapon.adept} image={getWeaponImage(weapon.name)} />)}</div>
-                    <div className="global-drop-copy"><span className="global-drop-label">{event.activityType==="raid_cache"||event.activityType==="dungeon_cache"?"CACHE WEAPON DROP":event.drops.length > 1 ? `WEAPON DROPS · ${event.drops.length}` : "WEAPON DROP"}</span><span className="global-drop-source">{event.activityType==="raid_cache"||event.activityType==="dungeon_cache"?<><img className="global-cache-source-icon" src={`/api/game/cache/icon?kind=${event.activityType==="raid_cache"?"raid":"dungeon"}`} alt=""/>{event.activity}</>:event.activity}</span></div>
+                    <div className="global-drop-copy"><span className="global-drop-label">{cacheKindFromFeedType(event.activityType)?"CACHE WEAPON DROP":event.drops.length > 1 ? `WEAPON DROPS · ${event.drops.length}` : "WEAPON DROP"}</span><span className="global-drop-source">{cacheKindFromFeedType(event.activityType)?<><img className="global-cache-source-icon" src={`/api/game/cache/icon?kind=${cacheKindFromFeedType(event.activityType)}`} alt=""/>{event.activity}</>:event.activity}</span></div>
                   </div>
                 </div>
               ) : (<>

@@ -35,8 +35,8 @@ test("Director restores full-height cache content while reducing desktop slot wi
   const code=readFileSync(new URL("../src/react-app/pages/Activities.tsx",import.meta.url),"utf8");
   const header=code.slice(code.indexOf('<header className="activities-header director-header">'),code.indexOf("</header>",code.indexOf('<header className="activities-header director-header">')));
   assert.match(header,/DAILY PINNACLE/);
-  assert.match(header,/cache\.completed\.slice\(0,3\)\.map/);
-  assert.match(header,/Complete \{3-cache\.completed\.length\} different/);
+  assert.match(header,/objective\.completed\.slice\(0,objective\.required\)\.map/);
+  assert.match(header,/Complete \{objective\.required-objective\.completed\.length\} different/);
   assert.match(header,/director-cache-segments/);
   assert.match(header,/\/api\/game\/pinnacle\/claim/);
   assert.match(header,/director-weekly-caches/);

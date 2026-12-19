@@ -29,6 +29,8 @@ import {
   setCookie,
 } from "hono/cookie";
 import { ACTIVITIES } from "./game/activities";
+import { CACHE_DEFINITIONS, isCacheKind } from "../shared/pinnacle-caches";
+import { appendCacheClear, cacheClaimInsert, cacheWeaponSources, ensurePinnacleTables, getPinnacleProgress } from "./game/pinnacle-caches";
 import { rollBetaVanguardRewards, betaEndgameCompletionBudget } from "./game/beta-rewards";
 import { activityFeedRows } from "./game/activity-feed";
 import { readGroupedRules, parseRule, saveGroupedRule, saveGroupedRules, removeGroupedRule } from "./game/destiny-rules";
@@ -165,8 +167,8 @@ app.get("/api/game/armory/icon", async c => {
 
 app.get("/api/game/cache/icon", async c => {
   const kind=c.req.query("kind");
-  if(kind!=="raid" && kind!=="dungeon") return c.json({error:"Invalid cache"},400);
-  const object=await c.env.ASSETS_BUCKET.get(kind==="raid"?"icons/caches/RaidCache.png":"icons/caches/DungeonCache.png");
+  if(!isCacheKind(kind)) return c.json({error:"Invalid cache"},400);
+  const object=await c.env.ASSETS_BUCKET.get("icons/caches/"+CACHE_DEFINITIONS[kind].icon);
   if(!object)return c.json({error:"Icon not found"},404);
   return new Response(object.body,{headers:{"Content-Type":"image/png","Cache-Control":"public, max-age=3600","ETag":object.httpEtag}});
 });
@@ -6120,25 +6122,6 @@ function getRotatingActivity(
   );
 }
 
-async function ensurePinnacleTables(db: D1Database) {
-  await db.batch([
-    db.prepare("CREATE TABLE IF NOT EXISTS pinnacle_clears_reset1 (user_id INTEGER NOT NULL, day INTEGER NOT NULL, kind TEXT NOT NULL, activity_id TEXT NOT NULL, PRIMARY KEY(user_id,day,kind,activity_id))"),
-    db.prepare("CREATE TABLE IF NOT EXISTS pinnacle_claims_reset1 (user_id INTEGER NOT NULL, day INTEGER NOT NULL, kind TEXT NOT NULL, token TEXT NOT NULL, PRIMARY KEY(user_id,day,kind))")
-  ]);
-}
-async function getPinnacleProgress(db: D1Database, userId: number, day: number) {
-  await ensurePinnacleTables(db);
-  const rows = await db.prepare("SELECT p.day,p.kind,p.activity_id, CASE WHEN c.token IS NULL THEN 0 ELSE 1 END AS claimed FROM pinnacle_clears_reset1 p LEFT JOIN pinnacle_claims_reset1 c ON c.user_id=p.user_id AND c.day=p.day AND c.kind=p.kind WHERE p.user_id=? AND (p.day=? OR c.token IS NULL) ORDER BY p.day DESC,p.activity_id").bind(userId,day).all<{day:number;kind:string;activity_id:string;claimed:number}>();
-  const groups = new Map<string,{day:number;kind:string;completed:string[];claimed:boolean}>();
-  for (const row of rows.results ?? []) {
-    const key = row.day + ":" + row.kind;
-    if (!groups.has(key)) groups.set(key,{day:row.day,kind:row.kind,completed:[],claimed:!!row.claimed});
-    groups.get(key)!.completed.push(row.activity_id);
-  }
-  for (const kind of ["raid","dungeon"]) if (!groups.has(day+":"+kind)) groups.set(day+":"+kind,{day,kind,completed:[],claimed:false});
-  return [...groups.values()].filter(g=>g.day===day || (g.completed.length>=3 && !g.claimed));
-}
-
 function getFeaturedEndgame(pool: Readonly<Record<string, ActivityLike>>, nowSeconds: number): ActivityEntry[] {
   const raidOrder = ["lastwish","garden","deepstone","vog","vowdisciple","kf","root","ce","sedge","udp"];
   const dungeonOrder = ["shathrone","ptoh","proph","grasp","duality","sotw","gotd","warlord","vespers","sundered","eq"];
@@ -7399,6 +7382,10 @@ app.post(
         finalResult,
       );
 
+    if (c.env.DISCORDINY_ENV === "beta" && secretSuccess && finalResult.fullClear) {
+      await appendCacheClear(c.env.DB,writes,session.user_id,Math.floor(Date.now()/86400000),"crawl_secret",pending.activity_id);
+    }
+
     writes.push(
       c.env.DB
         .prepare(
@@ -8049,6 +8036,10 @@ app.post("/api/game/activity/run", async (c) => {
        COMMIT
     ===================================================== */
 
+    if (c.env.DISCORDINY_ENV === "beta" && result.fullClear) {
+      await appendCacheClear(c.env.DB,writes,session.user_id,Math.floor(Date.now()/86400000),"infiltration",currentInfiltration.id);
+    }
+
     await c.env.DB.batch(
       writes,
     );
@@ -8216,6 +8207,10 @@ app.post("/api/game/activity/run", async (c) => {
       vanguardActivity.type,
       result.weapon.dropped ? result.weapon.name : null,
     ));
+
+    if (c.env.DISCORDINY_ENV === "beta" && result.fullClear) {
+      await appendCacheClear(c.env.DB,writes,session.user_id,Math.floor(Date.now()/86400000),vanguardActivity.type,vanguardActivity.id);
+    }
 
     await c.env.DB.batch(writes);
 
@@ -8824,6 +8819,10 @@ app.post("/api/game/activity/run", async (c) => {
     /* =====================================================
        COMMIT
     ===================================================== */
+
+    if (c.env.DISCORDINY_ENV === "beta" && !isDailyShowdown && showdownResult.fullClear) {
+      await appendCacheClear(c.env.DB,showdownWrites,session.user_id,Math.floor(Date.now()/86400000),"showdown",showdownActivity.id);
+    }
 
     await c.env.DB.batch(
       showdownWrites,
@@ -9870,8 +9869,7 @@ app.post("/api/game/activity/run", async (c) => {
     D1PreparedStatement[] = [];
 
   if (c.env.DISCORDINY_ENV === "beta" && result.fullClear) {
-    await ensurePinnacleTables(c.env.DB);
-    writes.push(c.env.DB.prepare("INSERT OR IGNORE INTO pinnacle_clears_reset1(user_id,day,kind,activity_id) VALUES(?,?,?,?)").bind(session.user_id,Math.floor(Date.now()/86400000),activity.type,activity.id));
+    if (activity.type === "raid" || activity.type === "dungeon") await appendCacheClear(c.env.DB,writes,session.user_id,Math.floor(Date.now()/86400000),activity.type,activity.id);
   }
 
   if (endgameStateWrite) {
@@ -10144,28 +10142,35 @@ app.post("/api/game/pinnacle/claim", async (c) => {
   const session = await c.env.DB.prepare("SELECT user_id FROM sessions WHERE id=? AND expires_at>?").bind(sessionId,new Date().toISOString()).first<{user_id:number}>();
   if (!session) return c.json({error:"Not authenticated"},401);
   const body = await c.req.json<{day:number;kind:string}>().catch(()=>null);
-  if (!body || !Number.isInteger(body.day) || body.day > Math.floor(Date.now()/86400000) || !["raid","dungeon"].includes(body.kind)) return c.json({error:"Invalid cache"},400);
+  if (!body || !Number.isInteger(body.day) || body.day < 0 || body.day > Math.floor(Date.now()/86400000) || !isCacheKind(body.kind)) return c.json({error:"Invalid cache"},400);
   const db=c.env.DB, user=session.user_id, day=body.day, kind=body.kind;
   await ensurePinnacleTables(db);
-  const pool = kind==="raid" ? {...ACTIVITIES.raids,...ACTIVITIES.daily.raids} : {...ACTIVITIES.dungeons,...ACTIVITIES.daily.dungeons};
-  const sources = [...new Set(Object.values(pool).map(a=>a.weapon_source))];
-  const featured = new Set(getFeaturedEndgame(pool,day*86400).map(a=>a.weapon_source));
+  const def=CACHE_DEFINITIONS[kind];
+  const sources=cacheWeaponSources(kind);
+  const featured=new Set(kind==="raid" || kind==="dungeon" ? getFeaturedEndgame(kind==="raid"?{...ACTIVITIES.raids,...ACTIVITIES.daily.raids}:{...ACTIVITIES.dungeons,...ACTIVITIES.daily.dungeons},day*86400).map(a=>a.weapon_source) : []);
   const candidates = await db.prepare("SELECT name,source FROM weapons WHERE source IN ("+sources.map(()=>"?").join(",")+") AND LOWER(TRIM(COALESCE(rarity,'')))='legendary' AND LOWER(name) NOT LIKE '%(adept)' AND NOT EXISTS (SELECT 1 FROM player_weapons p WHERE p.user_id=? AND p.weapon_name=weapons.name)").bind(...sources,user).all<{name:string;source:string}>();
   const all=candidates.results??[], preferred=all.filter(w=>featured.has(w.source)), eligible=preferred.length?preferred:all;
   const weapon=eligible.length?eligible[Math.floor(Math.random()*eligible.length)]:null;
-  const leaves=(kind==="raid"?500:250)*(weapon?1:2);
+  const leaves=def.leaves*(weapon?1:2);
   const token=crypto.randomUUID();
   const guard="EXISTS(SELECT 1 FROM pinnacle_claims_reset1 WHERE user_id=? AND day=? AND kind=? AND token=?)";
   const args=[user,day,kind,token] as const;
-  const writes=[db.prepare("INSERT OR IGNORE INTO pinnacle_claims_reset1(user_id,day,kind,token) SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM pinnacle_clears_reset1 WHERE user_id=? AND day=? AND kind=?)>=3").bind(...args,user,day,kind),
+  const writes=[cacheClaimInsert(db,user,day,kind,token),
     db.prepare("INSERT INTO player_currencies(user_id,currency_name,amount) SELECT ?,'Lumia Leaves',? WHERE "+guard+" ON CONFLICT(user_id,currency_name) DO UPDATE SET amount=amount+excluded.amount").bind(user,leaves,...args)];
   const roll = (min:number,max:number) => min+Math.floor(Math.random()*(max-min+1));
-  const bonus: Record<string,number> = kind==="raid"?{"Spoils of Conquest":roll(20000,30000),"Glimmer":roll(40000,60000)}:{"Armor Plating":roll(12000,18000),"Synthweave":roll(16000,24000),"Glimmer":roll(80000,120000)};
-  const xp=kind==="raid"?roll(120000,180000):0;
-  for(const [name,amount] of Object.entries(bonus)) writes.push(db.prepare("INSERT INTO player_currencies(user_id,currency_name,amount) SELECT ?,?,? WHERE "+guard+" ON CONFLICT(user_id,currency_name) DO UPDATE SET amount=amount+excluded.amount").bind(user,name,amount,...args));
-  if(kind==="raid") writes.push(db.prepare("UPDATE player_profiles SET exp=exp+? WHERE user_id=? AND "+guard).bind(xp,user,...args));
+  const bonus: Record<string,number> = {};
+  const xp=roll(...def.xp);
+  for(const [name,range] of Object.entries(def.currencies)) {
+    const amount=bonus[name]=roll(...range);
+    writes.push(db.prepare("INSERT INTO player_currencies(user_id,currency_name,amount) SELECT ?,?,? WHERE "+guard+" ON CONFLICT(user_id,currency_name) DO UPDATE SET amount=amount+excluded.amount").bind(user,name,amount,...args));
+  }
+  for(const [name,range] of Object.entries(def.upgrades)) {
+    const amount=bonus[name]=roll(...range);
+    writes.push(db.prepare("INSERT INTO player_upgrade_materials(user_id,material_name,amount) SELECT ?,?,? WHERE "+guard+" ON CONFLICT(user_id,material_name) DO UPDATE SET amount=amount+excluded.amount").bind(user,name,amount,...args));
+  }
+  if(xp>0) writes.push(db.prepare("UPDATE player_profiles SET exp=exp+? WHERE user_id=? AND "+guard).bind(xp,user,...args));
   if (weapon) writes.push(db.prepare("INSERT OR IGNORE INTO player_weapons(user_id,weapon_name,masterwork) SELECT ?,?,0 WHERE "+guard).bind(user,weapon.name,...args));
-  if(weapon) writes.push(db.prepare("INSERT INTO global_activity_feed(user_id,activity_name,activity_type,result,weapon_name,weapon_adept) SELECT ?,?,?,'DROP',?,0 WHERE "+guard).bind(user,kind==="raid"?"Raid Cache":"Dungeon Cache",kind==="raid"?"raid_cache":"dungeon_cache",weapon.name,...args));
+  if(weapon) writes.push(db.prepare("INSERT INTO global_activity_feed(user_id,activity_name,activity_type,result,weapon_name,weapon_adept) SELECT ?,?,?,'DROP',?,0 WHERE "+guard).bind(user,def.name,kind+"_cache",weapon.name,...args));
   const results=await db.batch(writes);
   if (!results[0].meta.changes) return c.json({error:"Cache already claimed or incomplete"},409);
   return c.json({success:true,leaves,weapon:weapon?.name??null,materials:bonus,xp});
