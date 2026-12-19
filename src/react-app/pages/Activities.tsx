@@ -936,6 +936,9 @@ export default function Activities() {
       null,
     );
 
+  const dailyCachesRef = useRef<HTMLElement | null>(null);
+  const weeklyCacheButtonRef = useRef<HTMLButtonElement | null>(null);
+
   const globalFeedRef =
     useRef<HTMLElement | null>(
       null,
@@ -1137,47 +1140,34 @@ export default function Activities() {
       return;
     }
 
-    const syncFeedHeight =
-      () => {
-        const height =
-          Math.max(
-            0,
-            Math.floor(
-              main
-                .getBoundingClientRect()
-                .height,
-            ),
-          );
-
-        feed.style.setProperty(
-          "--global-feed-max-height",
-          `${height}px`,
-        );
-      };
-
-    syncFeedHeight();
-
-    const observer =
-      new ResizeObserver(
-        syncFeedHeight,
-      );
-
-    observer.observe(
-      main,
+    const dailyCards = Array.from(
+      dailyCachesRef.current?.querySelectorAll<HTMLElement>(".director-cache-card") ?? [],
     );
+    const weeklyButton = weeklyCacheButtonRef.current;
 
-    window.addEventListener(
-      "resize",
-      syncFeedHeight,
-    );
+    const syncLayout = () => {
+      const dailyHeight = Math.max(0, ...dailyCards.map(card => card.getBoundingClientRect().height));
+      if (weeklyButton && dailyHeight > 0) {
+        weeklyButton.style.setProperty("--daily-cache-card-height", `${dailyHeight}px`);
+      }
+      const sidebarGap = weeklyButton?.parentElement
+        ? parseFloat(getComputedStyle(weeklyButton.parentElement).rowGap) || 0
+        : 0;
+      const weeklyHeight = weeklyButton?.getBoundingClientRect().height ?? 0;
+      // The weekly launcher and announcements share the main activity column's height.
+      const height = Math.max(weeklyButton ? 220 : 0, Math.floor(main.getBoundingClientRect().height - weeklyHeight - sidebarGap));
+      feed.style.setProperty("--global-feed-max-height", `${height}px`);
+    };
+
+    syncLayout();
+    const observer = new ResizeObserver(syncLayout);
+    observer.observe(main);
+    dailyCards.forEach(card => observer.observe(card));
+    window.addEventListener("resize", syncLayout);
 
     return () => {
       observer.disconnect();
-
-      window.removeEventListener(
-        "resize",
-        syncFeedHeight,
-      );
+      window.removeEventListener("resize", syncLayout);
     };
   }, [data]);
 
@@ -1779,7 +1769,7 @@ export default function Activities() {
                 {data.canManageDestinyLinks && <button className="destiny-link-entry" type="button" onClick={()=>setDestinyManagerOpen(true)}>Destiny 2 Activity Linking</button>}
                 {data.canManageDestinyLinks && destinyManagerOpen && <DestinyActivityManager onClose={()=>setDestinyManagerOpen(false)}/>}
                 </div>
-                {data.pinnacleCaches && <section className="director-pinnacle-caches" aria-label="Pinnacle Caches">
+                {data.pinnacleCaches && <section className="director-pinnacle-caches" aria-label="Pinnacle Caches" ref={dailyCachesRef}>
                   <div className="director-cache-heading"><h2>Pinnacle Caches</h2><small title="Daily reset at 17:00 UTC">{formatRotationTime(Math.max(0,(data.featuredEndgame?.remainingSeconds ?? 0)-clock))}</small></div>
                   {CACHE_KINDS.map(kind => {
                     const available=data.pinnacleCaches!.filter(cache=>cache.kind===kind).sort((a,b)=>b.day-a.day);
@@ -1799,11 +1789,6 @@ export default function Activities() {
                       <button type="button" disabled={cache.claimed || cacheBusy} onClick={async()=>{if(!ready){if(directoryKind)setDirectoryKind(directoryKind);else document.getElementById("director-"+kind)?.scrollIntoView({behavior:"smooth",block:"start"});return;}setCacheBusy(true);setOpeningCache(cache.kind+cache.day);setCacheMessage("");try{const response=await fetch("/api/game/pinnacle/claim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({day:cache.day,kind:cache.kind})});const result=await response.json() as {error?:string;leaves?:number;weapons?:string[];weapon?:string|null;materials?:Record<string,number>;xp?:number};if(!response.ok)throw new Error(result.error??"Claim failed");setCacheReveal({kind:cache.kind,leaves:result.leaves??0,weapons:result.weapons??(result.weapon?[result.weapon]:[]),materials:result.materials??{},xp:result.xp??0});invalidateProfileSnapshot();void loadActivities();void loadGlobalActivityFeed();}catch(e){setCacheMessage(e instanceof Error?e.message:"Claim failed");}finally{setCacheBusy(false);setOpeningCache("");}}}>{cache.claimed?"CLAIMED":openingCache===cache.kind+cache.day?"OPENING…":ready?"OPEN CACHE":"VIEW ACTIVITIES"}</button>
                     </div>;
                   })}
-                  <button type="button" className="director-weekly-caches" onClick={()=>setWeeklyOpen(true)}>
-                    <img className="director-weekly-pile" src="/api/game/cache/icon?kind=pile" alt=""/>
-                    <strong>Weekly Caches</strong><small>5× rewards</small><span className="director-weekly-open-label">VIEW CACHES</span>
-                  </button>
-                  {weeklyOpen&&<WeeklyCaches onClose={()=>setWeeklyOpen(false)} onReward={()=>{invalidateProfileSnapshot();void loadActivities();void loadGlobalActivityFeed();}}/>}
                   {cacheMessage && <small role="status" className="director-cache-message">{cacheMessage}</small>}
                   {cacheReveal && createPortal(<dialog className="director-cache-reveal-toplayer" ref={node=>{if(node&&!node.open)node.showModal();}} onCancel={e=>{e.preventDefault();setCacheReveal(null);}} onClick={e=>{if(e.target===e.currentTarget)setCacheReveal(null);}}><section role="dialog" aria-modal="true" aria-label="Cache rewards" className={`director-cache-reveal cache-${cacheReveal.kind}`} onClick={e=>e.stopPropagation()}><img className="director-cache-icon" src={`/api/game/cache/icon?kind=${cacheReveal.kind}`} alt=""/><h2>{CACHE_DEFINITIONS[cacheReveal.kind].name.toUpperCase()} OPENED</h2><strong>{cacheReveal.leaves.toLocaleString()} Lumia Leaves</strong>{cacheReveal.weapons.length>0&&<div className="director-cache-reveal-weapons">{cacheReveal.weapons.map(weapon=><div key={weapon} className="director-cache-reveal-weapon"><FeedWeaponIcon name={weapon} adept={false} image={getWeaponImage(weapon)}/><small>{weapon}</small></div>)}</div>}{cacheReveal.weapons.length>0&&<small>{cacheReveal.weapons.length===1?"New weapon acquired":cacheReveal.weapons.length+" new weapons acquired"}</small>}{cacheReveal.weapons.length<CACHE_DEFINITIONS[cacheReveal.kind].weaponCount&&<small>{cacheReveal.weapons.length===0?"No eligible unowned weapons":"Not enough eligible unowned weapons"} · bonus Lumia Leaves</small>}<div className="cache-reward-preview cache-reward-actual">{Object.entries({...cacheReveal.materials,...(cacheReveal.xp?{XP:cacheReveal.xp}:{})}).map(([name,amount])=><span key={name} className="cache-leaf-amount"><CacheRewardIcon name={name}/><b>{amount.toLocaleString()}</b></span>)}</div><button type="button" autoFocus onClick={()=>setCacheReveal(null)}>CONTINUE</button></section></dialog>,document.body)}
                 </section>}
@@ -2460,6 +2445,14 @@ export default function Activities() {
               )}
             </div>
 
+            <div className="activities-sidebar">
+              {data.pinnacleCaches && <>
+                  <button type="button" className="director-weekly-caches" onClick={()=>setWeeklyOpen(true)} ref={weeklyCacheButtonRef}>
+                    <img className="director-weekly-pile" src="/api/game/cache/icon?kind=pile" alt=""/>
+                    <strong>Weekly Caches</strong><small>5× rewards</small><span className="director-weekly-open-label">VIEW CACHES</span>
+                  </button>
+                  {weeklyOpen&&<WeeklyCaches onClose={()=>setWeeklyOpen(false)} onReward={()=>{invalidateProfileSnapshot();void loadActivities();void loadGlobalActivityFeed();}}/>}
+              </>}
             <aside
               ref={
                 globalFeedRef
@@ -2581,6 +2574,7 @@ export default function Activities() {
                 )}
               </div>
             </aside>
+            </div>
           </div>
           <div className="activities-levelup-scroll-space" aria-hidden="true" />
         </div>

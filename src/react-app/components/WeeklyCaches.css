@@ -21,8 +21,18 @@
 .weekly-progress-line b{color:rgb(var(--cache-rgb));white-space:nowrap;flex-shrink:0}
 .weekly-progress-line progress{width:100%;height:6px;appearance:none;border:0;border-radius:6px;overflow:hidden;background:#35404e;accent-color:rgb(var(--cache-rgb))}
 .weekly-progress-line progress::-webkit-progress-bar{background:#35404e}.weekly-progress-line progress::-webkit-progress-value{background:rgb(var(--cache-rgb))}.weekly-progress-line progress::-moz-progress-bar{background:rgb(var(--cache-rgb))}
-.weekly-preview{font-size:.8rem;margin-top:auto;border-top:1px solid #465365;padding-top:9px}
-.weekly-preview summary{cursor:pointer;line-height:1.4}.weekly-preview summary .weekly-reward-icon{vertical-align:middle}
+.weekly-preview{display:grid;gap:8px;font-size:.8rem;margin-top:auto;border-top:1px solid #465365;padding-top:10px}
+.weekly-preview h4{display:flex;justify-content:space-between;align-items:center;gap:6px;color:#edf2ff;font-size:.8rem;flex-wrap:wrap}
+.weekly-preview h4 small{color:rgb(var(--cache-rgb));font-size:.68rem}
+.weekly-weapon-rewards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.weekly-weapon-rewards>div{display:flex;align-items:center;gap:7px;min-width:0;padding:7px 6px;border:1px solid rgba(var(--cache-rgb),.32);border-radius:5px;background:rgba(var(--cache-rgb),.09)}
+.weekly-weapon-rewards>div>span{display:grid;gap:2px;min-width:0}
+.weekly-weapon-rewards b{font-size:.76rem;line-height:1.2}
+.weekly-weapon-rewards small{font-size:.66rem;line-height:1.3}
+.weekly-weapon-rewards .weekly-reward-icon{width:28px;height:28px}
+.weekly-reward-amounts.weekly-reward-ranges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:0}
+.weekly-reward-ranges>span{min-width:0}
+.weekly-reward-ranges b{font-size:.72rem;overflow-wrap:anywhere}
 .weekly-reward-icon{width:23px;height:23px;object-fit:contain;flex-shrink:0}
 .weekly-reward-amounts{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
 .weekly-reward-amounts>span{display:flex;align-items:center;gap:5px;padding:4px 6px;background:#ffffff09;border-radius:4px;max-width:100%;font-size:.76rem}
@@ -42,17 +52,23 @@
 .weekly-bundles .weekly-reward-amounts>span{padding:3px;font-size:.72rem}
 .weekly-cache-error{color:#ffb1a8;margin:0}
 .weekly-pending{display:grid;gap:10px}
-.director-header .director-weekly-caches:not(:disabled){background:linear-gradient(145deg,#28394b,#202834);border-color:#7188a6;color:#e5edf5;cursor:pointer}
 @media(max-width:680px){.weekly-caches-grid{grid-template-columns:1fr}.weekly-caches-content{padding:12px}.weekly-caches-header h2{font-size:1.15rem}}
 @media(max-width:380px){.weekly-bundles{grid-template-columns:1fr}}
 
-/* A compact cache-bundle card in the Director, not a plain text button. */
-.director-header .director-weekly-caches:not(:disabled){display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-width:0;padding:8px 5px;border:1px solid #8794c0;background:radial-gradient(ellipse at 25% 0%,#dc5ba82c,transparent 65%),radial-gradient(ellipse at 85% 65%,#277dc53b,transparent 75%),radial-gradient(ellipse at 50% 80%,#eeb34921,transparent 65%),#1b2230;box-shadow:inset 0 0 14px #9ca8d71c,0 0 13px #8aa6df3b;color:#edf2ff;transition:box-shadow .16s,border-color .16s}
-.director-header .director-weekly-caches:hover,.director-header .director-weekly-caches:focus-visible{border-color:#dce7ff;box-shadow:0 0 23px #9fbaff75,inset 0 0 15px #8da7e02e}
-.director-weekly-pile{display:block;width:100%;max-width:118px;height:66px;object-fit:contain;filter:drop-shadow(0 0 7px #42a2e8a6) drop-shadow(0 0 5px #f1ae3773)}
-.director-weekly-caches strong{font-size:.77rem;line-height:1.15;text-align:center}.director-weekly-caches small{font-size:.66rem;color:#c5d6ef}
-.director-weekly-open-label{display:block;width:100%;border:1px solid #7d8fb46b;background:#94a9e31a;border-radius:4px;padding:4px 2px;box-sizing:border-box;font-size:.57rem;letter-spacing:.03em;font-weight:700}
+/* Weekly launcher above the announcements, sized to the daily cards. */
+.activities-sidebar .director-weekly-caches:not(:disabled){display:grid;grid-template-rows:minmax(0,1fr) auto auto auto;align-items:center;justify-items:center;gap:6px;min-width:0;padding:10px;cursor:pointer;border:1px solid #8794c0;background:radial-gradient(ellipse at 25% 0%,#dc5ba82c,transparent 65%),radial-gradient(ellipse at 85% 65%,#277dc53b,transparent 75%),radial-gradient(ellipse at 50% 80%,#eeb34921,transparent 65%),#1b2230;box-shadow:inset 0 0 14px #9ca8d71c,0 0 13px #8aa6df3b;color:#edf2ff;transition:box-shadow .16s,border-color .16s}
+.activities-sidebar .director-weekly-caches:hover,.activities-sidebar .director-weekly-caches:focus-visible{border-color:#dce7ff;box-shadow:0 0 23px #9fbaff75,inset 0 0 15px #8da7e02e}
+.director-weekly-pile{display:block;width:100%;max-width:230px;height:100%;min-height:0;max-height:100%;object-fit:contain;filter:drop-shadow(0 0 7px #42a2e8a6) drop-shadow(0 0 5px #f1ae3773)}
+.director-weekly-caches strong{font-size:.9rem;line-height:1.15;text-align:center}.director-weekly-caches small{font-size:.66rem;color:#c5d6ef}
+.director-weekly-open-label{display:block;width:100%;border:1px solid #7d8fb46b;background:#94a9e31a;border-radius:4px;padding:4px 2px;box-sizing:border-box;font-size:.68rem;letter-spacing:.04em;font-weight:700}
 .director-tracker-warning,.weekly-tracker-warning{border:1px solid #e8ad4c80;background:#b37c271a;color:#f4d396;border-radius:6px;padding:10px 12px;font-size:.8rem;line-height:1.45}
 .director-tracker-warning{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px}.director-tracker-warning strong{color:#ffce80;letter-spacing:.05em;font-size:.72rem;flex-shrink:0}.director-tracker-warning span{flex:1;min-width:190px}
 .weekly-tracker-warning{margin:0}
-@media(max-width:740px){.director-header .director-weekly-caches:not(:disabled){width:100%;max-width:200px;align-self:start}}
+/* Match the site's cool blue-gray, thin scrollbar treatment. */
+.weekly-caches-dialog,.weekly-choice select{color-scheme:dark;scrollbar-width:thin;scrollbar-color:#58677c #1b2230;overscroll-behavior:contain}
+.weekly-caches-dialog{overflow-y:auto;overflow-x:hidden}
+.weekly-caches-dialog::-webkit-scrollbar,.weekly-choice select::-webkit-scrollbar{width:8px}
+.weekly-caches-dialog::-webkit-scrollbar-track,.weekly-choice select::-webkit-scrollbar-track{background:#1b2230;border-radius:6px}
+.weekly-caches-dialog::-webkit-scrollbar-thumb,.weekly-choice select::-webkit-scrollbar-thumb{background:#58677c;border:2px solid #1b2230;border-radius:6px}
+.weekly-caches-dialog::-webkit-scrollbar-thumb:hover,.weekly-choice select::-webkit-scrollbar-thumb:hover{background:#8596ad}
+@media(max-width:380px){.weekly-weapon-rewards,.weekly-reward-amounts.weekly-reward-ranges{grid-template-columns:1fr}}

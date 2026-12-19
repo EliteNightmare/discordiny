@@ -268,3 +268,16 @@ test("daily reset keys preserve the old current date until 17:00 UTC, then advan
   assert.match(director,/director-weekly-pile[^>]*src="\/api\/game\/cache\/icon\?kind=pile"/);
   assert.match(worker,/kind==="pile"\?"CachePile\.png"/);
 });
+
+test("weekly reward previews are always visible and the popup uses dark themed scrollbars",()=>{
+  const source=readFileSync(new URL("../src/react-app/components/WeeklyCaches.tsx",import.meta.url),"utf8");
+  const css=readFileSync(new URL("../src/react-app/components/WeeklyCaches.css",import.meta.url),"utf8");
+  const preview=source.slice(source.indexOf("function RewardPreview"),source.indexOf("export default function WeeklyCaches"));
+  assert.match(preview,/<section className="weekly-preview"/);
+  assert.doesNotMatch(preview,/<details|<summary/);
+  assert.match(preview,/WEEKLY_WEAPON_COUNT/);
+  assert.match(preview,/WEEKLY_ADEPT_CHANCE/);
+  assert.match(preview,/1 bonus selection/);
+  assert.match(preview,/weeklyRewardRanges\(kind\)/);
+  assert.match(css,/weekly-caches-dialog,\.weekly-choice select\{color-scheme:dark;scrollbar-width:thin;scrollbar-color:/);
+});

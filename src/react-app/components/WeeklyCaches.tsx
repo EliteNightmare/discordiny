@@ -59,10 +59,14 @@ function ProgressLine({label,completed,required}:{label:string;completed:number;
   return <div className="weekly-progress-line"><div><span>{label}</span><b>{completed}/{required}</b></div><progress value={completed} max={required} aria-label={label}/></div>;
 }
 function RewardPreview({kind}:{kind:CacheKind}){
-  return <details className="weekly-preview"><summary><Asset name="Weapon"/> 3 random weapons + 1 choice · 5× daily resources</summary>
-    <div className="weekly-reward-amounts">{Object.entries(weeklyRewardRanges(kind)).map(([name,[min,max]])=><span key={name}><Asset name={name}/><span><b>{format(min)}{min!==max?"–"+format(max):""}</b><small>{name}</small></span></span>)}</div>
-    <small>{WEEKLY_ADEPT_CHANCE*100}% Adept chance per random weapon when available.</small>
-  </details>;
+  return <section className="weekly-preview" aria-label="Cache rewards">
+    <h4>Cache rewards <small>5× daily resources</small></h4>
+    <div className="weekly-weapon-rewards">
+      <div><Asset name="Weapon"/><span><b>{WEEKLY_WEAPON_COUNT} random weapons</b><small>{WEEKLY_ADEPT_CHANCE*100}% Adept chance per roll when available</small></span></div>
+      <div><Asset name="Weapon"/><span><b>1 bonus selection</b><small>Unowned Adept first; regular weapon or bonus when collected</small></span></div>
+    </div>
+    <div className="weekly-reward-amounts weekly-reward-ranges">{Object.entries(weeklyRewardRanges(kind)).map(([name,[min,max]])=><span key={name}><Asset name={name}/><span><b>{format(min)}{min!==max?"–"+format(max):""}</b><small>{name}</small></span></span>)}</div>
+  </section>;
 }
 export default function WeeklyCaches({onClose,onReward}:{onClose:()=>void;onReward:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null),refreshGeneration=useRef(0),mounted=useRef(true);

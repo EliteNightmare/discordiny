@@ -50,7 +50,20 @@ test("cache claims are in the Director header and the obsolete Exploration contr
   const header=source.slice(source.indexOf('<header className="activities-header director-header">'),source.indexOf("</header>",source.indexOf('<header className="activities-header director-header">')));
   assert.match(header,/\/api\/game\/pinnacle\/claim/);
   assert.match(header,/CACHE_KINDS\.map/);
-  assert.match(header,/className="director-weekly-caches" onClick/);
+  assert.doesNotMatch(header,/className="director-weekly-caches"/);
+  assert.match(source,/<div className="activities-sidebar">[\s\S]*?className="director-weekly-caches" onClick[\s\S]*?aria-label="Global announcements"/);
   assert.doesNotMatch(source.slice(source.indexOf('<aside\n')),/className="director-pinnacle-caches"/);
   assert.doesNotMatch(source,/SET 24H|saveClaimTimer|explore\/set-max-timer/);
+});
+
+test("weekly cache launcher matches the measured daily card height and preserves feed space",()=>{
+  const source=readFileSync(new URL("../src/react-app/pages/Activities.tsx",import.meta.url),"utf8");
+  const css=readFileSync(new URL("../src/react-app/pages/Activities.css",import.meta.url),"utf8");
+  const weekly=readFileSync(new URL("../src/react-app/components/WeeklyCaches.css",import.meta.url),"utf8");
+  assert.match(source,/dailyCards\.map\(card => card\.getBoundingClientRect\(\)\.height\)/);
+  assert.match(source,/dailyCards\.forEach\(card => observer\.observe\(card\)\)/);
+  assert.match(source,/weeklyButton\.style\.setProperty\("--daily-cache-card-height",/);
+  assert.match(source,/main\.getBoundingClientRect\(\)\.height - weeklyHeight - sidebarGap/);
+  assert.match(css,/height:var\(--daily-cache-card-height,180px\);box-sizing:border-box/);
+  assert.match(weekly,/activities-sidebar \.director-weekly-caches:not\(:disabled\)/);
 });
