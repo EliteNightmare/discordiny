@@ -70,10 +70,19 @@ test("Deep Stone Crypt is correctly named without changing its activity ID, weap
 });
 
 test("larger Arsenal menu icons retain row heights and power summary uses R2 icons",()=>{
-  assert.match(source("react-app/components/arsenal/ArsenalIcon.css"),/arsenal-icon--nav\{width:28px;height:28px\}/);
+  assert.match(source("react-app/components/arsenal/ArsenalIcon.css"),/arsenal-icon--nav\{width:34px;height:34px\}/);
   const css=source("react-app/components/TopBar.css");
-  assert.match(css,/topbar-dropdown-menu \.arsenal-nav-item\{padding-block:6.5px\}/);
-  assert.match(css,/mobile-submenu \.arsenal-nav-item\{padding-block:5.5px\}/);
+  assert.match(css,/topbar-dropdown-menu \.arsenal-nav-item\{padding-block:3.5px\}/);
+  assert.match(css,/mobile-submenu \.arsenal-nav-item\{padding-block:2.5px\}/);
   const profile=source("react-app/pages/Profile.tsx");
   for(const key of ["general/weapon.png","general/armor.png","general/artifact.png","progression/level.png","progression/power.png"])assert.ok(profile.includes(key));
+});
+
+test("general reward and profile power icons have larger artwork without resizing cache slots",()=>{
+  const activities=source("react-app/pages/Activities.css");
+  assert.match(activities,/\.director-header \.cache-reward-icon\{width:18px;height:18px\}/);
+  assert.match(activities,/\.cache-reward-icon img\[src\*="\/icons\/general\/"\]\{width:calc\(100% \+ 6px\);height:calc\(100% \+ 6px\);max-width:none;flex-shrink:0\}/);
+  const profile=source("react-app/pages/Profile.css");
+  assert.match(profile,/\.power-metrics \.profile-power-icon\[src\*="\/icons\/general\/"\]\{width:32px;height:32px\}/);
+  assert.match(profile,/\.profile-power-icon\{width:24px;height:24px/);
 });

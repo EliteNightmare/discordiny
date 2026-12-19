@@ -693,5 +693,5 @@
 .topbar-dropdown-menu .arsenal-nav-item,.mobile-submenu .arsenal-nav-item{display:flex;align-items:center;justify-content:space-between;gap:12px}
 
 /* Keep the Arsenal rows at their existing height while giving the icons more room. */
-.topbar-dropdown-menu .arsenal-nav-item{padding-block:6.5px}
-.mobile-submenu .arsenal-nav-item{padding-block:5.5px}
+.topbar-dropdown-menu .arsenal-nav-item{padding-block:3.5px}
+.mobile-submenu .arsenal-nav-item{padding-block:2.5px}

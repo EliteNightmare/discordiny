@@ -1831,3 +1831,7 @@
 .guardian-power .profile-power-label{justify-content:flex-end}
 .profile-power-icon{width:24px;height:24px;object-fit:contain;flex-shrink:0}
 @media(max-width:720px){.guardian-power .profile-power-label{justify-content:flex-start}}
+
+/* Enlarge the three Arsenal symbols, keeping the progression icons unchanged. */
+.power-metrics .profile-power-label{min-height:32px}
+.power-metrics .profile-power-icon[src*="/icons/general/"]{width:32px;height:32px}
