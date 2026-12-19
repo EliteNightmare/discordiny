@@ -9,7 +9,7 @@ type ConfiguredRule=RulePreview & {signature_count:number};
 type SavedSetting=ConfiguredRule & {name_basis:"activity"|"target"};
 type Evidence={
   membership:string;instance:string;period:string;activity_name:string|null;mode:number;tier:number|null;completed:number;fresh:number|null;
-  reference_hash:string;director_hash:string;historical:number;owner_observed?:number;can_assign?:boolean;activity_group_name?:string|null;assignment_options?:ConfiguredRule[];rule_id:string|null;rule_name:string|null;difficulty:string|null;
+  reference_hash:string;director_hash:string;historical:number;owner_observed?:number;can_assign?:boolean;tierless_basis?:"manifest"|"lowest"|null;tierless_registered?:boolean;activity_group_name?:string|null;assignment_options?:ConfiguredRule[];rule_id:string|null;rule_name:string|null;difficulty:string|null;
   category:string|null;activity_id:string|null;target_name:string|null;multiplier:number|null;rolls:number|null;requires_fresh:number|null;
   review:string;match_status:"exact"|"possible"|"ambiguous"|"related"|"tier_mismatch"|"unmapped"|"mapped_tier"|"named_difficulty"|"difficulty_ambiguous"|"difficulty_unmapped"|"difficulty_conflict"|"lowest_difficulty"|"default_ambiguous"|"group_tier"|"group_tier_unmapped"|"group_tier_ambiguous"|"customize_unknown";candidates:RulePreview[];saved_settings?:SavedSetting[];manual_preview?:ConfiguredRule|null;detected_difficulty?:string|null;difficulty_source?:"tier"|"manifest"|null;automatic_preview?:ConfiguredRule|null;difficulty_options?:ConfiguredRule[];ignored_manual_preview?:ConfiguredRule|null;
 };
@@ -32,7 +32,7 @@ function RewardPreview({rule}:{rule:Pick<RulePreview,"rule_name"|"difficulty"|"c
     {rule.tiers&&<small>Configured tier{rule.tiers.length===1?"":"s"}: {rule.tiers.join(", ")}</small>}
   </div>;
 }
-export type TrackerActivitySeed={name:string;reference_hash:string;director_hash:string;mode:number;tier:number;difficulty:string|null};
+export type TrackerActivitySeed={name:string;reference_hash:string;director_hash:string;mode:number;tier:number|null;difficulty:string|null};
 type AssignAction=(report:Evidence,ruleId:string)=>Promise<void>;
 type PreviewLinkAction=(report:Evidence,ruleId:string,action:"link"|"unlink")=>Promise<void>;
 function EvidenceRow({r,onReviewRule,previewRules,previewLinksEnabled,signatureAssignmentEnabled,busy,onPreviewLink,onAssign,onConfigureActivity}:{r:Evidence;onReviewRule:(name:string)=>void;previewRules:ConfiguredRule[];previewLinksEnabled:boolean;signatureAssignmentEnabled:boolean;busy:boolean;onPreviewLink:PreviewLinkAction;onAssign:AssignAction;onConfigureActivity:(seed:TrackerActivitySeed)=>void}){
@@ -47,6 +47,8 @@ function EvidenceRow({r,onReviewRule,previewRules,previewLinksEnabled,signatureA
   const selectedAssignment=assignment||(r.difficulty_source==="tier"&&assignmentOptions.length===1?assignmentOptions[0].rule_id:"");
   const assignmentChoice=assignmentOptions.find(rule=>rule.rule_id===selectedAssignment);
   const canAssign=signatureAssignmentEnabled&&r.can_assign&&r.tier!==null;
+  const tierlessMatch=r.tier===null&&!!r.tierless_basis&&!!automatic;
+  const canConfigureTierless=signatureAssignmentEnabled&&r.tier===null&&!!r.activity_group_name&&!automatic&&r.match_status!=="customize_unknown";
 
   const candidates=r.candidates??[],saved=r.saved_settings??[];
   const exact=(r.match_status==="exact"||r.match_status==="difficulty_conflict")&&r.rule_name!==null&&r.difficulty!==null&&r.category!==null&&r.multiplier!==null&&r.rolls!==null&&r.requires_fresh!==null;
@@ -58,10 +60,12 @@ function EvidenceRow({r,onReviewRule,previewRules,previewLinksEnabled,signatureA
       </div>
       <span className={r.review==="eligible_preview"?"destiny-link-notice":"destiny-link-muted"}>{(r.review==="unknown_difficulty"||r.review==="unmapped")&&automatic?(r.match_status==="lowest_difficulty"?"Default difficulty · no payout":"Difficulty matched · no payout"):labels[r.review]??r.review}</span>
     </div>
-    {automatic?<><p className="destiny-tracker-match-label destiny-link-notice">{r.match_status==="lowest_difficulty"?"Lowest configured difficulty · preview only":r.match_status==="mapped_tier"?"PGCR tier "+r.tier+" → "+detected+" · preview only":r.match_status==="group_tier"?"PGCR tier matched to saved difficulty · preview only":"Automatically matched difficulty · preview only"}</p>
+    {automatic?<><p className="destiny-tracker-match-label destiny-link-notice">{r.match_status==="lowest_difficulty"?"Lowest configured difficulty · simulation match":r.match_status==="mapped_tier"?"PGCR tier "+r.tier+" → "+detected+" · preview only":r.match_status==="group_tier"?"PGCR tier matched to saved difficulty · preview only":tierlessMatch?"Manifest difficulty · simulation match":"Automatically matched difficulty · preview only"}</p>
       <RewardPreview rule={automatic}/>
-      <small className="destiny-link-muted">{r.match_status==="lowest_difficulty"?"Bungie did not report a difficulty. Your policy selects the lowest saved difficulty in this activity group.":r.match_status==="mapped_tier"?"Your tier mapping identifies Tier "+r.tier+" as "+detected+". The corresponding saved reward rule is shown automatically. This exact signature is not assigned.":r.match_status==="group_tier"?"Bungie reported tier "+r.tier+"; it corresponds to "+automatic.difficulty+" in this group's saved assignments. This exact signature is not assigned.":"Bungie activity definition identifies "+detected+"; only the corresponding saved difficulty is shown. "+(r.tier===null?"Numeric PGCR tier was not supplied.":"The exact numeric-tier signature is not assigned.")} No payout can be authorized.</small>
-      <div className="destiny-link-controls"><button type="button" onClick={()=>onReviewRule(automatic.rule_name)}>Review saved activity</button></div>
+      <small className="destiny-link-muted">{r.match_status==="lowest_difficulty"?"Bungie did not report a difficulty. Your policy selects the lowest saved difficulty in this activity group.":r.match_status==="mapped_tier"?"Your tier mapping identifies Tier "+r.tier+" as "+detected+". The corresponding saved reward rule is shown automatically. This exact signature is not assigned.":r.match_status==="group_tier"?"Bungie reported tier "+r.tier+"; it corresponds to "+automatic.difficulty+" in this group's saved assignments. This exact signature is not assigned.":"Bungie activity definition identifies "+detected+"; only the corresponding saved difficulty is shown. "+(r.tier===null?"Numeric PGCR tier was not supplied.":"The exact numeric-tier signature is not assigned.")} {tierlessMatch?"This is a tierless reward simulation match, not a verified payout signature.":"No payout can be authorized."}</small>
+      <div className="destiny-link-controls"><button type="button" onClick={()=>onReviewRule(automatic.rule_name)}>Review saved activity</button>
+        {tierlessMatch&&(r.tierless_registered?<small className="destiny-link-notice">Tierless signature registered</small>:<button type="button" disabled={busy} onClick={()=>void onAssign(r,automatic.rule_id)}>Register tierless signature</button>)}
+      </div>
     </>:r.match_status==="customize_unknown"?<>
       <p className="destiny-tracker-match-label">Customize activity · difficulty not reported</p>
       <small className="destiny-link-muted">A Customize variant may use several difficulties. No default or manual difficulty is substituted; wait for actual tier or named difficulty evidence.</small>
@@ -105,6 +109,7 @@ function EvidenceRow({r,onReviewRule,previewRules,previewLinksEnabled,signatureA
       <button type="button" disabled={busy||!assignmentChoice} onClick={()=>void onAssign(r,selectedAssignment)}>Confirm tier assignment</button></>:<p>No matching saved difficulty rule. Configure this activity and the difficulty you played first.</p>}
       {r.activity_group_name&&<div className="destiny-link-controls"><button type="button" disabled={busy} onClick={()=>onConfigureActivity({name:r.activity_group_name!,reference_hash:r.reference_hash,director_hash:r.director_hash,mode:r.mode,tier:r.tier!,difficulty:r.detected_difficulty??null})}>Configure from this PGCR</button></div>}
     </details>}
+    {canConfigureTierless&&<div className="destiny-link-controls"><button type="button" disabled={busy} onClick={()=>onConfigureActivity({name:r.activity_group_name!,reference_hash:r.reference_hash,director_hash:r.director_hash,mode:r.mode,tier:null,difficulty:r.detected_difficulty??null})}>Configure from this PGCR</button></div>}
     {ignored&&<div className="destiny-link-controls"><small className="destiny-link-muted">Previous manual preview link is superseded by the automatic difficulty policy.</small><button type="button" disabled={busy} onClick={()=>void onPreviewLink(r,ignored.rule_id,"unlink")}>Remove old preview link</button></div>}
     {canLink&&!manual&&<details className="destiny-advanced destiny-tracker-preview-link">
       <summary>Link this PGCR to saved rewards (preview only)</summary>

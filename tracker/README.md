@@ -127,6 +127,19 @@ saved names may be shown for review. A manual preview link is still available
 for otherwise unmapped non-Customize tier-less reports with usable hashes.
 Old manual links are ignored when the automatic difficulty policy applies.
 
+For PGCRs without numeric tiers, an unambiguous Manifest difficulty (for
+example, `Nightmare Hunt: Insanity: Advanced`) or the unique lowest saved
+difficulty of a plain activity name can now qualify for **simulation only**.
+Use **Register tierless signature** to store the actual reference/director/
+mode, the name's source hash and title, the chosen rule and the matching
+basis. This is also recorded automatically when a tierless reward simulation
+succeeds. It does not create a numeric signature or authorize a payout.
+When a tierless report has no saved matching rule, **Configure from this
+PGCR** opens the editor with the detected difficulty if available; saving
+creates reward settings without a fabricated tier. The server recomputes the
+match from current rules on each evaluation rather than treating an old
+registration as proof of difficulty.
+
 A fresh-required rule refuses false **and unknown** start-from-beginning
 evidence. The Bungie flag describes the activity's starting state; this is
 not proof that an individual player participated in every encounter.
@@ -151,13 +164,24 @@ Enter a PGCR ID to examine its saved outcome or evaluate/recheck that report.
 A skipped report can be rechecked after correcting its configuration; a
 successful simulation is immutable even if a rule is edited later.
 
-Only completed, prospective PGCRs with exact verified signatures, matching
-difficulty, current Beta enrollment and any required fresh evidence can be
-simulated. Automatic group/tier previews alone cannot qualify; confirm the
-exact signature in **Python tracker**. Historical, incomplete, unverified
-and conflicting reports are recorded as skipped with their reason.
+Only completed, prospective PGCRs with current Beta enrollment and any
+required fresh evidence can be simulated. Reports with numeric tiers still
+require an exact verified signature and matching difficulty; automatic
+group/tier previews alone do not qualify. Tierless reports can use a unique
+named Manifest difficulty or the unambiguous lowest-configured-difficulty
+policy. The name must belong to a real PGCR reference/director hash and the
+activity group must match; related hashes or target names alone, manual
+preview links, conflicting saved groups and Customize with unknown difficulty
+never qualify. Tierless results explicitly record their matching basis and
+remain simulation-only.
 
-Simulation policy v1:
+Click **Recheck tierless skips** to reevaluate the old missing-numeric-tier
+skips in batches of 10. After fixing an unresolved rule, recheck its PGCR
+individually. Historical and incomplete reports remain skipped. Successful
+results are immutable and cannot be rerolled. No actual player balances or
+inventory are credited.
+
+Simulation policy v1 (numeric signatures) and v2 (tierless matches):
 - Use Beta full-completion budgets for raids/dungeons, existing Beta Ops
   reward packages, and the normal full-clear Infiltration, Showdown and Crawl
   encounter reward packages. Showdown uses the player's current Power.

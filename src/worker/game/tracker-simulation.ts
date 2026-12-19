@@ -2,7 +2,7 @@ import { difficultyForTier,difficultyMatchesTier } from "../../shared/destiny-ti
 import { ACTIVITIES } from "./activities.ts";
 import { isLinkCategory,validTarget,validRewards,LINK_TARGETS,type LinkCategory } from "./destiny-links.ts";
 import { ensureRules } from "./destiny-rules.ts";
-import { ensureTrackerTables,eligibleTrackerAccounts,reportedDifficulty,difficultyMatches } from "./external-tracker.ts";
+import { ensureTrackerTables,eligibleTrackerAccounts,reportedDifficulty,difficultyMatches,resolveTierlessMatches,tierlessMatchFor,tierlessBasis,recordTierlessObservation,type TierlessMatch } from "./external-tracker.ts";
 import { betaEndgameCompletionBudget,rollBetaVanguardRewards } from "./beta-rewards.ts";
 import { rollInfiltrationRewards,INFILTRATION_XP } from "./infiltration.ts";
 import { rollCrawlRewards,CRAWL_XP } from "./crawl.ts";
@@ -22,7 +22,7 @@ type Report={
 };
 type Rule={id:string;name:string;difficulty:string;category:LinkCategory;activityId:string|null;multiplier:number;rolls:number;fresh:boolean};
 type Result={
-  policyVersion:1;rule:Rule;xp:number;rewards:Record<string,number>;rollAttempts:number;
+  policyVersion:1|2;matchBasis?:"exact_signature"|"manifest"|"lowest";rule:Rule;xp:number;rewards:Record<string,number>;rollAttempts:number;
   drops:{name:string;rarity:string|null;adept:boolean}[];weaponSources:string[];
   encounters:number;showdownPower:number|null;targetName:string|null;
   evidence?:{reference_hash:string;director_hash:string;mode:number;tier:number|null;fresh:number|null;eligible_from:string};
@@ -45,21 +45,31 @@ async function ensureLedger(db:D1Database){
   initialized.add(db);
 }
 
-function selectRule(r:Report):Rule|null{
+function selectRule(r:Pick<Report,"rule_id"|"rule_name"|"difficulty"|"category"|"activity_id"|"multiplier"|"rolls"|"requires_fresh">):Rule|null{
   if(!r.rule_id||!r.rule_name||!r.difficulty||!isLinkCategory(r.category)||!validTarget(r.category,r.activity_id)||
     (r.requires_fresh!==0&&r.requires_fresh!==1)||
     !validRewards({category:r.category,multiplier:r.multiplier,rolls:r.rolls,fresh:r.requires_fresh===1}))return null;
   return {id:r.rule_id,name:r.rule_name,difficulty:r.difficulty,category:r.category,activityId:r.activity_id,
     multiplier:r.multiplier!,rolls:r.rolls!,fresh:r.requires_fresh===1};
 }
-function rejection(r:Report,rule:Rule|null){
+function rejection(r:Report,rule:Rule|null,match:TierlessMatch|null){
   if(r.period<r.eligible_from)return "historical";
   if(r.completed!==1)return "incomplete";
-  if(r.tier===null)return "unknown_difficulty";
-  if(!r.rule_id)return "unverified_signature";
+  if(r.tier===null){
+    if(!tierlessBasis(match)){
+      if(match?.match_status==="customize_unknown")return "tierless_customize_unknown";
+      if(match?.match_status==="difficulty_ambiguous"||match?.match_status==="default_ambiguous")return "tierless_ambiguous";
+      if(match?.match_status==="difficulty_unmapped")return "tierless_unmapped";
+      return "tierless_unknown";
+    }
+    if(!rule)return "invalid_rule";
+  }else{
+    if(!r.rule_id)return "unverified_signature";
+    if(!rule)return "invalid_rule";
+    const tierLabel=difficultyForTier(r.tier),label=tierLabel??reportedDifficulty(r);
+    if(label&&!(tierLabel?difficultyMatchesTier(rule.difficulty,r.tier):difficultyMatches(rule.difficulty,label,rule.category)))return "difficulty_conflict";
+  }
   if(!rule)return "invalid_rule";
-  const tierLabel=difficultyForTier(r.tier),label=tierLabel??reportedDifficulty(r);
-  if(label&&!(tierLabel?difficultyMatchesTier(rule.difficulty,r.tier):difficultyMatches(rule.difficulty,label,rule.category)))return "difficulty_conflict";
   if(rule.fresh&&r.fresh!==1)return r.fresh===null?"fresh_unknown":"checkpoint";
   return null;
 }
@@ -145,14 +155,14 @@ async function store(db:D1Database,r:Report,userId:number|null,reason:string|nul
     await stmt("duplicate_player_pgcr",null).run();
   }
 }
-export async function simulateTrackerBatch(env:SimulationEnv,instance?:string,limit=5){
+export async function simulateTrackerBatch(env:SimulationEnv,instance?:string,limit=5,recheckTierless=false){
   if(env.DISCORDINY_ENV!=="beta")return null;
   const accounts=await eligibleTrackerAccounts(env);
   if(!accounts)return null;
   const roster=new Map(accounts.map(a=>[a.membership,a]));
   const db=env.DB;
   await ensureLedger(db);
-  const where=instance?"e.instance=? AND COALESCE(l.status,'')<>'simulated'":"l.instance IS NULL";
+  const where=instance?"e.instance=? AND COALESCE(l.status,'')<>'simulated'":recheckTierless?"e.tier IS NULL AND l.status='skipped' AND l.reason='unknown_difficulty'":"l.instance IS NULL";
   const rows=await db.prepare(`SELECT e.*,r.id AS rule_id,r.name AS rule_name,r.difficulty,r.category,r.activity_id,
     r.multiplier,r.rolls,r.fresh AS requires_fresh
     FROM d2_external_tracker_evidence e
@@ -160,14 +170,18 @@ export async function simulateTrackerBatch(env:SimulationEnv,instance?:string,li
     LEFT JOIN d2_grouped_reward_signatures s ON s.reference_hash=e.reference_hash AND s.director_hash=e.director_hash AND s.mode=e.mode AND s.tier=e.tier
     LEFT JOIN d2_grouped_reward_rules r ON r.id=s.rule_id
     WHERE ${where} ORDER BY e.period DESC,e.instance DESC LIMIT ?`).bind(...(instance?[instance]:[]),Math.min(10,Math.max(1,limit))).all<Report>();
+  // Only prospective, completed tierless reports need group resolution.
+  // The matcher never accepts a manual preview or invents a numeric tier.
+  const tierlessMatches=await resolveTierlessMatches(db,rows.results.filter(r=>r.tier===null&&r.completed===1&&r.period>=r.eligible_from));
   const userIds=new Map<string,number|null>();
   const catalogs=new Map<string,WeaponCatalogEntry[]>();
   const powers=new Map<number,number|null>();
   let errors=0;
   for(const r of rows.results){
     try{
-      const rule=selectRule(r);
-      let reason=rejection(r,rule),userId:number|null=null,payload:Result|null=null;
+      const tierless=tierlessMatchFor(tierlessMatches,r),basis=tierlessBasis(tierless);
+      const rule=selectRule(tierless?.automatic_preview??r);
+      let reason=rejection(r,rule,tierless),userId:number|null=null,payload:Result|null=null;
       const account=roster.get(r.membership);
       if(!reason&&(!account||account.version!==r.version||r.period<account.eligible_from))reason="inactive_enrollment";
       if(!reason&&rule){
@@ -193,6 +207,11 @@ export async function simulateTrackerBatch(env:SimulationEnv,instance?:string,li
             if(!reason){
               const {results}=await readPoolOwnership(db,userId,catalog);
               payload=simulateCompletion(rule,catalog,results.map(w=>w.weapon_name),power);
+              payload.matchBasis=basis??"exact_signature";
+              if(basis&&tierless){
+                payload.policyVersion=2;
+                await recordTierlessObservation(db,r,tierless);
+              }
               payload.evidence={reference_hash:r.reference_hash,director_hash:r.director_hash,mode:r.mode,tier:r.tier,fresh:r.fresh,eligible_from:r.eligible_from};
             }
           }
@@ -206,11 +225,12 @@ export async function simulateTrackerBatch(env:SimulationEnv,instance?:string,li
 export async function readTrackerSimulations(env:SimulationEnv,instance?:string){
   if(env.DISCORDINY_ENV!=="beta")return null;
   const db=env.DB;await ensureLedger(db);
-  const [counts,pending,rows]=await Promise.all([
+  const [counts,pending,tierlessPending,rows]=await Promise.all([
     db.prepare("SELECT status,COUNT(*) AS n FROM d2_tracker_simulations GROUP BY status").all<{status:string;n:number}>(),
     db.prepare("SELECT COUNT(*) AS n FROM d2_external_tracker_evidence e WHERE NOT EXISTS (SELECT 1 FROM d2_tracker_simulations l WHERE l.membership=e.membership AND l.instance=e.instance)").first<{n:number}>(),
+    db.prepare("SELECT COUNT(*) AS n FROM d2_tracker_simulations WHERE tier IS NULL AND status='skipped' AND reason='unknown_difficulty'").first<{n:number}>(),
     db.prepare("SELECT membership,instance,period,activity_name,tier,status,reason,payload,processed_at FROM d2_tracker_simulations "+(instance?"WHERE instance=? ":"")+"ORDER BY period DESC,instance DESC LIMIT 30").bind(...(instance?[instance]:[])).all<LedgerRow>(),
   ]);
-  return {payoutsEnabled:false,pending:pending?.n??0,simulated:counts.results.find(r=>r.status==="simulated")?.n??0,
+  return {payoutsEnabled:false,pending:pending?.n??0,tierlessPending:tierlessPending?.n??0,simulated:counts.results.find(r=>r.status==="simulated")?.n??0,
     skipped:counts.results.find(r=>r.status==="skipped")?.n??0,rows:rows.results.map(({payload,...r})=>({...r,result:payload?JSON.parse(payload) as Result:null}))};
 }

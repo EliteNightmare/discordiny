@@ -106,7 +106,7 @@ test("persistent simulations are immutable, safely recheck skips, deduplicate pl
   assert.equal(sim.instance,"11111");assert.equal(sim.result.xp,60000);assert.equal(sim.result.drops.length,1);
   assert.equal(sim.result.drops[0].name,"Test Rifle (Adept)");
   assert.equal(ledger.rows.find(r=>r.instance==="11111"&&r.status==="skipped").reason,"duplicate_player_pgcr");
-  for(const [instance,reason] of [["11112","checkpoint"],["11113","fresh_unknown"],["11114","unknown_difficulty"],["11115","incomplete"],["11116","historical"],["11117","difficulty_conflict"],["11118","unverified_signature"],["11119","inactive_enrollment"]]){
+  for(const [instance,reason] of [["11112","checkpoint"],["11113","fresh_unknown"],["11114","tierless_customize_unknown"],["11115","incomplete"],["11116","historical"],["11117","difficulty_conflict"],["11118","unverified_signature"],["11119","inactive_enrollment"]]){
    assert.equal(ledger.rows.find(r=>r.instance===instance).reason,reason,instance);
   }
   sql.prepare("UPDATE d2_grouped_reward_rules SET multiplier=7 WHERE id=?").run(rule.id);
@@ -137,8 +137,11 @@ test("simulation endpoints are Beta owner-only and validate input",async()=>{
  assert.equal((await app.request(url+"?instance=bad",{headers},env)).status,400);
  assert.equal((await app.request(url,{method:"POST",headers,body:'{"instance":5}'},env)).status,400);
  assert.equal((await app.request(url,{method:"POST",headers,body:"{}"},env)).status,200);
+ assert.equal((await app.request(url,{method:"POST",headers,body:'{"recheckTierless":"yes"}'},env)).status,400);
+ assert.equal((await app.request(url,{method:"POST",headers,body:'{"recheckTierless":true,"instance":"123"}'},env)).status,400);
+ assert.equal((await app.request(url,{method:"POST",headers,body:'{"recheckTierless":true}'},env)).status,200);
  const result=await (await app.request(url,{headers},env)).json();
- assert.deepEqual(result,{payoutsEnabled:false,pending:0,simulated:0,skipped:0,rows:[]});
+ assert.deepEqual(result,{payoutsEnabled:false,pending:0,tierlessPending:0,simulated:0,skipped:0,rows:[]});
  sql.close();access.close();
 });
 
@@ -162,5 +165,96 @@ test("accepted tracker ingestion schedules a simulation without changing its ack
  assert.equal(result.rows[0].status,"simulated");assert.equal(result.rows[0].result.xp,10000);
  assert.deepEqual(result.rows[0].result.evidence,{reference_hash:"987",director_hash:"987",mode:3,tier:6,fresh:1,eligible_from:account.eligible_from});
  assert.equal(result.rows[0].result.targetName,"K1 Logistics");
+ sql.close();access.close();
+});
+
+test("tierless Manifest and lowest-difficulty matches register and simulate without inventing a numeric signature",async()=>{
+ const {env,sql,access}=fixture();
+ const a=(await eligibleTrackerAccounts(env)).find(a=>a.membership_type===3);
+ const {trackerStatus,assignTrackerSignature}=await import("../src/worker/game/external-tracker.ts");
+ const name="Nightmare Hunt: Insanity";
+ const baseReport={membership:a.membership,version:a.version,character:"55555",period:new Date(Date.now()+1000).toISOString(),
+  completed:true,fresh:true,reference_hash:"987",director_hash:"987",mode:3,tier:null,display_mode:3,outcome:null,name_hash:"987",activity_name:name+": Advanced"};
+ const reports=[
+  {...baseReport,instance:"33001"},
+  {...baseReport,instance:"33002",activity_name:name+": Master"},
+  {...baseReport,instance:"33003",activity_name:name},
+  {...baseReport,instance:"33004",activity_name:name+": Customize"},
+  {...baseReport,instance:"33005",activity_name:name+": Expert"},
+  {...baseReport,instance:"33006",fresh:false},
+  {...baseReport,instance:"33007",period:"2020-01-01T00:00:00.000Z"},
+  {...baseReport,instance:"33008",completed:false},
+  {...baseReport,instance:"33009",activity_name:"Unconfigured Activity: Advanced",reference_hash:"123",director_hash:"123",name_hash:"123"},
+  {...baseReport,instance:"33010",activity_name:"Prophecy",reference_hash:"456",director_hash:"456",name_hash:"456",mode:82,display_mode:82},
+  {...baseReport,instance:"33011",activity_name:null,name_hash:null},
+  {...baseReport,instance:"33012",activity_name:"Duplicate Hunt: Advanced",reference_hash:"111",director_hash:"111",name_hash:"111"},
+  {...baseReport,instance:"33013",activity_name:"Wrong target: Advanced",reference_hash:"222",director_hash:"222",name_hash:"222"},
+ ];
+ assert.equal((await ingestTracker(env,reports,[])).accepted.length,reports.length);
+ const mk=(name,difficulty,multiplier,category="infiltration",activityId="nightmarehunts",fresh=true)=>parseRule({id:null,name,difficulty,category,activityId,multiplier,rolls:0,fresh,signatures:[]});
+ const standard=mk(name,"Standard",5),advanced=mk(name,"Advanced",2),master=mk(name,"Master",3);
+ await saveGroupedRules(env.DB,[standard,advanced,master]);
+ const prophecy=mk("Prophecy","Standard",2,"dungeon","proph");
+ await saveGroupedRules(env.DB,[prophecy,mk("Prophecy","Master",4,"dungeon","proph")]);
+ await saveGroupedRules(env.DB,[mk("Duplicate Hunt","Advanced",2)]);
+ await saveGroupedRules(env.DB,[mk("Duplicate Hunt","Standard",1,"crawl",null)]);
+ // A manual association must not override Customize/unknown activity identity.
+ sql.prepare("INSERT INTO d2_external_tracker_preview_links VALUES(?,?,?,?,?,?)").run("987","987",3,master.id,"33004","today");
+ const advancedPreview=(await trackerStatus(env,"33001")).recent[0];
+ assert.equal(advancedPreview.match_status,"named_difficulty");
+ assert.equal(advancedPreview.automatic_preview.rule_id,advanced.id);
+ assert.equal(advancedPreview.tierless_basis,"manifest");
+ assert.equal(advancedPreview.tierless_registered,false);
+ const assignment={membership:a.membership,instance:"33001",ruleId:advanced.id};
+ assert.equal((await assignTrackerSignature(env,{...assignment,ruleId:master.id})).status,409);
+ assert.equal((await assignTrackerSignature(env,{...assignment,instance:"33004"})).status,409);
+ assert.equal((await assignTrackerSignature(env,assignment)).status,200);
+ assert.equal((await assignTrackerSignature(env,assignment)).status,200);
+ assert.equal((await trackerStatus(env,"33001")).recent[0].tierless_registered,true);
+ assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM d2_grouped_reward_tierless_observations").get().n,1);
+ assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM d2_grouped_reward_signatures").get().n,0);
+ // Simulate phase 1's pre-upgrade skips and bulk recheck them exactly once.
+ await readTrackerSimulations(env);
+ const old=sql.prepare("INSERT INTO d2_tracker_simulations(membership,instance,period,activity_name,tier,status,reason,processed_at) VALUES(?,?,?,?,NULL,'skipped','unknown_difficulty','old')");
+ for(const r of reports.slice(0,6))old.run(r.membership,r.instance,r.period,r.activity_name);
+ assert.equal((await readTrackerSimulations(env)).tierlessPending,6);
+ assert.deepEqual(await simulateTrackerBatch(env,undefined,10,true),{processed:6,errors:0,payoutsEnabled:false});
+ const migrated=await readTrackerSimulations(env);
+ assert.equal(migrated.tierlessPending,0);
+ assert.equal(migrated.simulated,3);
+ assert.deepEqual(await simulateTrackerBatch(env,undefined,10,true),{processed:0,errors:0,payoutsEnabled:false});
+ assert.deepEqual(await simulateTrackerBatch(env,undefined,10),{processed:7,errors:0,payoutsEnabled:false});
+ const state=await readTrackerSimulations(env);
+ assert.equal(state.simulated,4);assert.equal(state.skipped,9);assert.equal(state.pending,0);
+ const map=new Map(state.rows.map(r=>[r.instance,r]));
+ for(const [instance,rule,basis,xp] of [["33001",advanced,"manifest",10000],["33002",master,"manifest",15000],["33003",standard,"lowest",25000],["33010",prophecy,"lowest",60000]]){
+   const row=map.get(instance);
+   assert.equal(row.status,"simulated",instance);
+   assert.equal(row.tier,null);
+   assert.equal(row.result.evidence.tier,null);
+   assert.equal(row.result.rule.id,rule.id);
+   assert.equal(row.result.matchBasis,basis);
+   assert.equal(row.result.policyVersion,2);
+   assert.equal(row.result.xp,xp);
+ }
+ for(const [instance,reason] of [["33004","tierless_customize_unknown"],["33005","tierless_unmapped"],["33006","checkpoint"],["33007","historical"],
+   ["33008","incomplete"],["33009","tierless_unmapped"],["33011","tierless_unknown"],["33012","tierless_ambiguous"],["33013","tierless_unmapped"]]){
+   assert.equal(map.get(instance).reason,reason,instance);
+ }
+ assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM d2_grouped_reward_tierless_observations").get().n,4);
+ assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM d2_grouped_reward_signatures").get().n,0);
+ assert.equal((await trackerStatus(env,"33002")).recent[0].tierless_registered,true);
+ const snapshot=map.get("33001");
+ sql.prepare("UPDATE d2_grouped_reward_rules SET multiplier=99 WHERE id=?").run(advanced.id);
+ await simulateTrackerBatch(env,"33001");
+ assert.deepEqual((await readTrackerSimulations(env,"33001")).rows[0],snapshot);
+ // An owner can correct a missing difficulty and reevaluate the old skip.
+ await saveGroupedRules(env.DB,[mk(name,"Expert",4)]);
+ await simulateTrackerBatch(env,"33005");
+ assert.equal((await readTrackerSimulations(env,"33005")).rows[0].result.rule.difficulty,"Expert");
+ assert.equal(sql.prepare("SELECT exp FROM player_profiles WHERE user_id=42").get().exp,12345);
+ assert.equal(sql.prepare("SELECT amount FROM player_currencies WHERE user_id=42").get().amount,500);
+ assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM player_weapons").get().n,1);
+ assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM global_activity_feed").get().n,0);
  sql.close();access.close();
 });

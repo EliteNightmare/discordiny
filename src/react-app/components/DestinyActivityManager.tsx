@@ -119,16 +119,20 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
    if(!sameLink){chooseTab("saved");setSavedCategory("all");setSearch(seed.name);setNotice("Multiple saved activity groups share this name. Review the intended group first.");return;}
    const sourceCategory=seed.mode===82?"Dungeons":seed.mode===4?"Raids":"";
    const category=existing[0]?.category??(seed.mode===82?"dungeon":seed.mode===4?"raid":"");
-   const signature={reference_hash:seed.reference_hash,director_hash:seed.director_hash,mode:seed.mode,tier:seed.tier};
+   const signature=seed.tier===null?null:{reference_hash:seed.reference_hash,director_hash:seed.director_hash,mode:seed.mode,tier:seed.tier};
    const rows=existing.map(fromRule);
-   const used=rows.some(r=>r.signatures.some(s=>keyOf(s)===keyOf(signature)));
-   if(!used){
-     const named=seed.difficulty?(rows.find(r=>r.difficulty.toLowerCase()===seed.difficulty!.toLowerCase())??(seed.tier===6?rows.find(r=>r.difficulty.toLowerCase()==="normal"):undefined)):undefined;
-     if(named)named.signatures=unique([...named.signatures,signature]);
-     else rows.push(blank(category,seed.difficulty??"",[signature]));
+   if(signature){
+     const used=rows.some(r=>r.signatures.some(s=>keyOf(s)===keyOf(signature)));
+     if(!used){
+       const named=seed.difficulty?(rows.find(r=>r.difficulty.toLowerCase()===seed.difficulty!.toLowerCase())??(seed.tier===6?rows.find(r=>r.difficulty.toLowerCase()==="normal"):undefined)):undefined;
+       if(named)named.signatures=unique([...named.signatures,signature]);
+       else rows.push(blank(category,seed.difficulty??"",[signature]));
+     }
+   }else if(!rows.length||(seed.difficulty&&!rows.some(r=>r.difficulty.toLowerCase()===seed.difficulty!.toLowerCase()))){
+     rows.push(blank(category,seed.difficulty??""));
    }
-   edit({name:existing[0]?.name??seed.name,sourceCategory,category,activityId:existing[0]?.activityId??null,difficulties:rows,available:unique([...rows.flatMap(r=>r.signatures),signature])});
-   setNotice("Select the difficulty you played and save. This PGCR's observed tier is already selected in Advanced details.");
+   edit({name:existing[0]?.name??seed.name,sourceCategory,category,activityId:existing[0]?.activityId??null,difficulties:rows,available:unique([...rows.flatMap(r=>r.signatures),...(signature?[signature]:[])])});
+   setNotice(signature?"Select the difficulty you played and save. This PGCR's observed tier is already selected in Advanced details.":"Save the matching difficulty rewards, then recheck this PGCR in Reward simulation. No numeric tier is invented.");
  }
 
  const total=draft?.difficulties.reduce((n,r)=>n+r.signatures.length,0)??0;

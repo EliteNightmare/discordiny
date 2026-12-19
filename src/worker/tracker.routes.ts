@@ -54,10 +54,11 @@ export function registerTrackerOwnerRoutes(app:Hono<{Bindings:Env}>,isOwner:(req
     return c.json(await readTrackerSimulations(c.env,instance));
   });
   app.post("/api/dev/destiny-tracker/simulations",bodyLimit({maxSize:1024,onError:c=>c.json({error:"Request too large"},413)}),async c=>{
-    const body=await c.req.json<{instance?:string}>().catch(()=>null);
+    const body=await c.req.json<{instance?:string;recheckTierless?:boolean}>().catch(()=>null);
     if(!body||typeof body!=="object"||Array.isArray(body)||
-      (body.instance!==undefined&&(typeof body.instance!=="string"||!/^[1-9]\d{0,19}$/.test(body.instance))))return c.json({error:"Invalid PGCR ID"},400);
-    const result=await simulateTrackerBatch(c.env,body.instance,10);
+      (body.instance!==undefined&&(typeof body.instance!=="string"||!/^[1-9]\d{0,19}$/.test(body.instance)))||
+      (body.recheckTierless!==undefined&&typeof body.recheckTierless!=="boolean")||(body.instance!==undefined&&body.recheckTierless))return c.json({error:"Invalid simulation request"},400);
+    const result=await simulateTrackerBatch(c.env,body.instance,10,body.recheckTierless===true);
     if(result===null)return c.json({error:"Beta access disabled or unavailable"},403);
     return c.json(result);
   });

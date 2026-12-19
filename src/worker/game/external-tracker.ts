@@ -56,6 +56,13 @@ export async function ensureTrackerTables(db:D1Database){
       PRIMARY KEY(reference_hash,director_hash,mode),
       FOREIGN KEY(rule_id) REFERENCES d2_grouped_reward_rules(id) ON DELETE CASCADE
     ) WITHOUT ROWID`),
+    // A tierless observation is audit/provenance only. It never enters the
+    // numeric signature table or authorizes a real payout.
+    db.prepare(`CREATE TABLE IF NOT EXISTS d2_grouped_reward_tierless_observations (
+      reference_hash TEXT NOT NULL,director_hash TEXT NOT NULL,mode INTEGER NOT NULL,
+      name_hash TEXT NOT NULL,activity_name TEXT NOT NULL,basis TEXT NOT NULL CHECK(basis IN ('manifest','lowest')),
+      rule_id TEXT NOT NULL,difficulty TEXT NOT NULL,source_instance TEXT NOT NULL,source_membership TEXT NOT NULL,observed_at TEXT NOT NULL,
+      PRIMARY KEY(reference_hash,director_hash,mode,name_hash,activity_name,basis,rule_id,difficulty)) WITHOUT ROWID`),
     db.prepare(`CREATE TRIGGER IF NOT EXISTS d2_external_tracker_history AFTER INSERT ON d2_external_tracker_evidence BEGIN
       INSERT INTO d2_tracker_reports(membership,instance,character,mode,period,completed)
         VALUES(NEW.membership,NEW.instance,NEW.character,NEW.display_mode,NEW.period,NEW.completed)
@@ -191,9 +198,9 @@ const activityKey=(r:ActivityKey)=>JSON.stringify([r.reference_hash,r.director_h
 const targetName=(category:string|null,activityId:string|null)=>
   activityId&&isLinkCategory(category)?LINK_TARGETS[category].find(t=>t.id===activityId)?.name??activityId:null;
 
-// Exact matches alone determine eligibility. For unmatched reports, show
+// Exact numeric matches alone can verify a payout signature. For unmatched reports, show
 // identifier-based suggestions irrespective of whether the tier is missing.
-async function candidateRules(db:D1Database,recent:RecentEvidence[]){
+async function candidateRules(db:D1Database,recent:Pick<RecentEvidence,"rule_id"|"reference_hash"|"director_hash"|"mode">[]){
   const wanted=[...new Map(recent.filter(r=>r.rule_id===null)
     .map(r=>[activityKey(r),{reference_hash:r.reference_hash,director_hash:r.director_hash,mode:r.mode}])).values()];
   const matches=new Map<string,{pair:Map<string,Candidate>;related:Map<string,Candidate>}>();
@@ -338,7 +345,7 @@ async function configuredTrackerRules(db:D1Database):Promise<ConfiguredRule[]>{
   return results.map(rule=>({...rule,target_name:targetName(rule.category,rule.activity_id)}));
 }
 
-function savedSettingsByName(rules:ConfiguredRule[],recent:RecentEvidence[]){
+function savedSettingsByName(rules:ConfiguredRule[],recent:Pick<RecentEvidence,"rule_id"|"activity_name">[]){
   const wanted=new Set(recent.filter(r=>r.rule_id===null).map(r=>normalizedActivityName(r.activity_name)).filter(Boolean));
   const result=new Map<string,SavedSetting[]>();
   if(!wanted.size)return result;
@@ -352,6 +359,76 @@ function savedSettingsByName(rules:ConfiguredRule[],recent:RecentEvidence[]){
     }
   }
   return result;
+}
+
+type TierlessReport=NamedActivity & {membership:string;instance:string;tier:number|null;rule_id:string|null};
+export type TierlessMatch={
+  match_status:"named_difficulty"|"difficulty_unmapped"|"difficulty_ambiguous"|"lowest_difficulty"|"default_ambiguous"|"customize_unknown";
+  detected_difficulty:string|null;automatic_preview:ConfiguredRule|null;difficulty_options:ConfiguredRule[];
+};
+const tierlessKey=(r:Pick<TierlessReport,"membership"|"instance">)=>JSON.stringify([r.membership,r.instance]);
+const observationName=(name:string)=>name.trim().toLowerCase().replace(/\s+/g," ");
+type TierlessBasis="manifest"|"lowest";
+export function tierlessBasis(match:TierlessMatch|null|undefined):TierlessBasis|null{
+  return match?.automatic_preview?(match.match_status==="named_difficulty"?"manifest":match.match_status==="lowest_difficulty"?"lowest":null):null;
+}
+
+// The same resolver drives both the owner preview and the dry-run ledger.
+// Name evidence must come from an actual PGCR hash. A name of a Discordiny
+// reward target alone, related hashes, and arbitrary manual links are not
+// sufficient. Customize without a named difficulty never receives a default.
+function resolveTierless(report:TierlessReport,pair:Candidate[],named:SavedSetting[],groups:Map<string,ConfiguredRule[]>):TierlessMatch|null{
+  if(report.tier!==null||!hasNameEvidence(report))return null;
+  const detected=reportedDifficulty(report);
+  const activity=groupRulesFor(pair,named,groups);
+  if(detected){
+    // For Manifest-only reports preserve the conservative identity check:
+    // disagreement or multiple independent groups require review even when
+    // only one has a saved difficulty with this label.
+    const keys=new Set([...pair,...named.filter(r=>r.name_basis==="activity")].map(rewardGroupKey));
+    const options=rulesForDetectedDifficulty([...keys].flatMap(k=>groups.get(k)??[]),detected,null);
+    const automatic_preview=keys.size===1&&options.length===1?options[0]:null;
+    return {match_status:automatic_preview?"named_difficulty":keys.size>1||options.length>1?"difficulty_ambiguous":"difficulty_unmapped",
+      detected_difficulty:detected,automatic_preview,difficulty_options:options};
+  }
+  if(isCustomize(report))return {match_status:"customize_unknown",detected_difficulty:null,automatic_preview:null,difficulty_options:[]};
+  if(!activity.keys.length)return null;
+  const options=activity.keys.length===1?lowestConfigured(activity.rules):activity.rules;
+  const automatic_preview=activity.keys.length===1&&options.length===1?options[0]:null;
+  return {match_status:automatic_preview?"lowest_difficulty":"default_ambiguous",detected_difficulty:null,automatic_preview,difficulty_options:options};
+}
+
+export async function resolveTierlessMatches(db:D1Database,reports:TierlessReport[]){
+  const matches=new Map<string,TierlessMatch|null>();
+  const wanted=reports.filter(r=>r.tier===null&&hasNameEvidence(r));
+  if(!wanted.length)return matches;
+  const [possible,rules]=await Promise.all([candidateRules(db,wanted),configuredTrackerRules(db)]);
+  const settings=savedSettingsByName(rules,wanted),groups=new Map<string,ConfiguredRule[]>();
+  for(const rule of rules){const key=rewardGroupKey(rule),list=groups.get(key)??[];list.push(rule);groups.set(key,list);}
+  for(const r of wanted)matches.set(tierlessKey(r),resolveTierless(r,[...(possible.get(activityKey(r))?.pair.values()??[])],settings.get(normalizedActivityName(r.activity_name))??[],groups));
+  return matches;
+}
+export function tierlessMatchFor(matches:Map<string,TierlessMatch|null>,report:Pick<TierlessReport,"membership"|"instance">){
+  return matches.get(tierlessKey(report))??null;
+}
+export async function recordTierlessObservation(db:D1Database,report:TierlessReport,match:TierlessMatch){
+  const basis=tierlessBasis(match),rule=match.automatic_preview;
+  if(!basis||!rule||report.tier!==null||!hasNameEvidence(report))throw Error("Invalid tierless observation");
+  await db.prepare(`INSERT OR IGNORE INTO d2_grouped_reward_tierless_observations
+    (reference_hash,director_hash,mode,name_hash,activity_name,basis,rule_id,difficulty,source_instance,source_membership,observed_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?)`).bind(report.reference_hash,report.director_hash,report.mode,report.name_hash,observationName(report.activity_name!),basis,
+      rule.rule_id,rule.difficulty,report.instance,report.membership,new Date().toISOString()).run();
+}
+type TierlessObservationKey=ActivityKey & {name_hash:string;activity_name:string;basis:TierlessBasis;rule_id:string;difficulty:string};
+const tierlessObservationKey=(r:TierlessObservationKey)=>JSON.stringify([r.reference_hash,r.director_hash,r.mode,r.name_hash,r.activity_name,r.basis,r.rule_id,r.difficulty]);
+async function registeredTierless(db:D1Database,reports:RecentEvidence[]){
+  const wanted=[...new Map(reports.filter(r=>r.tier===null&&hasNameEvidence(r)).map(r=>[activityKey(r),[r.reference_hash,r.director_hash,r.mode]])).values()];
+  if(!wanted.length)return new Set<string>();
+  const rows=await db.prepare(`WITH wanted(ref,dir,mode) AS (VALUES ${wanted.map(()=>"(?,?,?)").join(",")})
+    SELECT o.reference_hash,o.director_hash,o.mode,o.name_hash,o.activity_name,o.basis,o.rule_id,o.difficulty
+    FROM wanted w JOIN d2_grouped_reward_tierless_observations o ON o.reference_hash=w.ref AND o.director_hash=w.dir AND o.mode=w.mode`)
+    .bind(...wanted.flat()).all<TierlessObservationKey>();
+  return new Set(rows.results.map(tierlessObservationKey));
 }
 
 // Owner chooses a saved difficulty for simulation only. The client supplies
@@ -404,6 +481,14 @@ export async function assignTrackerSignature(env:TrackerEnv,body:unknown){
     FROM d2_external_tracker_evidence WHERE membership=? AND instance=?`)
     .bind(body.membership,body.instance).first<NamedActivity & {tier:number|null}>();
   if(!evidence)return {status:404,error:"PGCR evidence not found"} as const;
+  if(evidence.tier===null){
+    const report={...evidence,membership:body.membership,instance:body.instance,rule_id:null};
+    const match=tierlessMatchFor(await resolveTierlessMatches(db,[report]),report);
+    if(!match||!tierlessBasis(match)||match.automatic_preview?.rule_id!==body.ruleId)
+      return {status:409,error:"Tierless registration requires a unique matching named or default difficulty. Review the saved activity."} as const;
+    await recordTierlessObservation(db,report,match);
+    return {status:200,payoutsEnabled:false} as const;
+  }
   if(!validSignature(evidence))return {status:409,error:"A usable PGCR signature with an actual numeric tier is required."} as const;
   const rule=await db.prepare(`SELECT id AS rule_id,name AS rule_name,difficulty,category,activity_id,multiplier,rolls,fresh AS requires_fresh
     FROM d2_grouped_reward_rules WHERE id=?`).bind(body.ruleId).first<RuleFields>();
@@ -464,7 +549,7 @@ export async function trackerStatus(env:TrackerEnv,instance?:string){
     ${instance?"WHERE e.instance=?":""}
     ORDER BY e.period DESC,e.received_at DESC,e.instance DESC LIMIT 30`);
   const recent=await (instance?recentQuery.bind(instance):recentQuery).all<RecentEvidence>();
-  const [possible,configuredRules,observedTiers]=await Promise.all([candidateRules(env.DB,recent.results),configuredTrackerRules(env.DB),configuredTiers(env.DB,recent.results)]);
+  const [possible,configuredRules,observedTiers,tierlessRegistered]=await Promise.all([candidateRules(env.DB,recent.results),configuredTrackerRules(env.DB),configuredTiers(env.DB,recent.results),registeredTierless(env.DB,recent.results)]);
   const settings=savedSettingsByName(configuredRules,recent.results);
   const byRule=new Map(configuredRules.map(rule=>[rule.rule_id,rule]));
   const groups=new Map<string,ConfiguredRule[]>();
@@ -480,6 +565,14 @@ export async function trackerStatus(env:TrackerEnv,instance?:string){
     const detected_difficulty=tierLabel??reportedDifficulty(r);
     const named=exact?[]:(settings.get(normalizedActivityName(r.activity_name))??[]);
     const priorManual=r.preview_rule_id?byRule.get(r.preview_rule_id)??null:null;
+    const tierless=resolveTierless(r,pair,named,groups);
+    if(tierless){
+      const basis=tierlessBasis(tierless);
+      const registered=!!basis&&!!tierless.automatic_preview&&tierlessRegistered.has(tierlessObservationKey({
+        ...r,name_hash:r.name_hash!,activity_name:observationName(r.activity_name!),basis,rule_id:tierless.automatic_preview.rule_id,difficulty:tierless.automatic_preview.difficulty}));
+      return {...r,...tierless,tierless_basis:basis,tierless_registered:registered,
+        manual_preview:null,ignored_manual_preview:priorManual,candidates:[],saved_settings:[],target_name:targetName(r.category,r.activity_id)};
+    }
     if(exact&&detected_difficulty&&r.difficulty&&r.category&&!(tierLabel?difficultyMatchesTier(r.difficulty,r.tier):difficultyMatches(r.difficulty,detected_difficulty,r.category))){
       return {...r,match_status:"difficulty_conflict",review:r.review==="eligible_preview"?"difficulty_conflict":r.review,
         detected_difficulty,automatic_preview:null,difficulty_options:[],manual_preview:null,ignored_manual_preview:null,
