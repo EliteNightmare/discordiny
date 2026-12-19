@@ -28,6 +28,7 @@ import {
   setCookie,
 } from "hono/cookie";
 import { ACTIVITIES } from "./game/activities";
+import { rollBetaVanguardRewards, betaEndgameCompletionBudget } from "./game/beta-rewards";
 import { activityFeedRows } from "./game/activity-feed";
 import { readGroupedRules, parseRule, saveGroupedRule, saveGroupedRules, removeGroupedRule } from "./game/destiny-rules";
 import { readDestinyLinks, validHash, validTarget, validTier, validRewards, saveDestinyMapping, removeDestinyMapping } from "./game/destiny-links";
@@ -8155,21 +8156,9 @@ app.post("/api/game/activity/run", async (c) => {
             ownedWeapon.weapon_name,
         );
 
-    const rewardRoll = rollVanguardRewards(vanguardActivity.type);
-    if(c.env.DISCORDINY_ENV==="beta"){
-      delete rewardRoll.rewards["Lumia Leaves"];
-      if(vanguardActivity.type==="solo_ops"){
-        rewardRoll.rewards["Enhancement Core"]*=2;
-        delete rewardRoll.rewards["Enhancement Prism"];
-      }else if(vanguardActivity.type==="fireteam_ops"){
-        rewardRoll.rewards["Enhancement Prism"]*=4;
-        delete rewardRoll.rewards["Ascendant Alloy"];
-      }else{
-        delete rewardRoll.rewards["Synthweave"];
-        delete rewardRoll.rewards["Spoils of Conquest"];
-        rewardRoll.rewards["Enhancement Prism"]=50;
-      }
-    }
+    const rewardRoll = c.env.DISCORDINY_ENV==="beta"
+      ? rollBetaVanguardRewards(vanguardActivity.type)
+      : rollVanguardRewards(vanguardActivity.type);
     const weapon = rollVanguardWeapon(
       weaponCatalog.results ?? [],
       ownedWeaponNames,
@@ -9843,9 +9832,8 @@ app.post("/api/game/activity/run", async (c) => {
 
   // Beta economy: 60% distributed across encounters, 40% for full completion.
   if (c.env.DISCORDINY_ENV === "beta") {
-    const budget: Record<string,number> = activity.type === "raid"
-      ? {"Glimmer":25000,"Synthweave":1000,"Spoils of Conquest":10000,"Enhancement Core":75,"Enhancement Prism":50}
-      : {"Glimmer":40000,"Armor Plating":6000,"Synthweave":8000,"Enhancement Core":50,"Enhancement Prism":25};
+    const completionBudget = betaEndgameCompletionBudget(activity.type === "raid" ? "raid" : "dungeon");
+    const budget = completionBudget.rewards;
     for (const key of Object.keys(result.rewards)) delete result.rewards[key];
     for (const encounter of result.encounters) {
       for (const key of Object.keys(encounter.rewards)) delete encounter.rewards[key];
@@ -9856,7 +9844,7 @@ app.post("/api/game/activity/run", async (c) => {
         if(amount>0){encounter.rewards[key]=amount;result.rewards[key]=(result.rewards[key]??0)+amount;}
       }
     }
-    result.xp=result.fullClear?(activity.type==="raid"?75000:30000):0;
+    result.xp=result.fullClear?completionBudget.xp:0;
   }
 
   // Determine featured status at the server-recorded start, including runs crossing reset.

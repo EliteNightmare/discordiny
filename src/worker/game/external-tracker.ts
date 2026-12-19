@@ -255,7 +255,7 @@ function hasNameEvidence(report:NamedActivity){
 function isCustomize(report:NamedActivity){
   return hasNameEvidence(report)&&/(?:\s*[:–—-]\s*|\s*\()customize\)?\s*$/i.test(report.activity_name??"");
 }
-function reportedDifficulty(report:NamedActivity):string|null{
+export function reportedDifficulty(report:NamedActivity):string|null{
   // Names in tracker evidence come from the definition of one of this PGCR's
   // actual hashes. Generic or missing identifiers cannot establish a label.
   if(!hasNameEvidence(report))return null;
@@ -268,7 +268,7 @@ function reportedDifficulty(report:NamedActivity):string|null{
 function normalizedDifficulty(value:string){
   return normalizedDifficultyLabel(value);
 }
-function difficultyMatches(a:string,b:string,category:string){
+export function difficultyMatches(a:string,b:string,category:string){
   const normalize=(value:string)=>{
     const label=normalizedDifficulty(value);
     // Match the catalogue's existing endgame naming convention. Do not

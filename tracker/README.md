@@ -142,7 +142,45 @@ Check a genuine new completion and (where practical) a checkpoint
 completion. The owner panel should show the matching difficulty, rule and
 dry-run reason. No reward should be granted.
 
-## 4. Cutover after verification (not enabled yet)
+## 4. Reward simulation ledger (Beta only)
+
+Open **Reward simulation** in the owner Activity Linking modal. New ingested
+reports trigger small background evaluation batches. Click **Evaluate next
+10 reports** to process the existing queue or catch up on pending reports.
+Enter a PGCR ID to examine its saved outcome or evaluate/recheck that report.
+A skipped report can be rechecked after correcting its configuration; a
+successful simulation is immutable even if a rule is edited later.
+
+Only completed, prospective PGCRs with exact verified signatures, matching
+difficulty, current Beta enrollment and any required fresh evidence can be
+simulated. Automatic group/tier previews alone cannot qualify; confirm the
+exact signature in **Python tracker**. Historical, incomplete, unverified
+and conflicting reports are recorded as skipped with their reason.
+
+Simulation policy v1:
+- Use Beta full-completion budgets for raids/dungeons, existing Beta Ops
+  reward packages, and the normal full-clear Infiltration, Showdown and Crawl
+  encounter reward packages. Showdown uses the player's current Power.
+- Multiply XP and regular rewards by the saved multiplier, truncating to
+  whole units. No Lumia Leaves, featured rotation multipliers, fictional
+  encounter wipes, secret minigame bonuses, daily charge consumption, or
+  other in-site progression bonuses. The configured weapon roll count is
+  independent of the regular reward multiplier.
+- A specific activity uses its weapon source; a general category uses the
+  union of its existing pools. Each attempt uses the 25% weapon chance and
+  10% Adept chance on a success. The simulation snapshots real ownership
+  and excludes duplicate drops within that PGCR. Simulated drops from
+  other reports are not added to actual or virtual inventory.
+- Rewards, rule settings, evidence signature and simulated drops are
+  archived separately in the ledger. The primary key is membership/PGCR;
+  a second uniqueness constraint prevents two simulations for the same
+  Discordiny player and PGCR across memberships. No player economy, cooldown,
+  progression or activity-feed tables are changed.
+
+The simulation is advisory, never a transaction to be paid automatically later.
+No new environment variables, manual migrations, or Python updates are needed.
+
+## 5. Cutover after verification (not enabled yet)
 
 The old Account-page Bungie scan remains available by default while testing.
 Once the local tracker successfully receives actual PGCRs, the Beta Worker

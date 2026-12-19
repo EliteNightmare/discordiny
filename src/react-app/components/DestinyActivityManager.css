@@ -74,3 +74,9 @@
 .destiny-tracker-preview-link summary{font-weight:600;color:#c2d8ed}
 .destiny-tracker-preview-link .destiny-link-fields{margin:8px 0}
 .destiny-tracker-preview-link select{width:100%;max-width:100%}
+
+.destiny-simulation-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.destiny-simulation-stats>div{background:#1d2938;border:1px solid #3c5269;border-radius:6px;padding:12px;min-width:0}
+.destiny-simulation-stats small{display:block;color:#aab8ca;font-size:12px}
+.destiny-simulation-stats strong{display:block;font-size:22px;margin-top:4px;overflow-wrap:anywhere}
+.destiny-simulation-rewards{display:flex;flex-wrap:wrap;gap:8px 18px;padding:8px 0}

@@ -5,6 +5,7 @@ import BungieApi, { bungieSignatureKey, type BungieGroupChoice, type BungieSigna
 import { difficultyOptions } from "../lib/destinyDifficulty";
 import "./DestinyActivityManager.css";
 import DestinyTrackerStatus, {type TrackerActivitySeed} from "./DestinyTrackerStatus";
+import DestinyRewardLedger from "./DestinyRewardLedger";
 
 import { DESTINY_LINK_LABELS as LABELS, opsCategoryForCatalogue, type LinkCategory as Category } from "../../shared/destiny-link-categories.ts";
 type Rewards={multiplier:number;rolls:number;fresh:boolean};
@@ -31,7 +32,7 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null),editor=useRef<HTMLElement>(null);
  const [config,setConfig]=useState<Config|null>(null);
  const [error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false);
- const [tab,setTab]=useState<"browse"|"saved"|"legacy"|"tracker">("browse");
+ const [tab,setTab]=useState<"browse"|"saved"|"legacy"|"tracker"|"simulation">("browse");
  const [savedCategory,setSavedCategory]=useState<Category|"all">("all");
  const [draft,setDraft]=useState<ActivityDraft|null>(null),[search,setSearch]=useState(""),[legacyHash,setLegacyHash]=useState<string|undefined>(),[legacySeed,setLegacySeed]=useState<Legacy|null>(null);
  useEffect(()=>{
@@ -143,9 +144,10 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  <button type="button" aria-pressed={tab==="saved"} onClick={()=>chooseTab("saved")} disabled={busy}>Saved activities ({savedGroups.length})</button>
  <button type="button" aria-pressed={tab==="legacy"} onClick={()=>chooseTab("legacy")} disabled={busy}>Legacy review ({config.legacyMappings.length})</button>
  <button type="button" aria-pressed={tab==="tracker"} onClick={()=>chooseTab("tracker")} disabled={busy}>Python tracker</button>
+ <button type="button" aria-pressed={tab==="simulation"} onClick={()=>chooseTab("simulation")} disabled={busy}>Reward simulation</button>
  </nav>
- {tab==="tracker"?<DestinyTrackerStatus onReviewRule={name=>{chooseTab("saved");setSavedCategory("all");setSearch(name);}} onConfigureActivity={configureFromTracker} onRulesChanged={refreshTrackerRules}/>:<p className="destiny-link-muted">Choose an activity once, then set the rewards for its individual difficulties. Exploration is deferred.</p>}
- {draft&&tab!=="tracker"&&<section ref={editor} className="destiny-link-editor" aria-label="Configure activity and difficulty rewards">
+ {tab==="tracker"?<DestinyTrackerStatus onReviewRule={name=>{chooseTab("saved");setSavedCategory("all");setSearch(name);}} onConfigureActivity={configureFromTracker} onRulesChanged={refreshTrackerRules}/>:tab==="simulation"?<DestinyRewardLedger/>:<p className="destiny-link-muted">Choose an activity once, then set the rewards for its individual difficulties. Exploration is deferred.</p>}
+ {draft&&tab!=="tracker"&&tab!=="simulation"&&<section ref={editor} className="destiny-link-editor" aria-label="Configure activity and difficulty rewards">
  <h3>{draft.name||"Configure activity"}</h3>
  <div className="destiny-link-fields">
  <label>Activity group<input maxLength={300} value={draft.name} disabled={busy} onChange={e=>patch({name:e.target.value})}/></label>

@@ -1,4 +1,4 @@
-import { MASTERWORK_POWER } from "./power";
+import { MASTERWORK_POWER } from "./power.ts";
 export type WeaponSummary = {owned:number;power:number;masterworked:number};
 
 // D1 triggers maintain the aggregate in the same transaction as each inventory mutation.

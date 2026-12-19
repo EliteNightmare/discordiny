@@ -594,6 +594,15 @@ function generateEncounterRewards(
   return rewards;
 }
 
+// A real Destiny completion is already cleared; roll reward packages without
+// running the Discordiny encounter/wipe mechanic.
+export function rollShowdownCompletionRewards(encounters:number,power:number){
+  const rewards:ShowdownRewardMap={};
+  const multiplier=getShowdownPowerMultiplier(power);
+  for(let i=0;i<encounters;i++) mergeRewards(rewards,generateEncounterRewards(multiplier));
+  return {rewards,xp:SHOWDOWN_REWARDS.exp};
+}
+
 
 function addReward(
   rewards:

@@ -1,5 +1,6 @@
 import type { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { readTrackerSimulations,simulateTrackerBatch } from "./game/tracker-simulation.ts";
 import { eligibleTrackerAccounts, ingestTracker, parseEvidence, parseSync, trackerAuthorized, trackerStatus, updateTrackerPreviewLink, assignTrackerSignature, TRACKER_BATCH_LIMIT } from "./game/external-tracker";
 
 export function registerTrackerRoutes(app:Hono<{Bindings:Env}>){
@@ -22,6 +23,15 @@ export function registerTrackerRoutes(app:Hono<{Bindings:Env}>){
     if(!reports.every(r=>r!==null)||!statuses.every(s=>s!==null))return c.json({error:"Invalid report or sync status"},400);
     const result=await ingestTracker(c.env,reports,statuses);
     if(result===null)return c.json({error:"Beta access disabled or unavailable"},403);
+    // The local service always gets its normal ingestion acknowledgement.
+    // Small background batches simulate newly accepted evidence without
+    // affecting tracking if the simulation database or catalogue is unavailable.
+    if(result.accepted.length){
+      try{
+        const ctx=c.executionCtx;
+        ctx.waitUntil(simulateTrackerBatch(c.env,undefined,4).catch(()=>{console.warn("Tracker simulation deferred; retry from owner ledger");}));
+      }catch{/* no execution context: owner ledger can process pending reports */}
+    }
     return c.json(result);
   });
 }
@@ -37,6 +47,19 @@ export function registerTrackerOwnerRoutes(app:Hono<{Bindings:Env}>,isOwner:(req
     const instance=c.req.query("instance");
     if(instance!==undefined&&!/^[1-9]\d{0,19}$/.test(instance))return c.json({error:"Enter a valid PGCR ID"},400);
     return c.json(await trackerStatus(c.env,instance));
+  });
+  app.get("/api/dev/destiny-tracker/simulations",async c=>{
+    const instance=c.req.query("instance");
+    if(instance!==undefined&&!/^[1-9]\d{0,19}$/.test(instance))return c.json({error:"Enter a valid PGCR ID"},400);
+    return c.json(await readTrackerSimulations(c.env,instance));
+  });
+  app.post("/api/dev/destiny-tracker/simulations",bodyLimit({maxSize:1024,onError:c=>c.json({error:"Request too large"},413)}),async c=>{
+    const body=await c.req.json<{instance?:string}>().catch(()=>null);
+    if(!body||typeof body!=="object"||Array.isArray(body)||
+      (body.instance!==undefined&&(typeof body.instance!=="string"||!/^[1-9]\d{0,19}$/.test(body.instance))))return c.json({error:"Invalid PGCR ID"},400);
+    const result=await simulateTrackerBatch(c.env,body.instance,10);
+    if(result===null)return c.json({error:"Beta access disabled or unavailable"},403);
+    return c.json(result);
   });
   app.post("/api/dev/destiny-tracker/assign-signature",bodyLimit({maxSize:4096,onError:c=>c.json({error:"Request too large"},413)}),async c=>{
     const result=await assignTrackerSignature(c.env,await c.req.json().catch(()=>null));
