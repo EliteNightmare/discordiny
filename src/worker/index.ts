@@ -30,7 +30,7 @@ import {
 } from "hono/cookie";
 import { ACTIVITIES } from "./game/activities";
 import { CACHE_DEFINITIONS, isCacheKind } from "../shared/pinnacle-caches";
-import { appendCacheClear, cacheClaimInsert, cacheWeaponSources, ensurePinnacleTables, getPinnacleProgress } from "./game/pinnacle-caches";
+import { appendCacheClear, claimPinnacleCache, getPinnacleProgress } from "./game/pinnacle-caches";
 import { rollBetaVanguardRewards, betaEndgameCompletionBudget } from "./game/beta-rewards";
 import { activityFeedRows } from "./game/activity-feed";
 import { readGroupedRules, parseRule, saveGroupedRule, saveGroupedRules, removeGroupedRule } from "./game/destiny-rules";
@@ -10144,36 +10144,12 @@ app.post("/api/game/pinnacle/claim", async (c) => {
   const body = await c.req.json<{day:number;kind:string}>().catch(()=>null);
   if (!body || !Number.isInteger(body.day) || body.day < 0 || body.day > Math.floor(Date.now()/86400000) || !isCacheKind(body.kind)) return c.json({error:"Invalid cache"},400);
   const db=c.env.DB, user=session.user_id, day=body.day, kind=body.kind;
-  await ensurePinnacleTables(db);
-  const def=CACHE_DEFINITIONS[kind];
-  const sources=cacheWeaponSources(kind);
-  const featured=new Set(kind==="raid" || kind==="dungeon" ? getFeaturedEndgame(kind==="raid"?{...ACTIVITIES.raids,...ACTIVITIES.daily.raids}:{...ACTIVITIES.dungeons,...ACTIVITIES.daily.dungeons},day*86400).map(a=>a.weapon_source) : []);
-  const candidates = await db.prepare("SELECT name,source FROM weapons WHERE source IN ("+sources.map(()=>"?").join(",")+") AND LOWER(TRIM(COALESCE(rarity,'')))='legendary' AND LOWER(name) NOT LIKE '%(adept)' AND NOT EXISTS (SELECT 1 FROM player_weapons p WHERE p.user_id=? AND p.weapon_name=weapons.name)").bind(...sources,user).all<{name:string;source:string}>();
-  const all=candidates.results??[], preferred=all.filter(w=>featured.has(w.source)), eligible=preferred.length?preferred:all;
-  const weapon=eligible.length?eligible[Math.floor(Math.random()*eligible.length)]:null;
-  const leaves=def.leaves*(weapon?1:2);
-  const token=crypto.randomUUID();
-  const guard="EXISTS(SELECT 1 FROM pinnacle_claims_reset1 WHERE user_id=? AND day=? AND kind=? AND token=?)";
-  const args=[user,day,kind,token] as const;
-  const writes=[cacheClaimInsert(db,user,day,kind,token),
-    db.prepare("INSERT INTO player_currencies(user_id,currency_name,amount) SELECT ?,'Lumia Leaves',? WHERE "+guard+" ON CONFLICT(user_id,currency_name) DO UPDATE SET amount=amount+excluded.amount").bind(user,leaves,...args)];
-  const roll = (min:number,max:number) => min+Math.floor(Math.random()*(max-min+1));
-  const bonus: Record<string,number> = {};
-  const xp=roll(...def.xp);
-  for(const [name,range] of Object.entries(def.currencies)) {
-    const amount=bonus[name]=roll(...range);
-    writes.push(db.prepare("INSERT INTO player_currencies(user_id,currency_name,amount) SELECT ?,?,? WHERE "+guard+" ON CONFLICT(user_id,currency_name) DO UPDATE SET amount=amount+excluded.amount").bind(user,name,amount,...args));
-  }
-  for(const [name,range] of Object.entries(def.upgrades)) {
-    const amount=bonus[name]=roll(...range);
-    writes.push(db.prepare("INSERT INTO player_upgrade_materials(user_id,material_name,amount) SELECT ?,?,? WHERE "+guard+" ON CONFLICT(user_id,material_name) DO UPDATE SET amount=amount+excluded.amount").bind(user,name,amount,...args));
-  }
-  if(xp>0) writes.push(db.prepare("UPDATE player_profiles SET exp=exp+? WHERE user_id=? AND "+guard).bind(xp,user,...args));
-  if (weapon) writes.push(db.prepare("INSERT OR IGNORE INTO player_weapons(user_id,weapon_name,masterwork) SELECT ?,?,0 WHERE "+guard).bind(user,weapon.name,...args));
-  if(weapon) writes.push(db.prepare("INSERT INTO global_activity_feed(user_id,activity_name,activity_type,result,weapon_name,weapon_adept) SELECT ?,?,?,'DROP',?,0 WHERE "+guard).bind(user,def.name,kind+"_cache",weapon.name,...args));
-  const results=await db.batch(writes);
-  if (!results[0].meta.changes) return c.json({error:"Cache already claimed or incomplete"},409);
-  return c.json({success:true,leaves,weapon:weapon?.name??null,materials:bonus,xp});
+  const featured=kind==="raid" || kind==="dungeon"
+    ? getFeaturedEndgame(kind==="raid"?{...ACTIVITIES.raids,...ACTIVITIES.daily.raids}:{...ACTIVITIES.dungeons,...ACTIVITIES.daily.dungeons},day*86400).map(a=>a.weapon_source).filter((source):source is string=>!!source)
+    : [];
+  const result=await claimPinnacleCache(db,user,day,kind,featured);
+  if(!result) return c.json({error:"Cache already claimed or incomplete"},409);
+  return c.json(result);
 });
 
 app.get("/api/game/activity/feed", async (c) => {

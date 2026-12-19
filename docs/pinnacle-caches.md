@@ -1,6 +1,6 @@
 # Daily Director caches (Beta)
 
-Raid and Dungeon caches retain their existing objectives and rewards. The new
+Raid and Dungeon caches retain their existing objectives; Dungeon now includes 80,000–120,000 XP. The new
 Vanguard and Pinnacle caches use the two existing reserved slots. Weekly
 caches remain disabled pending implementation.
 
@@ -32,12 +32,12 @@ tables are reused; no manual migration is required.
 | Ascendant Shard | 30–45 | — |
 | Ascendant Alloy | 50–75 | — |
 | Pinnacle Cipher | — | 50–80 |
+| Armor Plating | — | 6,000–9,000 |
+| Synthweave | — | 8,000–12,000 |
 | XP | 75,000–100,000 | 75,000–100,000 |
-| Unowned legendary weapon | Vanguard weapon sources | Regular Pinnacle weapon sources |
+| Unowned legendary weapons | 2 from Vanguard weapon sources | 2 from regular Pinnacle weapon sources |
 
-As with existing caches, if no eligible unowned legendary weapon is
-available, the reward grants double the listed Lumia Leaves. Other rewards
-are unaffected. The Vanguard cache draws from Solo, Fireteam and Arena Ops
+Each cache selects distinct unowned legendary weapons inside its guarded claim transaction. If no eligible weapon is available, the cache grants double the listed Lumia Leaves; if only one of two slots is filled, it grants a 50% Leaves bonus. Other rewards are unaffected. The claim ledger is created automatically and old claims cannot be reopened. The Vanguard cache draws from Solo, Fireteam and Arena Ops
 sources. The Pinnacle cache draws from infiltration, regular Showdown and
 crawl sources (not daily Showdowns).
 

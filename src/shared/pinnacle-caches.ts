@@ -7,6 +7,7 @@ type CacheDefinition = {
   icon: string;
   objectives: readonly { key: CacheObjectiveKey; label: string; required: number }[];
   leaves: number;
+  weaponCount: number;
   currencies: Record<string, Range>;
   upgrades: Record<string, Range>;
   xp: Range;
@@ -15,12 +16,12 @@ export const CACHE_DEFINITIONS: Record<CacheKind, CacheDefinition> = {
   raid: {
     name: "Raid Cache", icon: "RaidCache.png",
     objectives: [{ key: "raid", label: "Raids", required: 3 }],
-    leaves: 500, currencies: {"Spoils of Conquest":[20000,30000], Glimmer:[40000,60000]}, upgrades:{}, xp:[120000,180000],
+    leaves: 500, weaponCount:1, currencies: {"Spoils of Conquest":[20000,30000], Glimmer:[40000,60000]}, upgrades:{}, xp:[120000,180000],
   },
   dungeon: {
     name: "Dungeon Cache", icon: "DungeonCache.png",
     objectives: [{ key: "dungeon", label: "Dungeons", required: 3 }],
-    leaves: 250, currencies: {"Armor Plating":[12000,18000], Synthweave:[16000,24000], Glimmer:[80000,120000]}, upgrades:{}, xp:[0,0],
+    leaves: 250, weaponCount:1, currencies: {"Armor Plating":[12000,18000], Synthweave:[16000,24000], Glimmer:[80000,120000]}, upgrades:{}, xp:[80000,120000],
   },
   vanguard: {
     name: "Vanguard Cache", icon: "VanguardCache.png",
@@ -29,7 +30,7 @@ export const CACHE_DEFINITIONS: Record<CacheKind, CacheDefinition> = {
       {key:"fireteam_ops",label:"Fireteam Ops",required:7},
       {key:"arena_ops",label:"Arena Ops",required:3},
     ],
-    leaves:500, currencies:{Glimmer:[80000,120000]},
+    leaves:500, weaponCount:2, currencies:{Glimmer:[80000,120000]},
     upgrades:{"Enhancement Core":[150,225],"Enhancement Prism":[100,150],"Ascendant Shard":[30,45],"Ascendant Alloy":[50,75]},
     xp:[75000,100000],
   },
@@ -40,7 +41,7 @@ export const CACHE_DEFINITIONS: Record<CacheKind, CacheDefinition> = {
       {key:"showdown",label:"Pinnacle Showdown",required:1},
       {key:"crawl_secret",label:"Crawl Secret",required:1},
     ],
-    leaves:350, currencies:{Glimmer:[60000,90000],"Pinnacle Cipher":[50,80]}, upgrades:{}, xp:[75000,100000],
+    leaves:350, weaponCount:2, currencies:{Glimmer:[60000,90000],"Pinnacle Cipher":[50,80],"Armor Plating":[6000,9000],Synthweave:[8000,12000]}, upgrades:{}, xp:[75000,100000],
   },
 };
 export type CacheProgress = {

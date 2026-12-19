@@ -2511,3 +2511,9 @@
 
 /* General reward symbols are larger within the same cache preview slots. */
 .cache-reward-icon img[src*="/icons/general/"]{width:calc(100% + 6px);height:calc(100% + 6px);max-width:none;flex-shrink:0}
+
+.cache-weapon-count{display:inline-flex;align-items:center;gap:4px;flex-shrink:0}
+.cache-weapon-count b{font-size:.67rem;color:#c5cfdf;white-space:nowrap}
+.director-cache-reveal-weapons{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:14px;width:100%}
+.director-cache-reveal-weapons .director-cache-reveal-weapon{flex:1 1 96px;max-width:145px;min-width:0}
+.director-cache-reveal-weapon small{overflow-wrap:anywhere}
