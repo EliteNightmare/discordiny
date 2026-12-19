@@ -181,7 +181,7 @@ type Candidate=RuleFields & {target_name:string|null;tiers:number[]};
 type ConfiguredRule=RuleFields & {target_name:string|null;signature_count:number};
 type SavedSetting=ConfiguredRule & {name_basis:"activity"|"target"};
 type RecentEvidence=ActivityKey & {
-  membership:string;instance:string;period:string;activity_name:string|null;tier:number|null;completed:number;fresh:number|null;
+  membership:string;instance:string;period:string;activity_name:string|null;name_hash:string|null;tier:number|null;completed:number;fresh:number|null;
   received_at:string;historical:number;preview_rule_id:string|null;rule_id:string|null;rule_name:string|null;difficulty:string|null;category:string|null;
   activity_id:string|null;multiplier:number|null;rolls:number|null;requires_fresh:number|null;review:string;
 };
@@ -231,10 +231,35 @@ function normalizedActivityName(name:string|null){
   let base=(name??"").trim().toLowerCase(),previous="";
   while(previous!==base){
     previous=base;
-    base=base.replace(/(?:\s*[:–—-]\s*|\s*\()(?:customize|matchmade|normal|advanced|expert|master|grandmaster|legend|legendary|hero|adept|ultimate|standard|challenging|contest)\)?\s*$/i,"").trim();
+    base=base.replace(/(?:\s*[:–—-]\s*|\s*\()(?:customize|matchmade|normal|advanced|expert|master|grandmaster|legend|legendary|hero|adept|ultimate|standard|challenging|contest|easy)(?: difficulty| mode)?\)?\s*$/i,"").trim();
   }
   base=base.replace(/\s+/g," ");
   return /^(?:unknown(?: activity)?|activity|customize|matchmade|raid|dungeon|strike|patrol|standard|normal|advanced|expert|master|grandmaster|legend|legendary|ultimate|contest|(?:solo|fireteam|arena|pinnacle|crucible) ops|all pve|all pvp|story|nightfall)$/.test(base)?"":base;
+}
+
+// The manifest's activity display name can explicitly distinguish launch
+// variants even when Bungie omits the numeric PGCR tier. Never invent a
+// difficulty from an unsuffixed name, a number, or a manual preview link.
+const explicitDifficultySuffix=/(?:\s*[:–—-]\s*|\s*\()(standard|normal|advanced|expert|master|grandmaster|legend|legendary|hero|adept|ultimate|contest|challenging|easy)(?: difficulty| mode)?\)?\s*$/i;
+function reportedDifficulty(report:ActivityKey & {activity_name:string|null;name_hash:string|null}):string|null{
+  // Names in tracker evidence come from the definition of one of this PGCR's
+  // actual hashes. Generic or missing identifiers cannot establish a label.
+  if(!report.name_hash||!hash(report.name_hash)||report.name_hash==="0"||
+    ![report.reference_hash,report.director_hash].includes(report.name_hash))return null;
+  const title=report.activity_name?.trim()??"";
+  const match=explicitDifficultySuffix.exec(title);
+  if(!match||!normalizedActivityName(title))return null;
+  const label=match[1].toLowerCase();
+  return label[0].toUpperCase()+label.slice(1);
+}
+function difficultyMatches(a:string,b:string,category:string){
+  const normalize=(value:string)=>{
+    const label=value.trim().toLowerCase().replace(/ (?:difficulty|mode)$/,"");
+    // Match the catalogue's existing endgame naming convention. Do not
+    // conflate Standard and Normal for unrelated activity categories.
+    return (category==="raid"||category==="dungeon")&&label==="normal"?"standard":label;
+  };
+  return normalize(a)===normalize(b);
 }
 
 async function configuredTrackerRules(db:D1Database):Promise<ConfiguredRule[]>{
@@ -270,12 +295,13 @@ export async function updateTrackerPreviewLink(env:TrackerEnv,body:unknown){
     (body.action!=="link"&&body.action!=="unlink"))return {status:400,error:"Invalid preview link request"} as const;
   const db=env.DB;
   await ensureTrackerTables(db);await ensureRules(db);
-  const evidence=await db.prepare(`SELECT reference_hash,director_hash,mode,tier FROM d2_external_tracker_evidence
-    WHERE membership=? AND instance=?`).bind(body.membership,body.instance).first<ActivityKey & {tier:number|null}>();
+  const evidence=await db.prepare(`SELECT reference_hash,director_hash,mode,tier,activity_name,name_hash FROM d2_external_tracker_evidence
+    WHERE membership=? AND instance=?`).bind(body.membership,body.instance).first<ActivityKey & {tier:number|null;activity_name:string|null;name_hash:string|null}>();
   if(!evidence)return {status:404,error:"PGCR evidence not found"} as const;
   if(evidence.tier!==null||!hash(evidence.reference_hash)||!hash(evidence.director_hash)||
     (!/^[1-9]\d*$/.test(evidence.reference_hash)&&!/^[1-9]\d*$/.test(evidence.director_hash)))
     return {status:409,error:"Only reports with a missing tier and usable activity identifiers can use a preview link."} as const;
+  if(body.action==="link"&&reportedDifficulty(evidence))return {status:409,error:"This activity already states its difficulty. Review the matching saved difficulty instead."} as const;
   const key=[evidence.reference_hash,evidence.director_hash,evidence.mode];
   if(body.action==="link"){
     // Use SELECT from the rule table so a concurrent deletion cannot create
@@ -302,7 +328,7 @@ export async function trackerStatus(env:TrackerEnv,instance?:string){
   const accounts=await env.DB.prepare("SELECT membership,eligible_from,attempted,synced,characters,error FROM d2_external_tracker_accounts ORDER BY attempted DESC LIMIT 100").all();
   // Sort by actual activity time so newly played reports stay visible during
   // a historical backfill. Owner can inspect any indexed PGCR by its ID.
-  const recentQuery=env.DB.prepare(`SELECT e.membership,e.instance,e.period,e.activity_name,e.mode,e.tier,e.completed,e.fresh,e.received_at,
+  const recentQuery=env.DB.prepare(`SELECT e.membership,e.instance,e.period,e.activity_name,e.name_hash,e.mode,e.tier,e.completed,e.fresh,e.received_at,
     e.reference_hash,e.director_hash,(e.period<e.eligible_from) AS historical,p.rule_id AS preview_rule_id,
     r.id AS rule_id,r.name AS rule_name,r.difficulty,r.category,r.activity_id,r.multiplier,r.rolls,r.fresh AS requires_fresh,
     CASE WHEN e.period<e.eligible_from THEN 'history_only'
@@ -327,11 +353,44 @@ export async function trackerStatus(env:TrackerEnv,instance?:string){
     const exact=r.rule_id!==null;
     const pair=!exact?[...(group?.pair.values()??[])]:[];
     const related=!exact&&!pair.length?[...(group?.related.values()??[])]:[];
+    const detected_difficulty=reportedDifficulty(r);
+    const named=exact?[]:(settings.get(normalizedActivityName(r.activity_name))??[]);
+    const priorManual=r.preview_rule_id?byRule.get(r.preview_rule_id)??null:null;
+    if(exact&&detected_difficulty&&r.difficulty&&r.category&&!difficultyMatches(r.difficulty,detected_difficulty,r.category)){
+      return {...r,match_status:"difficulty_conflict",review:r.review==="eligible_preview"?"difficulty_conflict":r.review,
+        detected_difficulty,automatic_preview:null,difficulty_options:[],manual_preview:null,ignored_manual_preview:null,
+        candidates:[],saved_settings:[],target_name:targetName(r.category,r.activity_id)};
+    }
+
+
+    // Exact known-tier signature wins. Otherwise, a difficulty explicitly
+    // named by a PGCR's manifest definition narrows the preview to the
+    // owner's corresponding difficulty. Require the exact hash pair or the
+    // same Bungie parent activity name; a target-only name is not enough.
+    // These are preview matches, not new verified payout signatures.
+    if(!exact&&detected_difficulty){
+      const compatible=new Map<string,ConfiguredRule>();
+      for(const rule of [...pair,...named.filter(rule=>rule.name_basis==="activity")]){
+        if(!difficultyMatches(rule.difficulty,detected_difficulty,rule.category))continue;
+        const config=byRule.get(rule.rule_id);
+        if(config)compatible.set(config.rule_id,config);
+      }
+      const difficultyMatchesList=[...compatible.values()];
+      const automatic_preview=difficultyMatchesList.length===1?difficultyMatchesList[0]:null;
+      // Do not display a prior tier-less manual mapping or unrelated
+      // difficulty once the actual activity definition states a label.
+      return {...r,match_status:automatic_preview?"named_difficulty":difficultyMatchesList.length?"difficulty_ambiguous":"difficulty_unmapped",
+        detected_difficulty,automatic_preview,difficulty_options:difficultyMatchesList,
+        manual_preview:null,ignored_manual_preview:priorManual,candidates:[],saved_settings:[],
+        target_name:targetName(r.category,r.activity_id)};
+    }
+
     const match_status=exact?"exact":pair.length&&r.tier!==null?"tier_mismatch":pair.length===1?"possible":pair.length>1?"ambiguous":related.length?"related":"unmapped";
     const candidates=pair.length?pair:related;
     const candidateIds=new Set(candidates.map(c=>c.rule_id));
-    const saved_settings=exact?[]:(settings.get(normalizedActivityName(r.activity_name))??[]).filter(rule=>!candidateIds.has(rule.rule_id));
-    return {...r,match_status,candidates,saved_settings,manual_preview:r.preview_rule_id?byRule.get(r.preview_rule_id)??null:null,target_name:targetName(r.category,r.activity_id)};
+    const saved_settings=named.filter(rule=>!candidateIds.has(rule.rule_id));
+    return {...r,match_status,candidates,saved_settings,detected_difficulty,automatic_preview:null,difficulty_options:[],
+      manual_preview:priorManual,ignored_manual_preview:null,target_name:targetName(r.category,r.activity_id)};
   });
   return {configured:!!env.DESTINY_TRACKER_TOKEN&&env.DESTINY_TRACKER_TOKEN.length>=32,
     externalOnly:env.DESTINY_TRACKER_EXTERNAL==="1",payoutsEnabled:false,previewLinksEnabled:true,previewRules:configuredRules,accounts:accounts.results,recent:evidence};

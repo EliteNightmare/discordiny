@@ -10,7 +10,7 @@ type Evidence={
   membership:string;instance:string;period:string;activity_name:string|null;mode:number;tier:number|null;completed:number;fresh:number|null;
   reference_hash:string;director_hash:string;historical:number;rule_id:string|null;rule_name:string|null;difficulty:string|null;
   category:string|null;activity_id:string|null;target_name:string|null;multiplier:number|null;rolls:number|null;requires_fresh:number|null;
-  review:string;match_status:"exact"|"possible"|"ambiguous"|"related"|"tier_mismatch"|"unmapped";candidates:RulePreview[];saved_settings?:SavedSetting[];manual_preview?:ConfiguredRule|null;
+  review:string;match_status:"exact"|"possible"|"ambiguous"|"related"|"tier_mismatch"|"unmapped"|"named_difficulty"|"difficulty_ambiguous"|"difficulty_unmapped"|"difficulty_conflict";candidates:RulePreview[];saved_settings?:SavedSetting[];manual_preview?:ConfiguredRule|null;detected_difficulty?:string|null;automatic_preview?:ConfiguredRule|null;difficulty_options?:ConfiguredRule[];ignored_manual_preview?:ConfiguredRule|null;
 };
 type Status = {
   configured:boolean; externalOnly:boolean; payoutsEnabled:boolean;previewLinksEnabled?:boolean;previewRules?:ConfiguredRule[];
@@ -19,7 +19,7 @@ type Status = {
 };
 const labels:Record<string,string> = {
   history_only:"Historical · no payout", incomplete:"Incomplete", unknown_difficulty:"Unknown difficulty · review required",unmapped:"No matching rule",
-  fresh_unknown:"Fresh start unverified",checkpoint:"Checkpoint · rejected",eligible_preview:"Eligible preview · no payout",
+  difficulty_conflict:"Difficulty conflict · review required",fresh_unknown:"Fresh start unverified",checkpoint:"Checkpoint · rejected",eligible_preview:"Eligible preview · no payout",
 };
 const categories:Record<string,string>={infiltration:"Infiltration",showdown:"Showdown",crawl:"Crawl",dungeon:"Dungeon",raid:"Raid",daily_showdown:"Daily Showdown"};
 const timestamp=(value:number|string|null)=>value?new Date(value).toLocaleString():"Pending";
@@ -35,33 +35,42 @@ type PreviewLinkAction=(report:Evidence,ruleId:string,action:"link"|"unlink")=>P
 function EvidenceRow({r,onReviewRule,previewRules,previewLinksEnabled,busy,onPreviewLink}:{r:Evidence;onReviewRule:(name:string)=>void;previewRules:ConfiguredRule[];previewLinksEnabled:boolean;busy:boolean;onPreviewLink:PreviewLinkAction}){
   const [chosenRule,setChosenRule]=useState("");
   const [ruleSearch,setRuleSearch]=useState("");
-  const canLink=previewLinksEnabled&&r.tier===null&&[r.reference_hash,r.director_hash].some(h=>/^[1-9]\d*$/.test(h));
-  const manual=r.manual_preview;
+  const canLink=previewLinksEnabled&&!r.detected_difficulty&&r.tier===null&&[r.reference_hash,r.director_hash].some(h=>/^[1-9]\d*$/.test(h));
+  const manual=r.manual_preview,automatic=r.automatic_preview,detected=r.detected_difficulty,ignored=r.ignored_manual_preview;
   const found=previewRules.filter(rule=>[rule.rule_name,rule.difficulty,rule.target_name??"",categories[rule.category]??rule.category].join(" ").toLowerCase().includes(ruleSearch.trim().toLowerCase()));
   const selectedRule=previewRules.find(rule=>rule.rule_id===chosenRule);
 
   const candidates=r.candidates??[],saved=r.saved_settings??[];
-  const exact=r.match_status==="exact"&&r.rule_name!==null&&r.difficulty!==null&&r.category!==null&&r.multiplier!==null&&r.rolls!==null&&r.requires_fresh!==null;
+  const exact=(r.match_status==="exact"||r.match_status==="difficulty_conflict")&&r.rule_name!==null&&r.difficulty!==null&&r.category!==null&&r.multiplier!==null&&r.rolls!==null&&r.requires_fresh!==null;
   return <article className="destiny-tracker-evidence">
     <div className="destiny-link-row">
       <div><strong>{r.activity_name||r.rule_name||"Activity mode "+r.mode}</strong>
-        <small>{timestamp(r.period)} · {r.completed?"Completed":"Incomplete"} · {r.fresh===1?"Fresh":r.fresh===0?"Checkpoint":"Fresh unknown"} · Tier {r.tier??"unknown"}</small>
+        <small>{timestamp(r.period)} · {r.completed?"Completed":"Incomplete"} · {r.fresh===1?"Fresh":r.fresh===0?"Checkpoint":"Fresh unknown"} · {detected&&<>Difficulty: {detected} · </>}Tier {r.tier??"unknown"}</small>
         <small>{r.membership} · <a href={"https://www.bungie.net/en/PGCR/"+r.instance} target="_blank" rel="noreferrer">View PGCR</a></small>
       </div>
-      <span className={r.review==="eligible_preview"?"destiny-link-notice":"destiny-link-muted"}>{labels[r.review]??r.review}</span>
+      <span className={r.review==="eligible_preview"?"destiny-link-notice":"destiny-link-muted"}>{detected&&(r.review==="unknown_difficulty"||r.review==="unmapped")?(automatic?"Difficulty matched · no payout":"Named difficulty · review required"):labels[r.review]??r.review}</span>
     </div>
-    {manual?<><p className="destiny-tracker-match-label destiny-link-notice">Owner-linked reward preview · tier not reported</p>
+    {automatic?<><p className="destiny-tracker-match-label destiny-link-notice">Automatically matched difficulty · preview only</p>
+      <RewardPreview rule={automatic}/>
+      <small className="destiny-link-muted">Bungie activity definition identifies {detected}; only the corresponding saved difficulty is shown. {r.tier===null?"Numeric PGCR tier was not supplied. ":"The exact numeric-tier signature is not assigned. "}No payout can be authorized.</small>
+      <div className="destiny-link-controls"><button type="button" onClick={()=>onReviewRule(automatic.rule_name)}>Review saved activity</button></div>
+    </>:r.match_status==="difficulty_unmapped"||r.match_status==="difficulty_ambiguous"?<>
+      <p className="destiny-tracker-match-label">{r.match_status==="difficulty_unmapped"?"No saved rule matches detected difficulty: "+detected:"Multiple saved rules for "+detected+" · review required"}</p>
+      {(r.difficulty_options??[]).map(rule=><div key={rule.rule_id}><RewardPreview rule={rule}/><button type="button" onClick={()=>onReviewRule(rule.rule_name)}>Review saved activity</button></div>)}
+      <small className="destiny-link-muted">Other difficulties are not substituted. Configure the matching difficulty in Activity groups.</small>
+    </>:manual?<><p className="destiny-tracker-match-label destiny-link-notice">Owner-linked reward preview · tier not reported</p>
       <RewardPreview rule={manual}/>
       <small className="destiny-link-muted">This is an explicit test association, not a verified difficulty. It applies only to tier-less reports with this exact pair of hashes and mode. No payout can be authorized.</small>
       <div className="destiny-link-controls"><button type="button" disabled={busy} onClick={()=>void onPreviewLink(r,manual.rule_id,"unlink")}>Remove preview link</button><button type="button" onClick={()=>onReviewRule(manual.rule_name)}>Review saved activity</button></div>
-    </>:exact?<><p className="destiny-tracker-match-label destiny-link-notice">Verified reward rule · preview only</p>
+    </>:exact?<><p className={"destiny-tracker-match-label "+(r.match_status==="difficulty_conflict"?"destiny-link-error":"destiny-link-notice")}>{r.match_status==="difficulty_conflict"?"Saved signature conflicts with detected "+detected+" difficulty · review required":"Verified reward rule · preview only"}</p>
       <RewardPreview rule={{rule_name:r.rule_name!,difficulty:r.difficulty!,category:r.category!,activity_id:r.activity_id,target_name:r.target_name,multiplier:r.multiplier!,rolls:r.rolls!,requires_fresh:r.requires_fresh!}}/>
+      {r.match_status==="difficulty_conflict"&&<button type="button" onClick={()=>onReviewRule(r.rule_name!)}>Review saved activity</button>}
     </>:r.match_status==="possible"||r.match_status==="ambiguous"||r.match_status==="related"||r.match_status==="tier_mismatch"?<>
       <p className="destiny-tracker-match-label">{r.match_status==="tier_mismatch"?"Different difficulty · reported tier is not assigned":r.match_status==="related"?"Related rules only · exact hash pair differs":r.match_status==="possible"?"One possible rule · difficulty unverified":candidates.length+" possible rules · choose only after verifying difficulty"}</p>
       <small className="destiny-link-muted">Review suggestions, not verified reward matches. No payout can be authorized from these results.</small>
       {candidates.map(candidate=><div key={candidate.rule_id}><RewardPreview rule={candidate}/><button type="button" onClick={()=>onReviewRule(candidate.rule_name)}>Review saved activity</button></div>)}
     </>:<p className="destiny-link-muted">{saved.length?"No saved signature verifies this report. Your configured rewards are shown below.":r.tier===null?"No matching or related saved rule for this PGCR's identifiers.":"No saved rule matches this exact activity and difficulty signature."}</p>}
-    {!exact&&!manual&&saved.length>0&&<div className="destiny-tracker-settings">
+    {!exact&&!manual&&!automatic&&saved.length>0&&<div className="destiny-tracker-settings">
       <p className="destiny-tracker-match-label">Saved activity rewards · not verified for this PGCR</p>
       <small className="destiny-link-muted">These are the settings you saved, not an automatic reward match. A matching activity name alone cannot establish the difficulty.</small>
       {saved.map(rule=><div key={rule.rule_id}>
@@ -70,6 +79,7 @@ function EvidenceRow({r,onReviewRule,previewRules,previewLinksEnabled,busy,onPre
         <div className="destiny-link-controls"><button type="button" onClick={()=>onReviewRule(rule.rule_name)}>Review saved activity</button></div>
       </div>)}
     </div>}
+    {ignored&&<div className="destiny-link-controls"><small className="destiny-link-muted">Previous manual link is not used for a report with a detected difficulty.</small><button type="button" disabled={busy} onClick={()=>void onPreviewLink(r,ignored.rule_id,"unlink")}>Remove old preview link</button></div>}
     {canLink&&!manual&&<details className="destiny-advanced destiny-tracker-preview-link">
       <summary>Link this PGCR to saved rewards (preview only)</summary>
       {!previewRules.length?<p>No saved difficulty rules yet. Save an activity in Activity groups first.</p>:<>
@@ -85,7 +95,7 @@ function EvidenceRow({r,onReviewRule,previewRules,previewLinksEnabled,busy,onPre
         <button type="button" disabled={busy||!selectedRule} onClick={()=>void onPreviewLink(r,chosenRule,"link")}>Save preview link</button>
       </>}
     </details>}
-    <details className="destiny-advanced"><summary>PGCR signature</summary><small>Reference {r.reference_hash||"—"} · Director {r.director_hash||"—"} · Mode {r.mode} · Tier {r.tier??"unknown"}</small></details>
+    <details className="destiny-advanced"><summary>PGCR signature</summary><small>Reference {r.reference_hash||"—"} · Director {r.director_hash||"—"} · Mode {r.mode} · {detected&&<>Difficulty: {detected} · </>}Tier {r.tier??"unknown"}</small></details>
   </article>;
 }
 export default function DestinyTrackerStatus({onReviewRule}:{onReviewRule:(name:string)=>void}){

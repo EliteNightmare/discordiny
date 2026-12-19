@@ -193,7 +193,7 @@ test("saved rewards for a draft or new activity signature appear without claimin
  ('unrelated','Pit of Heresy','Standard','dungeon',NULL,2,1,1,'today');
  INSERT INTO d2_grouped_reward_signatures VALUES ('123','456',82,3,'other');`);
  const evidence={membership:a.membership,version:a.version,instance:"40000",character:"55555",period:new Date(Date.now()+1000).toISOString(),
- completed:true,fresh:true,reference_hash:"987",director_hash:"654",mode:82,tier:null,display_mode:82,outcome:null,name_hash:"987",activity_name:"  Prophecy: Normal  "};
+ completed:true,fresh:true,reference_hash:"987",director_hash:"654",mode:82,tier:null,display_mode:82,outcome:null,name_hash:"987",activity_name:"  Prophecy  "};
  const reports=[evidence,{...evidence,instance:"40001",tier:1},{...evidence,instance:"40002",activity_name:"Dungeon"},
  {...evidence,instance:"40003",activity_name:"Unconnected dungeon"}, {...evidence,instance:"40004",reference_hash:"123",director_hash:"456",name_hash:"123",activity_name:"Prophecy",tier:3}];
  assert.ok(reports.every(parseEvidence));
@@ -289,5 +289,73 @@ test("owner-only missing-tier PGCR preview link uses exact identifiers and never
  sql.prepare("DELETE FROM d2_grouped_reward_rules WHERE id=?").run(rule);
  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM d2_external_tracker_preview_links").get().n,0);
  assert.equal((await trackerStatus(env,e.instance)).recent[0].manual_preview,null);
+ sql.close();access.close();
+});
+
+test("an explicit Manifest difficulty selects only the corresponding saved reward rule without a PGCR tier",async()=>{
+ const {env,sql,access}=fixture();
+ const a=(await eligibleTrackerAccounts(env)).find(a=>a.membership_type===3);
+ await ensureRules(env.DB);
+ const std="a1234567-0000-4000-8000-000000000003",master="a1234567-0000-4000-8000-000000000004";
+ sql.prepare("INSERT INTO d2_grouped_reward_rules VALUES(?,?,?,?,?,?,?,?,?)").run(std,"Grasp of Avarice","Standard","dungeon","grasp",1,2,1,"today");
+ sql.prepare("INSERT INTO d2_grouped_reward_rules VALUES(?,?,?,?,?,?,?,?,?)").run(master,"Grasp of Avarice","Master","dungeon","grasp",3,5,1,"today");
+ sql.exec(`INSERT INTO d2_grouped_reward_signatures VALUES('111','222',82,2,'${std}'),('111','222',82,3,'${master}')`);
+ const evidence={membership:a.membership,version:a.version,instance:"17314574028",character:"55555",period:"2025-01-01T00:00:00.000Z",
+ completed:true,fresh:true,reference_hash:"111",director_hash:"222",mode:82,tier:null,display_mode:82,outcome:null,name_hash:"111",activity_name:"Grasp of Avarice: Standard"};
+ const reports=[evidence,
+  {...evidence,instance:"50001",activity_name:"Grasp of Avarice: Master",period:new Date(Date.now()+1000).toISOString()},
+  {...evidence,instance:"50002",activity_name:"Grasp of Avarice"},
+  {...evidence,instance:"50003",activity_name:"Grasp of Avarice (Normal)"},
+  {...evidence,instance:"50004",activity_name:"Grasp of Avarice: Expert"},
+  {...evidence,instance:"50005",reference_hash:"999",director_hash:"888",name_hash:"999"},
+  {...evidence,instance:"50006",activity_name:"Grasp of Avarice: Master",tier:2,period:new Date(Date.now()+1000).toISOString()},
+  {...evidence,instance:"50007",activity_name:"Grasp of Avarice: Standard",tier:2},
+  {...evidence,instance:"50008",activity_name:"Grasp of Avarice: Master",tier:99}
+ ];
+ assert.ok(reports.every(parseEvidence));
+ assert.equal((await ingestTracker(env,reports,[])).accepted.length,reports.length);
+ const {updateTrackerPreviewLink}=await import("../src/worker/game/external-tracker.ts");
+ const manual={action:"link",membership:evidence.membership,instance:"50002",ruleId:master};
+ assert.equal((await updateTrackerPreviewLink(env,manual)).status,200);
+ assert.equal((await updateTrackerPreviewLink(env,{...manual,instance:evidence.instance})).status,409);
+ const {recent,payoutsEnabled}=await trackerStatus(env);
+ const byId=new Map(recent.map(r=>[r.instance,r]));
+ const standard=byId.get(evidence.instance);
+ assert.equal(standard.detected_difficulty,"Standard");
+ assert.equal(standard.match_status,"named_difficulty");
+ assert.equal(standard.automatic_preview.rule_id,std);
+ assert.equal(standard.automatic_preview.rolls,2);
+ assert.equal(standard.review,"history_only");
+ assert.equal(standard.manual_preview,null);
+ assert.equal(standard.ignored_manual_preview.rule_id,master);
+ assert.deepEqual(standard.candidates,[]);
+ assert.deepEqual(standard.saved_settings,[]);
+ const hard=byId.get("50001");
+ assert.equal(hard.automatic_preview.rule_id,master);
+ assert.equal(hard.automatic_preview.multiplier,3);
+ assert.equal(hard.review,"unknown_difficulty");
+ assert.equal(hard.rule_id,null);
+ assert.equal(byId.get("50002").manual_preview.rule_id,master);
+ assert.equal(byId.get("50002").detected_difficulty,null);
+ assert.equal(byId.get("50003").automatic_preview.rule_id,std);
+ assert.equal(byId.get("50004").match_status,"difficulty_unmapped");
+ assert.equal(byId.get("50004").automatic_preview,null);
+ assert.equal(byId.get("50004").manual_preview,null);
+ assert.equal(byId.get("50005").automatic_preview.rule_id,std);
+ assert.equal(byId.get("50006").match_status,"difficulty_conflict");
+ assert.equal(byId.get("50006").review,"difficulty_conflict");
+ assert.equal(byId.get("50007").match_status,"exact");
+ assert.equal(byId.get("50007").rule_id,std);
+ assert.equal(byId.get("50008").automatic_preview.rule_id,master);
+ assert.equal(byId.get("50008").rule_id,null);
+ assert.equal(payoutsEnabled,false);
+ // Two configured rules for the same discovered difficulty require review,
+ // rather than choosing an arbitrary one.
+ sql.exec("INSERT INTO d2_grouped_reward_rules VALUES('duplicate','Grasp of Avarice','Standard','dungeon',NULL,2,2,1,'today')");
+ const ambiguous=(await trackerStatus(env,evidence.instance)).recent[0];
+ assert.equal(ambiguous.match_status,"difficulty_ambiguous");
+ assert.equal(ambiguous.automatic_preview,null);
+ assert.equal(ambiguous.difficulty_options.length,2);
+ assert.equal((await updateTrackerPreviewLink(env,{...manual,action:"unlink",instance:evidence.instance})).status,200);
  sql.close();access.close();
 });

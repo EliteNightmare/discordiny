@@ -83,10 +83,21 @@ also appear as configuration-only previews, including drafts with zero assigned
 signatures. These suggestions are not verified matches and never authorize
 payouts.
 
-If a report has no tier but a usable exact pair of hashes and mode, expand
+When the Manifest activity name explicitly identifies a difficulty (for
+example, `Grasp of Avarice: Standard` or `Dares of Eternity: Expert`), the
+tracker selects only the corresponding saved difficulty rule for its preview.
+Exact verified numeric signatures remain separate. If the named difficulty
+is missing from the saved rules or has multiple possible rules, the tracker
+asks for review rather than substituting a different difficulty. An older
+manual preview association cannot override an explicit Manifest difficulty.
+The numeric tier remains unknown in the stored evidence, if it was absent in
+the original PGCR, and the automatic preview cannot authorize payouts.
+
+If a report has no tier or explicit difficulty label but a usable exact pair
+of hashes and mode, expand
 **Link this PGCR to saved rewards (preview only)** and select an existing
 saved difficulty rule. This manual test association is kept separately from
-verified difficulty signatures and applies only to tier-less PGCRs sharing
+verified difficulty signatures and applies only to tier-less PGCRs without an explicit difficulty label sharing
 the same exact identifiers. It never proves the selected difficulty or allows
 automatic rewards. You can remove the association from any linked report.
 
