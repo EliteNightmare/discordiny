@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
+import {dailyResetIndex,dailyResetStartSeconds,secondsUntilDailyReset} from "../src/shared/daily-reset.ts";
+import {getPinnacleProgress} from "../src/worker/game/pinnacle-caches.ts";
 import {ACTIVITIES} from "../src/worker/game/activities.ts";
 import {appendCacheClear,cacheWeaponSources} from "../src/worker/game/pinnacle-caches.ts";
 import {weeklyCacheStart,WEEK_MS,WEEKLY_DEFINITIONS,WEEKLY_BUNDLES,weeklyRewardRanges} from "../src/shared/weekly-caches.ts";
@@ -34,7 +36,7 @@ function database(tracker=true) {
 }
 const week=Date.UTC(2026,11,15,17),now=week+3*86400000,user=7;
 const ids=(pool,n)=>Object.keys(pool).slice(0,n);
-const pools={raid:{...ACTIVITIES.raids,...ACTIVITIES.daily.raids},dungeon:{...ACTIVITIES.dungeons,...ACTIVITIES.daily.dungeons},solo_ops:ACTIVITIES.solo_ops,fireteam_ops:ACTIVITIES.fireteam_ops,arena_ops:ACTIVITIES.arena_ops,infiltration:ACTIVITIES.infiltrations,showdown:ACTIVITIES.showdowns,crawl_secret:ACTIVITIES.crawls};
+const pools={raid:{...ACTIVITIES.raids,...ACTIVITIES.daily.raids},dungeon:{...ACTIVITIES.dungeons,...ACTIVITIES.daily.dungeons},solo_ops:ACTIVITIES.solo_ops,fireteam_ops:ACTIVITIES.fireteam_ops,arena_ops:ACTIVITIES.arena_ops,infiltration:ACTIVITIES.infiltrations,showdown:ACTIVITIES.showdowns,daily_showdown:ACTIVITIES.daily.showdowns,crawl_secret:ACTIVITIES.crawls};
 async function clear(db,objective,id,at=now,u=user) {
   const writes=[];
   await appendCacheClear(db,writes,u,Math.floor(at/86400000),objective,id,at);
@@ -43,14 +45,20 @@ async function clear(db,objective,id,at=now,u=user) {
 async function website(db,kind) {
   for(const o of WEEKLY_DEFINITIONS[kind].website){
     const pool=Object.keys(pools[o.key]);
-    for(let i=0;i<o.required;i++)await clear(db,o.key,pool[i%pool.length],now+Math.floor(i/pool.length)*86400000);
+    for(let i=0;i<o.required;i++)await clear(db,o.key,pool[i%pool.length],now+i*1000);
   }
 }
 let instance=0;
 function game(sqlite,category,at=now,u=user){
   sqlite.prepare("INSERT INTO d2_tracker_payouts VALUES(?,?,?,?,?,?,?,?)").run("membership"+u,String(++instance),u,new Date(at).toISOString(),category,"{}",new Date(now).toISOString(),"claim"+instance);
 }
-function games(sqlite,kind,n=WEEKLY_DEFINITIONS[kind].gameRequired){for(let i=0;i<n;i++)game(sqlite,WEEKLY_DEFINITIONS[kind].gameCategories[i%WEEKLY_DEFINITIONS[kind].gameCategories.length]);}
+function games(sqlite,kind,shortLast=false){
+  const objectives=WEEKLY_DEFINITIONS[kind].game;
+  for(const [index,o] of objectives.entries()){
+    const n=o.required-(shortLast&&index===objectives.length-1?1:0);
+    for(let i=0;i<n;i++)game(sqlite,o.categories[i%o.categories.length]);
+  }
+}
 function catalog(sqlite,rows){for(const [name,source,rarity="legendary"] of rows)sqlite.prepare("INSERT INTO weapons VALUES(?,?,?)").run(name,source,rarity);}
 const get=(state,kind)=>state.caches.find(c=>c.kind===kind);
 test("Tuesday 17 UTC reset is exact and all four reward budgets are five times daily",()=>{
@@ -68,35 +76,72 @@ test("Tuesday 17 UTC reset is exact and all four reward budgets are five times d
     assert.equal(cacheFeedIsWeekly("weekly_"+kind+"_cache"),true);
   }
 });
-test("website and paid PGCR requirements are independent; no daily showdown, duplicate, other-user or out-of-week credit",async()=>{
+test("total and unique website objectives and each paid PGCR quota are independent",async()=>{
   const {db,sqlite}=database();
   for(const kind of CACHE_KINDS)await website(db,kind);
-  const old=week-1,after=week+WEEK_MS;
-  game(sqlite,"raid",old);game(sqlite,"raid",after);game(sqlite,"raid",now,8);
-  game(sqlite,"daily_showdown");game(sqlite,"daily_showdown");
+  game(sqlite,"raid",week-1);game(sqlite,"raid",week+WEEK_MS);game(sqlite,"raid",now,8);
+  game(sqlite,"raid",now,8);
   for(const kind of CACHE_KINDS){
-    games(sqlite,kind,WEEKLY_DEFINITIONS[kind].gameRequired-1);
+    games(sqlite,kind,true);
     const v=get(await readWeeklyStatus(db,user,now),kind);
     assert.equal(v.website.every(o=>o.completed===o.required),true,kind);
-    assert.equal(v.inGame.completed,v.inGame.required-1,kind);
+    const missing=v.inGame.at(-1);
+    assert.equal(missing.completed,missing.required-1,kind);
     assert.equal(v.ready,false);
     assert.equal(await openWeeklyCache(db,user,week,kind,now),null);
-    game(sqlite,WEEKLY_DEFINITIONS[kind].gameCategories[0]);
+    if(kind==="vanguard"){
+      game(sqlite,"solo_ops");game(sqlite,"fireteam_ops");
+      assert.equal(get(await readWeeklyStatus(db,user,now),kind).ready,false,"Extra other Ops cannot replace Arena Ops");
+    }
+    game(sqlite,WEEKLY_DEFINITIONS[kind].game.at(-1).categories.at(-1));
     assert.equal(get(await readWeeklyStatus(db,user,now),kind).ready,true,kind);
   }
-  assert.equal(get(await readWeeklyStatus(db,user,after),"raid").ready,false);
+  assert.equal(get(await readWeeklyStatus(db,user,week+WEEK_MS),"raid").ready,false);
   sqlite.close();
 });
-test("weekly uniqueness spans UTC days except infiltration, which allows repeat activities on a different day",async()=>{
+test("weekly repeated same-day runs count towards total but do not inflate unique progress; old recorded rows survive",async()=>{
   const {db,sqlite}=database();
   const raid=ids(pools.raid,1)[0],inf=ids(pools.infiltration,1)[0];
   await clear(db,"raid",raid,week-1);await clear(db,"raid",raid,week);await clear(db,"raid",raid,week+1000);await clear(db,"raid",raid,week+86400000);
   await clear(db,"infiltration",inf,week);await clear(db,"infiltration",inf,week+1000);await clear(db,"infiltration",inf,week+86400000);
+  sqlite.prepare("INSERT INTO weekly_cache_clears VALUES(?,?,?,?,?,?)").run(user,week,"raid","raid",raid,123);
+  const oldOther=ids(pools.raid,2)[1];
+  sqlite.prepare("INSERT INTO weekly_cache_clears VALUES(?,?,?,?,?,?)").run(user,week,"raid","raid",oldOther,123);
   const state=await readWeeklyStatus(db,user,now);
-  assert.equal(get(state,"raid").website[0].completed,1);
-  assert.equal(get(state,"pinnacle").website[0].completed,2);
+  assert.deepEqual(get(state,"raid").website.map(o=>o.completed),[5,2]);
+  assert.equal(get(state,"pinnacle").website[0].completed,3);
   assert.equal(get(state,"pinnacle").website[1].completed,0);
   assert.equal(get(state,"pinnacle").website[2].completed,0);
+  sqlite.close();
+});
+test("weekly Raid and Dungeon require both total and unique objectives, including when total is already reached",async()=>{
+  const {db,sqlite}=database();
+  for(const kind of ["raid","dungeon"]){
+    const first=Object.keys(pools[kind])[0],def=WEEKLY_DEFINITIONS[kind].website;
+    games(sqlite,kind);
+    for(let i=0;i<def[0].required;i++)await clear(db,kind,first,now+i);
+    let status=get(await readWeeklyStatus(db,user,now),kind);
+    assert.equal(status.website[0].completed,def[0].required);
+    assert.equal(status.website[1].completed,1);
+    assert.equal(status.ready,false);
+    assert.equal(await openWeeklyCache(db,user,week,kind,now),null);
+    for(const id of Object.keys(pools[kind]).slice(1,def[1].required))await clear(db,kind,id);
+    status=get(await readWeeklyStatus(db,user,now),kind);
+    assert.equal(status.ready,true);
+  }
+  sqlite.close();
+});
+test("successful daily Showdowns count for weekly Pinnacle requirements and not daily Pinnacle progress or category loot",async()=>{
+  const {db,sqlite}=database();
+  const id=Object.keys(ACTIVITIES.daily.showdowns)[0];
+  await clear(db,"daily_showdown",id,now);
+  await clear(db,"daily_showdown",id,now+1);
+  const p=get(await readWeeklyStatus(db,user,now),"pinnacle");
+  assert.equal(p.website.find(o=>o.key==="daily_showdown").completed,2);
+  assert.equal((await getPinnacleProgress(db,user,Math.floor(now/86400000))).find(c=>c.kind==="pinnacle").completedCount,0);
+  assert.ok(!cacheWeaponSources("pinnacle").includes(ACTIVITIES.daily.showdowns[id].weapon_source));
+  for(let i=0;i<7;i++)game(sqlite,"daily_showdown");
+  assert.equal(get(await readWeeklyStatus(db,user,now),"pinnacle").inGame[0].completed,7);
   sqlite.close();
 });
 test("catalogue family and 25% Adept selection: exact named variants; distinct rolls; whole pool not featured",()=>{
@@ -114,6 +159,9 @@ test("catalogue family and 25% Adept selection: exact named variants; distinct r
   assert.equal(getWeeklyChoice(pool,raid.filter(w=>w.adept).map(w=>w.name),"raid").mode,"regular");
   assert.equal(getWeeklyChoice(pool,raid.map(w=>w.name),"raid").mode,"bundle");
   assert.ok(cacheWeaponSources("raid").includes("dsc")&&cacheWeaponSources("raid").includes("lw"));
+  const dailyOnly=pool.filter(w=>w.source==="cos");
+  assert.equal(getWeeklyChoice(dailyOnly,[],"pinnacle").randomAvailable,false);
+  assert.equal(getWeeklyChoice(dailyOnly,[],"raid").randomAvailable,true);
 });
 test("open one weekly raid cache, grant three unique drops and five-times rewards, then independently redeem an unowned Adept once across reset",async()=>{
   const {db,sqlite}=database();
@@ -159,7 +207,7 @@ test("empty Vanguard loot pool still pays 5x rewards and permits one bundle; ful
   assert.equal(get(await readWeeklyStatus(db,user,now),"pinnacle").choice.mode,"bundle");
   const random=await chooseWeeklyReward(db,user,week,"pinnacle",{type:"random"});
   assert.equal(random.weapons.length,1);
-  assert.ok(["goa","cos"].includes(random.weapons[0].source));
+  assert.equal(random.weapons[0].source,"goa");
   assert.equal(await chooseWeeklyReward(db,user,week,"pinnacle",{type:"random"}),null);
   sqlite.close();
 });
@@ -199,4 +247,24 @@ test("when every category Adept is owned, the reserved choice is a remaining reg
   assert.equal(redeemed.weapons[0].adept,false);
   assert.equal(redeemed.weapons[0].name,choice.weapons[0].name);
   sqlite.close();
+});
+
+test("daily reset keys preserve the old current date until 17:00 UTC, then advance at exactly the weekly reset hour",()=>{
+  const at=week/1000,before=at-1,utcDay=Math.floor(at/86400);
+  assert.equal(dailyResetIndex(before),utcDay);
+  assert.equal(dailyResetIndex(at),utcDay+1);
+  assert.equal(dailyResetIndex(at+7*3600),utcDay+1);
+  assert.equal(secondsUntilDailyReset(before),1);
+  assert.equal(secondsUntilDailyReset(at),86400);
+  assert.equal(dailyResetStartSeconds(utcDay+1),at);
+  const worker=readFileSync(new URL("../src/worker/index.ts",import.meta.url),"utf8");
+  assert.match(worker,/intervalSeconds===DAILY_ROTATION_SECONDS \? dailyResetIndex\(nowSeconds\)/);
+  assert.match(worker,/intervalSeconds===DAILY_ROTATION_SECONDS\)return secondsUntilDailyReset\(nowSeconds\)/);
+  assert.match(worker,/getPinnacleProgress\(c.env.DB, session.user_id, dailyResetIndex\(nowSeconds\)\)/);
+  const home=readFileSync(new URL("../src/react-app/pages/Home.tsx",import.meta.url),"utf8");
+  assert.match(home,/secondsUntilDailyReset\(Math.floor\(Date.now\(\)\/1000\)\)/);
+  const director=readFileSync(new URL("../src/react-app/pages/Activities.tsx",import.meta.url),"utf8");
+  assert.match(director,/director-tracker-warning/);
+  assert.match(director,/director-weekly-pile[^>]*src="\/api\/game\/cache\/icon\?kind=pile"/);
+  assert.match(worker,/kind==="pile"\?"CachePile\.png"/);
 });

@@ -1,3 +1,4 @@
+import { secondsUntilDailyReset } from "../../shared/daily-reset";
 import { useEffect, useRef, useState } from "react";
 import "./Home.css";
 import background from "../assets/background.jpg";
@@ -16,8 +17,8 @@ type Exploration = { player: { destination: string; explore: { elapsedSeconds: n
 type NewsItem = { id: number; slug: string; title: string; subtitle?: string; category: string; status: string; published_at: string | null };
 function formatDuration(seconds: number) { const s = Math.max(0,Math.floor(seconds)); return `${String(Math.floor(s/3600)).padStart(2,'0')}:${String(Math.floor(s%3600/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`; }
 function DailyCountdown() {
-  const [remaining,setRemaining] = useState(() => 86400 - Math.floor(Date.now()/1000)%86400);
-  useEffect(() => { const update = () => setRemaining(86400 - Math.floor(Date.now()/1000)%86400); update(); const id = window.setInterval(update,1000); return () => window.clearInterval(id); },[]);
+  const [remaining,setRemaining] = useState(() => secondsUntilDailyReset(Math.floor(Date.now()/1000)));
+  useEffect(() => { const update = () => setRemaining(secondsUntilDailyReset(Math.floor(Date.now()/1000))); update(); const id = window.setInterval(update,1000); return () => window.clearInterval(id); },[]);
   return <span className="dh-rotation-timer" aria-label="Time until next daily rotation">ROTATES IN {formatDuration(remaining)} UTC</span>;
 }
 function NewsPreview() {

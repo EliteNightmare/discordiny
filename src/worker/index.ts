@@ -32,6 +32,7 @@ import { ACTIVITIES } from "./game/activities";
 import { CACHE_DEFINITIONS, isCacheKind } from "../shared/pinnacle-caches";
 import { appendCacheClear, claimPinnacleCache, getPinnacleProgress } from "./game/pinnacle-caches";
 import { WEEKLY_DEFINITIONS, weeklyCacheStart } from "../shared/weekly-caches";
+import { DAILY_RESET_SECONDS, dailyResetIndex, dailyResetStartSeconds, secondsUntilDailyReset } from "../shared/daily-reset";
 import { chooseWeeklyReward, isWeeklySelection, openWeeklyCache, readWeeklyStatus } from "./game/weekly-caches";
 import { rollBetaVanguardRewards, betaEndgameCompletionBudget } from "./game/beta-rewards";
 import { activityFeedRows } from "./game/activity-feed";
@@ -169,10 +170,12 @@ app.get("/api/game/armory/icon", async c => {
 
 app.get("/api/game/cache/icon", async c => {
   const kind=c.req.query("kind");
-  if(!isCacheKind(kind)) return c.json({error:"Invalid cache"},400);
-  const object=await c.env.ASSETS_BUCKET.get("icons/caches/"+(c.req.query("weekly")==="1"?WEEKLY_DEFINITIONS[kind].icon:CACHE_DEFINITIONS[kind].icon));
+  const icon=kind==="pile"?"CachePile.png":isCacheKind(kind)?(c.req.query("weekly")==="1"?WEEKLY_DEFINITIONS[kind].icon:CACHE_DEFINITIONS[kind].icon):null;
+  if(!icon)return c.json({error:"Invalid cache"},400);
+  const object=await c.env.ASSETS_BUCKET.get("icons/caches/"+icon);
   if(!object)return c.json({error:"Icon not found"},404);
   return new Response(object.body,{headers:{"Content-Type":"image/png","Cache-Control":"public, max-age=3600","ETag":object.httpEtag}});
+
 });
 
 // Serve only known Vanguard activity banners from R2 using their exact display names.
@@ -5971,7 +5974,7 @@ type ActivityLike = {
 
 const EXPLORE_MAX_SECONDS = 60 * 60 * 24;
 const VANGUARD_ROTATION_SECONDS = 60;
-const DAILY_ROTATION_SECONDS = 60 * 60 * 24;
+const DAILY_ROTATION_SECONDS = DAILY_RESET_SECONDS;
 const SPECIAL_ACTIVITY_ROTATION_SECONDS = 60 * 5;
 
 /*
@@ -6036,9 +6039,7 @@ function getDailyEndgameChargeKey(
   type: "raid" | "dungeon",
   nowSeconds: number,
 ): string {
-  const rotationNumber = Math.floor(
-    nowSeconds / DAILY_ROTATION_SECONDS,
-  );
+  const rotationNumber = dailyResetIndex(nowSeconds);
 
   return `__endgame_daily_${type}_${rotationNumber}`;
 }
@@ -6046,9 +6047,7 @@ function getDailyEndgameChargeKey(
 function getDailyShowdownChargeKey(
   nowSeconds: number,
 ): string {
-  const rotationNumber = Math.floor(
-    nowSeconds / DAILY_ROTATION_SECONDS,
-  );
+  const rotationNumber = dailyResetIndex(nowSeconds);
 
   return `__showdown_daily_${rotationNumber}`;
 }
@@ -6109,9 +6108,7 @@ function getRotatingActivity(
     return null;
   }
 
-  const rotationNumber = Math.floor(
-    nowSeconds / intervalSeconds,
-  );
+  const rotationNumber = intervalSeconds===DAILY_ROTATION_SECONDS ? dailyResetIndex(nowSeconds) : Math.floor(nowSeconds/intervalSeconds);
 
   const index =
     rotationNumber % entries.length;
@@ -6130,7 +6127,7 @@ function getFeaturedEndgame(pool: Readonly<Record<string, ActivityLike>>, nowSec
   const order = ("lastwish" in pool ? raidOrder : dungeonOrder).filter(id => id in pool);
   if (!order.length) return [];
   // First rotation day: 2026-12-13 UTC. Each slot advances independently by one daily position.
-  const day = Math.floor(nowSeconds / 86400) - Math.floor(Date.UTC(2026, 11, 13) / 86400000);
+  const day = dailyResetIndex(nowSeconds) - dailyResetIndex(Date.UTC(2026, 11, 13)/1000);
   return [0,5].map(offset => {
     const id = order[((day + offset) % order.length + order.length) % order.length];
     return makeActivityEntry(id, pool[id]);
@@ -6141,6 +6138,7 @@ function getRotationRemaining(
   intervalSeconds: number,
   nowSeconds: number,
 ): number {
+  if(intervalSeconds===DAILY_ROTATION_SECONDS)return secondsUntilDailyReset(nowSeconds);
   const elapsed =
     nowSeconds % intervalSeconds;
 
@@ -6559,12 +6557,12 @@ app.get("/api/game/activities", async (c) => {
     serverTime: nowSeconds,
 
     activities: ACTIVITIES,
-    pinnacleCaches: c.env.DISCORDINY_ENV === "beta" ? await getPinnacleProgress(c.env.DB, session.user_id, Math.floor(nowSeconds/86400)) : undefined,
+    pinnacleCaches: c.env.DISCORDINY_ENV === "beta" ? await getPinnacleProgress(c.env.DB, session.user_id, dailyResetIndex(nowSeconds)) : undefined,
     activeEndgame: c.env.DISCORDINY_ENV === "beta" ? await c.env.DB.prepare("SELECT substr(activity,22) AS id,timestamp AS startedAt FROM player_cooldowns WHERE user_id=? AND activity GLOB '__endgame_v4_*' AND timestamp>=? ORDER BY timestamp LIMIT 1").bind(session.user_id,nowSeconds-86460).first<{id:string;startedAt:number}>() : undefined,
     featuredEndgame: c.env.DISCORDINY_ENV === "beta" ? {
       raids: getFeaturedEndgame({...ACTIVITIES.raids, ...ACTIVITIES.daily.raids}, nowSeconds),
       dungeons: getFeaturedEndgame({...ACTIVITIES.dungeons, ...ACTIVITIES.daily.dungeons}, nowSeconds),
-      remainingSeconds: getRotationRemaining(86400, nowSeconds),
+      remainingSeconds: getRotationRemaining(DAILY_ROTATION_SECONDS, nowSeconds),
     } : undefined,
     endgameDirectory: c.env.DISCORDINY_ENV === "beta" ? {
       raids: Object.entries({...ACTIVITIES.raids, ...ACTIVITIES.daily.raids}).map(([id, entry]) => makeActivityEntry(id, entry)),
@@ -7385,7 +7383,7 @@ app.post(
       );
 
     if (c.env.DISCORDINY_ENV === "beta" && secretSuccess && finalResult.fullClear) {
-      await appendCacheClear(c.env.DB,writes,session.user_id,Math.floor(Date.now()/86400000),"crawl_secret",pending.activity_id);
+      await appendCacheClear(c.env.DB,writes,session.user_id,dailyResetIndex(Math.floor(Date.now()/1000)),"crawl_secret",pending.activity_id);
     }
 
     writes.push(
@@ -8039,7 +8037,7 @@ app.post("/api/game/activity/run", async (c) => {
     ===================================================== */
 
     if (c.env.DISCORDINY_ENV === "beta" && result.fullClear) {
-      await appendCacheClear(c.env.DB,writes,session.user_id,Math.floor(Date.now()/86400000),"infiltration",currentInfiltration.id);
+      await appendCacheClear(c.env.DB,writes,session.user_id,dailyResetIndex(Math.floor(Date.now()/1000)),"infiltration",currentInfiltration.id);
     }
 
     await c.env.DB.batch(
@@ -8211,7 +8209,7 @@ app.post("/api/game/activity/run", async (c) => {
     ));
 
     if (c.env.DISCORDINY_ENV === "beta" && result.fullClear) {
-      await appendCacheClear(c.env.DB,writes,session.user_id,Math.floor(Date.now()/86400000),vanguardActivity.type,vanguardActivity.id);
+      await appendCacheClear(c.env.DB,writes,session.user_id,dailyResetIndex(Math.floor(Date.now()/1000)),vanguardActivity.type,vanguardActivity.id);
     }
 
     await c.env.DB.batch(writes);
@@ -8822,8 +8820,8 @@ app.post("/api/game/activity/run", async (c) => {
        COMMIT
     ===================================================== */
 
-    if (c.env.DISCORDINY_ENV === "beta" && !isDailyShowdown && showdownResult.fullClear) {
-      await appendCacheClear(c.env.DB,showdownWrites,session.user_id,Math.floor(Date.now()/86400000),"showdown",showdownActivity.id);
+    if (c.env.DISCORDINY_ENV === "beta" && showdownResult.fullClear) {
+      await appendCacheClear(c.env.DB,showdownWrites,session.user_id,dailyResetIndex(Math.floor(Date.now()/1000)),isDailyShowdown?"daily_showdown":"showdown",showdownActivity.id);
     }
 
     await c.env.DB.batch(
@@ -9871,7 +9869,7 @@ app.post("/api/game/activity/run", async (c) => {
     D1PreparedStatement[] = [];
 
   if (c.env.DISCORDINY_ENV === "beta" && result.fullClear) {
-    if (activity.type === "raid" || activity.type === "dungeon") await appendCacheClear(c.env.DB,writes,session.user_id,Math.floor(Date.now()/86400000),activity.type,activity.id);
+    if (activity.type === "raid" || activity.type === "dungeon") await appendCacheClear(c.env.DB,writes,session.user_id,dailyResetIndex(Math.floor(Date.now()/1000)),activity.type,activity.id);
   }
 
   if (endgameStateWrite) {
@@ -10144,10 +10142,10 @@ app.post("/api/game/pinnacle/claim", async (c) => {
   const session = await c.env.DB.prepare("SELECT user_id FROM sessions WHERE id=? AND expires_at>?").bind(sessionId,new Date().toISOString()).first<{user_id:number}>();
   if (!session) return c.json({error:"Not authenticated"},401);
   const body = await c.req.json<{day:number;kind:string}>().catch(()=>null);
-  if (!body || !Number.isInteger(body.day) || body.day < 0 || body.day > Math.floor(Date.now()/86400000) || !isCacheKind(body.kind)) return c.json({error:"Invalid cache"},400);
+  if (!body || !Number.isInteger(body.day) || body.day < 0 || body.day > dailyResetIndex(Math.floor(Date.now()/1000)) || !isCacheKind(body.kind)) return c.json({error:"Invalid cache"},400);
   const db=c.env.DB, user=session.user_id, day=body.day, kind=body.kind;
   const featured=kind==="raid" || kind==="dungeon"
-    ? getFeaturedEndgame(kind==="raid"?{...ACTIVITIES.raids,...ACTIVITIES.daily.raids}:{...ACTIVITIES.dungeons,...ACTIVITIES.daily.dungeons},day*86400).map(a=>a.weapon_source).filter((source):source is string=>!!source)
+    ? getFeaturedEndgame(kind==="raid"?{...ACTIVITIES.raids,...ACTIVITIES.daily.raids}:{...ACTIVITIES.dungeons,...ACTIVITIES.daily.dungeons},dailyResetStartSeconds(day)).map(a=>a.weapon_source).filter((source):source is string=>!!source)
     : [];
   const result=await claimPinnacleCache(db,user,day,kind,featured);
   if(!result) return c.json({error:"Cache already claimed or incomplete"},409);

@@ -94,7 +94,7 @@ test("legacy raid/dungeon cache keys and thresholds remain compatible",async()=>
 test("only verified website success branches write progress alongside their activity payout",()=>{
   const worker=readFileSync(new URL("../src/worker/index.ts",import.meta.url),"utf8");
   assert.match(worker,/secretSuccess && finalResult.fullClear[\s\S]{0,250}"crawl_secret",pending.activity_id/);
-  assert.match(worker,/!isDailyShowdown && showdownResult.fullClear[\s\S]{0,250}"showdown",showdownActivity.id/);
+  assert.match(worker,/showdownResult.fullClear[\s\S]{0,250}isDailyShowdown\?"daily_showdown":"showdown",showdownActivity.id/);
   assert.match(worker,/result.fullClear[\s\S]{0,250}vanguardActivity.type,vanguardActivity.id/);
   assert.match(worker,/result.fullClear[\s\S]{0,250}"infiltration",currentInfiltration.id/);
   assert.equal(worker.match(/appendCacheClear\(c.env.DB/g)?.length,5);

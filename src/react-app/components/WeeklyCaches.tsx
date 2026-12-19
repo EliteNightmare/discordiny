@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
-import {WEEKLY_BUNDLES,WEEKLY_DEFINITIONS,WEEKLY_ADEPT_CHANCE,WEEKLY_WEAPON_COUNT,weeklyRewardRanges,type WeeklyChoice,type WeeklyChoiceReceipt,type WeeklyReward,type WeeklyStatus,type WeeklyWeapon} from "../../shared/weekly-caches";
+import {BETA_TRACKER_NOTICE,WEEKLY_BUNDLES,WEEKLY_DEFINITIONS,WEEKLY_ADEPT_CHANCE,WEEKLY_WEAPON_COUNT,weeklyRewardRanges,type WeeklyChoice,type WeeklyChoiceReceipt,type WeeklyReward,type WeeklyStatus,type WeeklyWeapon} from "../../shared/weekly-caches";
 import type {CacheKind} from "../../shared/pinnacle-caches";
 import {getUiIcon,getMaterialIcon} from "../lib/uiIcons";
 import {findWeaponIcon,getWeaponImage,fallbackWeaponIconOnError} from "../lib/weaponIcons";
@@ -32,7 +32,7 @@ function Receipt({receipt}:{receipt:WeeklyReward}){
 function ChoiceReceipt({receipt}:{receipt:WeeklyChoiceReceipt}){
   return <div className="weekly-receipt"><strong>Selection redeemed · {receipt.label}</strong>{receipt.weapons.length>0&&<div className="weekly-weapons">{receipt.weapons.map(w=><Weapon key={w.name} weapon={w}/>)}</div>}{Object.keys(receipt.rewards).length>0&&<RewardAmounts rewards={receipt.rewards}/>}</div>;
 }
-function ChoicePanel({choice,busy,onChoose}:{choice:WeeklyChoice;busy:boolean;onChoose:(selection:Selection)=>void}){
+function ChoicePanel({choice,kind,busy,onChoose}:{choice:WeeklyChoice;kind:CacheKind;busy:boolean;onChoose:(selection:Selection)=>void}){
   const [query,setQuery]=useState("");
   const [selected,setSelected]=useState("");
   const filtered=choice.weapons.filter(w=>(w.name+" "+w.source).toLowerCase().includes(query.toLowerCase()));
@@ -40,7 +40,7 @@ function ChoicePanel({choice,busy,onChoose}:{choice:WeeklyChoice;busy:boolean;on
   if(choice.mode==="bundle")return <div className="weekly-choice">
     <h3>Choose your bonus</h3><p>No unowned weapons remain in this cache's pool.</p>
     <div className="weekly-bundles">{Object.entries(WEEKLY_BUNDLES).map(([key,bundle])=><button type="button" disabled={busy} key={key} onClick={()=>onChoose({type:"bundle",bundle:key as keyof typeof WEEKLY_BUNDLES})}><strong>{bundle.label}</strong><RewardAmounts rewards={{...bundle.currencies,...bundle.upgrades}}/></button>)}
-      <button type="button" disabled={busy||!choice.randomAvailable} onClick={()=>onChoose({type:"random"})}><strong>Random weapon</strong><span>One unowned weapon from all activity pools.</span>{!choice.randomAvailable&&<small>No eligible weapons remain.</small>}</button>
+      <button type="button" disabled={busy||!choice.randomAvailable} onClick={()=>onChoose({type:"random"})}><strong>Random weapon</strong><span>One unowned weapon from all activity pools.{kind==="pinnacle"?" Daily Showdowns excluded.":""}</span>{!choice.randomAvailable&&<small>No eligible weapons remain.</small>}</button>
     </div>
   </div>;
   return <div className="weekly-choice">
@@ -106,15 +106,16 @@ export default function WeeklyCaches({onClose,onReward}:{onClose:()=>void;onRewa
       {error&&<p role="alert" className="weekly-cache-error">{error}</p>}
       {initial&&!status&&<p>Loading weekly cache progress…</p>}
       {status&&<>
+        <p className="weekly-tracker-warning" role="note">{BETA_TRACKER_NOTICE}</p>
         <p className="weekly-cache-note">Complete both website objectives and Destiny 2 activities verified by the tracker. {status.trackerAvailable?"In-game credit appears after a verified activity payout.":"In-game tracker payouts have not been initialized yet."}</p>
         <div className="weekly-caches-grid">{status.caches.map(cache=><article className={`weekly-cache-card cache-${cache.kind}`} key={cache.kind}>
           <div className="weekly-cache-card-title"><img src={image(cache.kind)} alt=""/><div><h3>{WEEKLY_DEFINITIONS[cache.kind].name}</h3><small>{cache.receipt?cache.choiceReceipt?"REDEEMED":"WEAPON CHOICE AVAILABLE":cache.ready?"READY TO OPEN":"IN PROGRESS"}</small></div></div>
-          {!cache.receipt?<><div className="weekly-objectives"><h4>Discordiny</h4>{cache.website.map(o=><ProgressLine key={o.key} label={o.label} completed={o.completed} required={o.required}/>)}<h4>Destiny 2</h4><ProgressLine {...cache.inGame}/></div>
+          {!cache.receipt?<><div className="weekly-objectives"><h4>Discordiny</h4>{cache.website.map(o=><ProgressLine key={o.key+":"+o.count} label={o.label} completed={o.completed} required={o.required}/>)}<h4>Destiny 2</h4>{cache.inGame.map(o=><ProgressLine key={o.key} label={o.label} completed={o.completed} required={o.required}/>)}</div>
             <RewardPreview kind={cache.kind}/>
             <button type="button" disabled={!cache.ready||!!busy} onClick={()=>void submit(cache.kind,cache.weekStart)}>{busy===cache.kind+cache.weekStart?"OPENING…":cache.ready?"OPEN WEEKLY CACHE":"COMPLETE OBJECTIVES"}</button></>:
-            <><Receipt receipt={cache.receipt}/>{cache.choiceReceipt?<ChoiceReceipt receipt={cache.choiceReceipt}/>:cache.choice&&<ChoicePanel choice={cache.choice} busy={!!busy} onChoose={selection=>void submit(cache.kind,cache.weekStart,selection)}/>}</>}
+            <><Receipt receipt={cache.receipt}/>{cache.choiceReceipt?<ChoiceReceipt receipt={cache.choiceReceipt}/>:cache.choice&&<ChoicePanel choice={cache.choice} kind={cache.kind} busy={!!busy} onChoose={selection=>void submit(cache.kind,cache.weekStart,selection)}/>}</>}
         </article>)}</div>
-        {status.pending.length>0&&<section className="weekly-pending"><h3>Unclaimed choices from previous weeks</h3><div className="weekly-caches-grid">{status.pending.map(cache=><article className={`weekly-cache-card cache-${cache.kind}`} key={cache.kind+cache.weekStart}><div className="weekly-cache-card-title"><img src={image(cache.kind)} alt=""/><div><h3>{WEEKLY_DEFINITIONS[cache.kind].name}</h3><small>Week of {date(cache.weekStart)}</small></div></div><ChoicePanel choice={cache.choice} busy={!!busy} onChoose={selection=>void submit(cache.kind,cache.weekStart,selection)}/></article>)}</div></section>}
+        {status.pending.length>0&&<section className="weekly-pending"><h3>Unclaimed choices from previous weeks</h3><div className="weekly-caches-grid">{status.pending.map(cache=><article className={`weekly-cache-card cache-${cache.kind}`} key={cache.kind+cache.weekStart}><div className="weekly-cache-card-title"><img src={image(cache.kind)} alt=""/><div><h3>{WEEKLY_DEFINITIONS[cache.kind].name}</h3><small>Week of {date(cache.weekStart)}</small></div></div><ChoicePanel choice={cache.choice} kind={cache.kind} busy={!!busy} onChoose={selection=>void submit(cache.kind,cache.weekStart,selection)}/></article>)}</div></section>}
       </>}
     </div>
   </dialog>,document.body);

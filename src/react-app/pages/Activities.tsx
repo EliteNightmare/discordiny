@@ -1,3 +1,4 @@
+import { BETA_TRACKER_NOTICE } from "../../shared/weekly-caches";
 import { CACHE_DEFINITIONS, CACHE_KINDS, cacheKindFromFeedType, cacheFeedIsWeekly, cacheRewardNames, type CacheKind, type CacheProgress } from "../../shared/pinnacle-caches";
 import { getMaterialIcon, getUiIcon } from "../lib/uiIcons";
 import { getWeaponImage } from "../lib/weaponIcons";
@@ -1779,7 +1780,7 @@ export default function Activities() {
                 {data.canManageDestinyLinks && destinyManagerOpen && <DestinyActivityManager onClose={()=>setDestinyManagerOpen(false)}/>}
                 </div>
                 {data.pinnacleCaches && <section className="director-pinnacle-caches" aria-label="Pinnacle Caches">
-                  <div className="director-cache-heading"><h2>Pinnacle Caches</h2><small>{formatRotationTime(Math.max(0,(data.featuredEndgame?.remainingSeconds ?? 0)-clock))}</small></div>
+                  <div className="director-cache-heading"><h2>Pinnacle Caches</h2><small title="Daily reset at 17:00 UTC">{formatRotationTime(Math.max(0,(data.featuredEndgame?.remainingSeconds ?? 0)-clock))}</small></div>
                   {CACHE_KINDS.map(kind => {
                     const available=data.pinnacleCaches!.filter(cache=>cache.kind===kind).sort((a,b)=>b.day-a.day);
                     const cache=available.find(cache=>cache.day===cacheDays[kind])??available[0];
@@ -1788,7 +1789,7 @@ export default function Activities() {
                     const directoryKind=kind==="raid"?"raids":kind==="dungeon"?"dungeons":null;
                     return <div className={`director-cache-card cache-${kind}${cache.claimed?" cache-claimed":ready?" cache-ready":""}${openingCache===kind+cache.day?" cache-opening":""}`} key={kind}>
                       <div className="director-cache-hero"><img className="director-cache-icon" src={`/api/game/cache/icon?kind=${kind}`} alt="" /><div><strong>{CACHE_DEFINITIONS[kind].name}</strong><small>{cache.claimed?"REDEEMED":ready?"READY TO OPEN":"DAILY PINNACLE"}</small></div><b>{cache.completedCount}/{cache.requiredCount}</b></div>
-                      {available.length>1&&<select className="director-cache-day" aria-label={CACHE_DEFINITIONS[kind].name+" reset day"} value={cache.day} onChange={event=>setCacheDays(previous=>({...previous,[kind]:Number(event.target.value)}))}>{available.map((entry,index)=><option key={entry.day} value={entry.day}>{index===0?"Today":new Date(entry.day*86400000).toISOString().slice(0,10)+" · Ready"}</option>)}</select>}
+                      {available.length>1&&<select className="director-cache-day" aria-label={CACHE_DEFINITIONS[kind].name+" reset day"} value={cache.day} onChange={event=>setCacheDays(previous=>({...previous,[kind]:Number(event.target.value)}))}>{available.map((entry,index)=><option key={entry.day} value={entry.day}>{index===0?"Current reset":new Date(entry.day*86400000).toISOString().slice(0,10)+" reset · Ready"}</option>)}</select>}
                       {cache.objectives.map(objective=><div className="director-cache-objective" key={objective.key} title={objective.completed.map(activity=>activity.name).join(", ")||"No distinct completions yet"}>
                         {cache.objectives.length>1&&<small className="director-cache-objective-label"><span>{objective.label}</span><b>{Math.min(objective.required,objective.completed.length)}/{objective.required}</b></small>}
                         <div className="director-cache-segments" aria-label={`${objective.label}: ${Math.min(objective.required,objective.completed.length)} of ${objective.required} completed`}>{Array.from({length:objective.required},(_,n)=><i key={n} className={n<objective.completed.length?"filled":""}/>)}</div>
@@ -1798,12 +1799,16 @@ export default function Activities() {
                       <button type="button" disabled={cache.claimed || cacheBusy} onClick={async()=>{if(!ready){if(directoryKind)setDirectoryKind(directoryKind);else document.getElementById("director-"+kind)?.scrollIntoView({behavior:"smooth",block:"start"});return;}setCacheBusy(true);setOpeningCache(cache.kind+cache.day);setCacheMessage("");try{const response=await fetch("/api/game/pinnacle/claim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({day:cache.day,kind:cache.kind})});const result=await response.json() as {error?:string;leaves?:number;weapons?:string[];weapon?:string|null;materials?:Record<string,number>;xp?:number};if(!response.ok)throw new Error(result.error??"Claim failed");setCacheReveal({kind:cache.kind,leaves:result.leaves??0,weapons:result.weapons??(result.weapon?[result.weapon]:[]),materials:result.materials??{},xp:result.xp??0});invalidateProfileSnapshot();void loadActivities();void loadGlobalActivityFeed();}catch(e){setCacheMessage(e instanceof Error?e.message:"Claim failed");}finally{setCacheBusy(false);setOpeningCache("");}}}>{cache.claimed?"CLAIMED":openingCache===cache.kind+cache.day?"OPENING…":ready?"OPEN CACHE":"VIEW ACTIVITIES"}</button>
                     </div>;
                   })}
-                  <button type="button" className="director-weekly-caches" onClick={()=>setWeeklyOpen(true)}>Weekly caches</button>
+                  <button type="button" className="director-weekly-caches" onClick={()=>setWeeklyOpen(true)}>
+                    <img className="director-weekly-pile" src="/api/game/cache/icon?kind=pile" alt=""/>
+                    <strong>Weekly Caches</strong><small>5× rewards</small><span className="director-weekly-open-label">VIEW CACHES</span>
+                  </button>
                   {weeklyOpen&&<WeeklyCaches onClose={()=>setWeeklyOpen(false)} onReward={()=>{invalidateProfileSnapshot();void loadActivities();void loadGlobalActivityFeed();}}/>}
                   {cacheMessage && <small role="status" className="director-cache-message">{cacheMessage}</small>}
                   {cacheReveal && createPortal(<dialog className="director-cache-reveal-toplayer" ref={node=>{if(node&&!node.open)node.showModal();}} onCancel={e=>{e.preventDefault();setCacheReveal(null);}} onClick={e=>{if(e.target===e.currentTarget)setCacheReveal(null);}}><section role="dialog" aria-modal="true" aria-label="Cache rewards" className={`director-cache-reveal cache-${cacheReveal.kind}`} onClick={e=>e.stopPropagation()}><img className="director-cache-icon" src={`/api/game/cache/icon?kind=${cacheReveal.kind}`} alt=""/><h2>{CACHE_DEFINITIONS[cacheReveal.kind].name.toUpperCase()} OPENED</h2><strong>{cacheReveal.leaves.toLocaleString()} Lumia Leaves</strong>{cacheReveal.weapons.length>0&&<div className="director-cache-reveal-weapons">{cacheReveal.weapons.map(weapon=><div key={weapon} className="director-cache-reveal-weapon"><FeedWeaponIcon name={weapon} adept={false} image={getWeaponImage(weapon)}/><small>{weapon}</small></div>)}</div>}{cacheReveal.weapons.length>0&&<small>{cacheReveal.weapons.length===1?"New weapon acquired":cacheReveal.weapons.length+" new weapons acquired"}</small>}{cacheReveal.weapons.length<CACHE_DEFINITIONS[cacheReveal.kind].weaponCount&&<small>{cacheReveal.weapons.length===0?"No eligible unowned weapons":"Not enough eligible unowned weapons"} · bonus Lumia Leaves</small>}<div className="cache-reward-preview cache-reward-actual">{Object.entries({...cacheReveal.materials,...(cacheReveal.xp?{XP:cacheReveal.xp}:{})}).map(([name,amount])=><span key={name} className="cache-leaf-amount"><CacheRewardIcon name={name}/><b>{amount.toLocaleString()}</b></span>)}</div><button type="button" autoFocus onClick={()=>setCacheReveal(null)}>CONTINUE</button></section></dialog>,document.body)}
                 </section>}
               </header>
+          {data.pinnacleCaches&&<div className="director-tracker-warning" role="note"><strong>IN-GAME TRACKING · BETA</strong><span>{BETA_TRACKER_NOTICE}</span></div>}
           <div className="activities-layout">
             <div
               className="activities-main"
