@@ -83,6 +83,13 @@ also appear as configuration-only previews, including drafts with zero assigned
 signatures. These suggestions are not verified matches and never authorize
 payouts.
 
+If a report has no tier but a usable exact pair of hashes and mode, expand
+**Link this PGCR to saved rewards (preview only)** and select an existing
+saved difficulty rule. This manual test association is kept separately from
+verified difficulty signatures and applies only to tier-less PGCRs sharing
+the same exact identifiers. It never proves the selected difficulty or allows
+automatic rewards. You can remove the association from any linked report.
+
 A fresh-required rule refuses false **and unknown** start-from-beginning
 evidence. The Bungie flag describes the activity's starting state; this is
 not proof that an individual player participated in every encounter.

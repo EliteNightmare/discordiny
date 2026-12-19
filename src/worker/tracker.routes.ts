@@ -1,6 +1,6 @@
 import type { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { eligibleTrackerAccounts, ingestTracker, parseEvidence, parseSync, trackerAuthorized, TRACKER_BATCH_LIMIT } from "./game/external-tracker";
+import { eligibleTrackerAccounts, ingestTracker, parseEvidence, parseSync, trackerAuthorized, trackerStatus, updateTrackerPreviewLink, TRACKER_BATCH_LIMIT } from "./game/external-tracker";
 
 export function registerTrackerRoutes(app:Hono<{Bindings:Env}>){
   app.use("/api/tracker/v1/*",async(c,next)=>{
@@ -23,5 +23,23 @@ export function registerTrackerRoutes(app:Hono<{Bindings:Env}>){
     const result=await ingestTracker(c.env,reports,statuses);
     if(result===null)return c.json({error:"Beta access disabled or unavailable"},403);
     return c.json(result);
+  });
+}
+
+// These routes are separate from the machine token API and remain owner-only.
+export function registerTrackerOwnerRoutes(app:Hono<{Bindings:Env}>,isOwner:(request:Request)=>boolean){
+  app.use("/api/dev/destiny-tracker/*",async(c,next)=>{
+    c.header("Cache-Control","no-store");
+    if(c.env.DISCORDINY_ENV!=="beta"||!isOwner(c.req.raw))return c.json({error:"Developer access required"},403);
+    return next();
+  });
+  app.get("/api/dev/destiny-tracker/status",async c=>{
+    const instance=c.req.query("instance");
+    if(instance!==undefined&&!/^[1-9]\d{0,19}$/.test(instance))return c.json({error:"Enter a valid PGCR ID"},400);
+    return c.json(await trackerStatus(c.env,instance));
+  });
+  app.post("/api/dev/destiny-tracker/preview-link",bodyLimit({maxSize:4096,onError:c=>c.json({error:"Request too large"},413)}),async c=>{
+    const result=await updateTrackerPreviewLink(c.env,await c.req.json().catch(()=>null));
+    return "error" in result?c.json({error:result.error},result.status):c.json({payoutsEnabled:false});
   });
 }

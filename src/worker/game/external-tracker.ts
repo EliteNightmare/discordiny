@@ -46,6 +46,14 @@ export async function ensureTrackerTables(db:D1Database){
     db.prepare("CREATE INDEX IF NOT EXISTS d2_external_tracker_latest ON d2_external_tracker_evidence(received_at DESC)"),
     db.prepare("CREATE INDEX IF NOT EXISTS d2_external_tracker_played ON d2_external_tracker_evidence(period DESC,received_at DESC,instance DESC)"),
     db.prepare("CREATE INDEX IF NOT EXISTS d2_external_tracker_instance ON d2_external_tracker_evidence(instance)"),
+    // This table is deliberately separate from verified grouped signatures.
+    // A missing-tier preview association is never a reward eligibility rule.
+    db.prepare(`CREATE TABLE IF NOT EXISTS d2_external_tracker_preview_links (
+      reference_hash TEXT NOT NULL,director_hash TEXT NOT NULL,mode INTEGER NOT NULL,
+      rule_id TEXT NOT NULL,source_instance TEXT NOT NULL,updated_at TEXT NOT NULL,
+      PRIMARY KEY(reference_hash,director_hash,mode),
+      FOREIGN KEY(rule_id) REFERENCES d2_grouped_reward_rules(id) ON DELETE CASCADE
+    ) WITHOUT ROWID`),
     db.prepare(`CREATE TRIGGER IF NOT EXISTS d2_external_tracker_history AFTER INSERT ON d2_external_tracker_evidence BEGIN
       INSERT INTO d2_tracker_reports(membership,instance,character,mode,period,completed)
         VALUES(NEW.membership,NEW.instance,NEW.character,NEW.display_mode,NEW.period,NEW.completed)
@@ -170,10 +178,11 @@ type ActivityKey={reference_hash:string;director_hash:string;mode:number};
 type RuleFields={rule_id:string;rule_name:string;difficulty:string;category:string;activity_id:string|null;multiplier:number;rolls:number;requires_fresh:number};
 type CandidateHit=RuleFields & {wanted_reference:string;wanted_director:string;wanted_mode:number;reference_hash:string;director_hash:string;tier:number};
 type Candidate=RuleFields & {target_name:string|null;tiers:number[]};
-type SavedSetting=RuleFields & {target_name:string|null;signature_count:number;name_basis:"activity"|"target"};
+type ConfiguredRule=RuleFields & {target_name:string|null;signature_count:number};
+type SavedSetting=ConfiguredRule & {name_basis:"activity"|"target"};
 type RecentEvidence=ActivityKey & {
   membership:string;instance:string;period:string;activity_name:string|null;tier:number|null;completed:number;fresh:number|null;
-  received_at:string;historical:number;rule_id:string|null;rule_name:string|null;difficulty:string|null;category:string|null;
+  received_at:string;historical:number;preview_rule_id:string|null;rule_id:string|null;rule_name:string|null;difficulty:string|null;category:string|null;
   activity_id:string|null;multiplier:number|null;rolls:number|null;requires_fresh:number|null;review:string;
 };
 const activityKey=(r:ActivityKey)=>JSON.stringify([r.reference_hash,r.director_hash,r.mode]);
@@ -228,27 +237,63 @@ function normalizedActivityName(name:string|null){
   return /^(?:unknown(?: activity)?|activity|customize|matchmade|raid|dungeon|strike|patrol|standard|normal|advanced|expert|master|grandmaster|legend|legendary|ultimate|contest|(?:solo|fireteam|arena|pinnacle|crucible) ops|all pve|all pvp|story|nightfall)$/.test(base)?"":base;
 }
 
-async function savedSettingsByName(db:D1Database,recent:RecentEvidence[]){
-  const wanted=new Set(recent.filter(r=>r.rule_id===null).map(r=>normalizedActivityName(r.activity_name)).filter(Boolean));
-  const result=new Map<string,SavedSetting[]>();
-  if(!wanted.size)return result;
-  // Configuration is small compared with PGCR history. Use the existing
-  // rule-id index to count assignments and include zero-signature drafts.
+async function configuredTrackerRules(db:D1Database):Promise<ConfiguredRule[]>{
   const {results}=await db.prepare(`SELECT r.id AS rule_id,r.name AS rule_name,r.difficulty,r.category,r.activity_id,
     r.multiplier,r.rolls,r.fresh AS requires_fresh,
     (SELECT COUNT(*) FROM d2_grouped_reward_signatures s WHERE s.rule_id=r.id) AS signature_count
     FROM d2_grouped_reward_rules r ORDER BY r.name,r.difficulty,r.id`).all<RuleFields & {signature_count:number}>();
-  for(const rule of results){
-    const target_name=targetName(rule.category,rule.activity_id);
-    const activity=normalizedActivityName(rule.rule_name),target=normalizedActivityName(target_name);
+  return results.map(rule=>({...rule,target_name:targetName(rule.category,rule.activity_id)}));
+}
+
+function savedSettingsByName(rules:ConfiguredRule[],recent:RecentEvidence[]){
+  const wanted=new Set(recent.filter(r=>r.rule_id===null).map(r=>normalizedActivityName(r.activity_name)).filter(Boolean));
+  const result=new Map<string,SavedSetting[]>();
+  if(!wanted.size)return result;
+  for(const rule of rules){
+    const activity=normalizedActivityName(rule.rule_name),target=normalizedActivityName(rule.target_name);
     for(const name of new Set([activity,target])){
       if(!wanted.has(name))continue;
       const list=result.get(name)??[];
-      list.push({...rule,target_name,name_basis:name===activity?"activity":"target"});
+      list.push({...rule,name_basis:name===activity?"activity":"target"});
       result.set(name,list);
     }
   }
   return result;
+}
+
+// Owner chooses a saved difficulty for simulation only. The client supplies
+// the stored PGCR key, not arbitrary hashes; a known tier is never overridden.
+export async function updateTrackerPreviewLink(env:TrackerEnv,body:unknown){
+  if(env.DISCORDINY_ENV!=="beta")return {status:403,error:"Beta only"} as const;
+  if(!record(body)||!member(body.membership)||!id(body.instance)||
+    typeof body.ruleId!=="string"||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(body.ruleId)||
+    (body.action!=="link"&&body.action!=="unlink"))return {status:400,error:"Invalid preview link request"} as const;
+  const db=env.DB;
+  await ensureTrackerTables(db);await ensureRules(db);
+  const evidence=await db.prepare(`SELECT reference_hash,director_hash,mode,tier FROM d2_external_tracker_evidence
+    WHERE membership=? AND instance=?`).bind(body.membership,body.instance).first<ActivityKey & {tier:number|null}>();
+  if(!evidence)return {status:404,error:"PGCR evidence not found"} as const;
+  if(evidence.tier!==null||!hash(evidence.reference_hash)||!hash(evidence.director_hash)||
+    (!/^[1-9]\d*$/.test(evidence.reference_hash)&&!/^[1-9]\d*$/.test(evidence.director_hash)))
+    return {status:409,error:"Only reports with a missing tier and usable activity identifiers can use a preview link."} as const;
+  const key=[evidence.reference_hash,evidence.director_hash,evidence.mode];
+  if(body.action==="link"){
+    // Use SELECT from the rule table so a concurrent deletion cannot create
+    // an orphan. Never silently replace a different owner's chosen rule.
+    await db.prepare(`INSERT INTO d2_external_tracker_preview_links(reference_hash,director_hash,mode,rule_id,source_instance,updated_at)
+      SELECT ?,?,?,id,?,? FROM d2_grouped_reward_rules WHERE id=?
+      ON CONFLICT(reference_hash,director_hash,mode) DO NOTHING`)
+      .bind(...key,body.instance,new Date().toISOString(),body.ruleId).run();
+  }else{
+    await db.prepare("DELETE FROM d2_external_tracker_preview_links WHERE reference_hash=? AND director_hash=? AND mode=? AND rule_id=?")
+      .bind(...key,body.ruleId).run();
+  }
+  const link=await db.prepare("SELECT rule_id FROM d2_external_tracker_preview_links WHERE reference_hash=? AND director_hash=? AND mode=?")
+    .bind(...key).first<{rule_id:string}>();
+  if(body.action==="link"&&link?.rule_id!==body.ruleId)
+    return {status:409,error:link?"A different preview rule is already linked. Refresh, remove the old preview link, then choose again.":"Saved reward rule not found."} as const;
+  if(body.action==="unlink"&&link)return {status:409,error:"A different preview link exists. Refresh and review it."} as const;
+  return {status:200,payoutsEnabled:false} as const;
 }
 
 export async function trackerStatus(env:TrackerEnv,instance?:string){
@@ -258,7 +303,7 @@ export async function trackerStatus(env:TrackerEnv,instance?:string){
   // Sort by actual activity time so newly played reports stay visible during
   // a historical backfill. Owner can inspect any indexed PGCR by its ID.
   const recentQuery=env.DB.prepare(`SELECT e.membership,e.instance,e.period,e.activity_name,e.mode,e.tier,e.completed,e.fresh,e.received_at,
-    e.reference_hash,e.director_hash,(e.period<e.eligible_from) AS historical,
+    e.reference_hash,e.director_hash,(e.period<e.eligible_from) AS historical,p.rule_id AS preview_rule_id,
     r.id AS rule_id,r.name AS rule_name,r.difficulty,r.category,r.activity_id,r.multiplier,r.rolls,r.fresh AS requires_fresh,
     CASE WHEN e.period<e.eligible_from THEN 'history_only'
       WHEN e.completed<>1 THEN 'incomplete'
@@ -270,10 +315,13 @@ export async function trackerStatus(env:TrackerEnv,instance?:string){
     FROM d2_external_tracker_evidence e
     LEFT JOIN d2_grouped_reward_signatures s ON s.reference_hash=e.reference_hash AND s.director_hash=e.director_hash AND s.mode=e.mode AND s.tier=e.tier
     LEFT JOIN d2_grouped_reward_rules r ON r.id=s.rule_id
+    LEFT JOIN d2_external_tracker_preview_links p ON e.tier IS NULL AND p.reference_hash=e.reference_hash AND p.director_hash=e.director_hash AND p.mode=e.mode
     ${instance?"WHERE e.instance=?":""}
     ORDER BY e.period DESC,e.received_at DESC,e.instance DESC LIMIT 30`);
   const recent=await (instance?recentQuery.bind(instance):recentQuery).all<RecentEvidence>();
-  const [possible,settings]=await Promise.all([candidateRules(env.DB,recent.results),savedSettingsByName(env.DB,recent.results)]);
+  const [possible,configuredRules]=await Promise.all([candidateRules(env.DB,recent.results),configuredTrackerRules(env.DB)]);
+  const settings=savedSettingsByName(configuredRules,recent.results);
+  const byRule=new Map(configuredRules.map(rule=>[rule.rule_id,rule]));
   const evidence=recent.results.map(r=>{
     const group=possible.get(activityKey(r));
     const exact=r.rule_id!==null;
@@ -283,8 +331,8 @@ export async function trackerStatus(env:TrackerEnv,instance?:string){
     const candidates=pair.length?pair:related;
     const candidateIds=new Set(candidates.map(c=>c.rule_id));
     const saved_settings=exact?[]:(settings.get(normalizedActivityName(r.activity_name))??[]).filter(rule=>!candidateIds.has(rule.rule_id));
-    return {...r,match_status,candidates,saved_settings,target_name:targetName(r.category,r.activity_id)};
+    return {...r,match_status,candidates,saved_settings,manual_preview:r.preview_rule_id?byRule.get(r.preview_rule_id)??null:null,target_name:targetName(r.category,r.activity_id)};
   });
   return {configured:!!env.DESTINY_TRACKER_TOKEN&&env.DESTINY_TRACKER_TOKEN.length>=32,
-    externalOnly:env.DESTINY_TRACKER_EXTERNAL==="1",payoutsEnabled:false,accounts:accounts.results,recent:evidence};
+    externalOnly:env.DESTINY_TRACKER_EXTERNAL==="1",payoutsEnabled:false,previewLinksEnabled:true,previewRules:configuredRules,accounts:accounts.results,recent:evidence};
 }

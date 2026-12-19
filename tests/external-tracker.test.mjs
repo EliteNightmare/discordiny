@@ -226,3 +226,68 @@ test("saved rewards for a draft or new activity signature appear without claimin
  assert.equal(lookup.recent[0].saved_settings.find(s=>s.rule_id==="draft").multiplier,1.5);
  sql.close();access.close();
 });
+
+test("owner-only missing-tier PGCR preview link uses exact identifiers and never becomes eligibility",async()=>{
+ const hook=registerHooks({resolve(specifier,context,next){
+  if(specifier==="./game/external-tracker"&&context.parentURL?.includes("/worker/tracker.routes"))return next(specifier+".ts",context);
+  return next(specifier,context);
+ }});
+ const {registerTrackerOwnerRoutes}=await import("../src/worker/tracker.routes.ts");
+ hook.deregister();
+ const {Hono}=await import("hono");
+ const {env,sql,access}=fixture();
+ const a=(await eligibleTrackerAccounts(env)).find(a=>a.membership_type===3);
+ await ensureRules(env.DB);
+ const rule="a1234567-0000-4000-8000-000000000001",other="a1234567-0000-4000-8000-000000000002";
+ sql.prepare("INSERT INTO d2_grouped_reward_rules VALUES(?,?,?,?,?,?,?,?,?)").run(rule,"Prophecy","Standard","dungeon","proph",1.5,2,1,"today");
+ sql.prepare("INSERT INTO d2_grouped_reward_rules VALUES(?,?,?,?,?,?,?,?,?)").run(other,"Prophecy","Master","dungeon","proph",2,3,1,"today");
+ const e={membership:a.membership,version:a.version,instance:"17316495550",character:"55555",period:"2025-01-01T00:00:00.000Z",
+ completed:true,fresh:true,reference_hash:"1077850348",director_hash:"1077850348",mode:82,tier:null,display_mode:82,outcome:null,name_hash:"1077850348",activity_name:"Prophecy"};
+ const reports=[e,{...e,instance:"17316467352",period:new Date(Date.now()+1000).toISOString()},
+  {...e,instance:"17316453256",tier:2},{...e,instance:"17316495551",mode:4},
+  {...e,instance:"17316495552",director_hash:"123"},{...e,instance:"17316495553",reference_hash:"0",director_hash:"0",name_hash:null,activity_name:null}];
+ assert.ok(reports.every(parseEvidence));
+ assert.equal((await ingestTracker(env,reports,[])).accepted.length,reports.length);
+ const app=new Hono();registerTrackerOwnerRoutes(app,r=>r.headers.get("X-Test-Owner")==="yes");
+ const url="https://beta.discordiny.com/api/dev/destiny-tracker/";
+ const body={action:"link",membership:e.membership,instance:e.instance,ruleId:rule};
+ const request=(data,bindings=env,owner=true)=>app.request(url+"preview-link",{method:"POST",headers:{"Content-Type":"application/json",...(owner?{"X-Test-Owner":"yes"}:{Authorization:"Bearer "+env.DESTINY_TRACKER_TOKEN})},body:JSON.stringify(data)},bindings);
+ assert.equal((await request(body,env,false)).status,403);
+ assert.equal((await request(body,{...env,DISCORDINY_ENV:"production"})).status,403);
+ assert.equal((await request({...body,instance:"99999"})).status,404);
+ assert.equal((await request({...body,instance:"17316495553"})).status,409);
+ assert.equal((await request({...body,instance:"17316453256"})).status,409);
+ assert.equal((await request({...body,ruleId:"00000000-0000-4000-8000-000000000000"})).status,409);
+ assert.equal((await request(body)).status,200);
+ assert.equal((await request(body)).status,200);
+ assert.equal((await request({...body,ruleId:other})).status,409);
+ assert.equal((await request({...body,action:"unlink",ruleId:other})).status,409);
+ assert.equal((await app.request(url+"status",{},env)).status,403);
+ assert.equal((await app.request(url+"status?instance=invalid",{headers:{"X-Test-Owner":"yes"}},env)).status,400);
+ const response=await app.request(url+"status",{headers:{"X-Test-Owner":"yes"}},env);
+ assert.equal(response.status,200);
+ assert.equal(response.headers.get("Cache-Control"),"no-store");
+ const preview=await response.json();
+ assert.equal(preview.previewLinksEnabled,true);
+ assert.equal(preview.previewRules.length,2);
+ const byId=new Map(preview.recent.map(r=>[r.instance,r]));
+ assert.equal(byId.get(e.instance).manual_preview.rule_id,rule);
+ assert.equal(byId.get(e.instance).manual_preview.rolls,2);
+ assert.equal(byId.get(e.instance).review,"history_only");
+ const recent=byId.get("17316467352");
+ assert.equal(recent.manual_preview.rule_id,rule);
+ assert.equal(recent.review,"unknown_difficulty");
+ assert.equal(recent.rule_id,null);
+ for(const id of ["17316453256","17316495551","17316495552","17316495553"])assert.equal(byId.get(id).manual_preview,null);
+ assert.equal(preview.payoutsEnabled,false);
+ assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM d2_grouped_reward_signatures").get().n,0);
+ assert.equal((await request({...body,action:"unlink"})).status,200);
+ assert.equal((await trackerStatus(env,e.instance)).recent[0].manual_preview,null);
+ assert.equal((await request(body)).status,200);
+ sql.prepare("UPDATE d2_grouped_reward_rules SET multiplier=? WHERE id=?").run(4,rule);
+ assert.equal((await trackerStatus(env,e.instance)).recent[0].manual_preview.multiplier,4);
+ sql.prepare("DELETE FROM d2_grouped_reward_rules WHERE id=?").run(rule);
+ assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM d2_external_tracker_preview_links").get().n,0);
+ assert.equal((await trackerStatus(env,e.instance)).recent[0].manual_preview,null);
+ sql.close();access.close();
+});

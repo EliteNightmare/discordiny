@@ -12,8 +12,8 @@ declare global {
 }
 
 import { Hono } from "hono";
-import { registerTrackerRoutes } from "./tracker.routes";
-import { ensureTrackerTables, trackerStatus } from "./game/external-tracker";
+import { registerTrackerRoutes, registerTrackerOwnerRoutes } from "./tracker.routes";
+import { ensureTrackerTables } from "./game/external-tracker";
 import { globalChecklistTables, readGlobalDetections, findGlobalDetection, commitGlobalScan, readGlobalVariants, pgcrDifficulty, type GlobalDetection } from "./bungie-detections";
 import { readWeaponSummary } from "./game/weapon-summary";
 import { sourceWeaponCatalog, allWeaponCatalog } from "./game/weapon-catalog";
@@ -135,13 +135,7 @@ app.use("/api/*", async (c, next) => {
 
 
 registerTrackerRoutes(app);
-app.get("/api/dev/destiny-tracker/status",async c=>{
-  if(c.env.DISCORDINY_ENV!=="beta"||!betaOwnerRequests.has(c.req.raw))return c.json({error:"Developer access required"},403);
-  c.header("Cache-Control","no-store");
-  const instance=c.req.query("instance");
-  if(instance!==undefined&&!/^[1-9]\d{0,19}$/.test(instance))return c.json({error:"Enter a valid PGCR ID"},400);
-  return c.json(await trackerStatus(c.env,instance));
-});
+registerTrackerOwnerRoutes(app,request=>betaOwnerRequests.has(request));
 
 /* Read-only Armory assets from the shared R2 binding. */
 app.get("/api/game/armory/icons", async c => {

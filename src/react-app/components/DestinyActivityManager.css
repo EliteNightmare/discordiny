@@ -70,3 +70,7 @@
 .destiny-tracker-reward-values{display:flex;flex-wrap:wrap;gap:6px 16px}
 .destiny-tracker-reward-values b{color:#e5edf8}
 .destiny-tracker-evidence .destiny-advanced{margin-top:8px}
+.destiny-tracker-preview-link{background:#101922;border:1px solid #35485b;border-radius:6px;margin-top:12px}
+.destiny-tracker-preview-link summary{font-weight:600;color:#c2d8ed}
+.destiny-tracker-preview-link .destiny-link-fields{margin:8px 0}
+.destiny-tracker-preview-link select{width:100%;max-width:100%}
