@@ -1,5 +1,6 @@
 import { getWeaponImage } from "../lib/weaponIcons";
 import { getDestinationBanner as findDestinationImage } from "../lib/destinationBanners";
+import { getEndgameBanner } from "../lib/endgameBanners";
 import { createPortal } from "react-dom";
 import { groupFeedEvents } from "../lib/groupFeedEvents";
 import FeedWeaponIcon from "../components/FeedWeaponIcon";
@@ -221,15 +222,6 @@ const generalImages = import.meta.glob(
   },
 ) as Record<string, string>;
 
-const activityBanners = import.meta.glob(
-  "../assets/activitybanners/*.png",
-  {
-    eager: true,
-    import: "default",
-    query: "?url",
-  },
-) as Record<string, string>;
-
 function findGeneralImage(
   filename: string,
 ): string | undefined {
@@ -370,25 +362,7 @@ function getVanguardBanner(activity: Activity | null): string | undefined {
 function getActivityBanner(
   activity: Activity | null,
 ): string | undefined {
-  if (
-    !activity?.weapon_source
-  ) {
-    return undefined;
-  }
-
-  const filename =
-    `${activity.weapon_source
-      .toLowerCase()}.png`;
-
-  return Object.entries(
-    activityBanners,
-  ).find(([path]) =>
-    path
-      .toLowerCase()
-      .endsWith(
-        `/activitybanners/${filename}`,
-      ),
-  )?.[1];
+  return getEndgameBanner(activity?.weapon_source);
 }
 
 function formatCooldownTime(

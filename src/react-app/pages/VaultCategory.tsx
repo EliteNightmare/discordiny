@@ -12,6 +12,7 @@ import {
   getVaultCategory,
 } from "../data/vaultCategories";
 
+import { getEndgameBanner } from "../lib/endgameBanners";
 import "./VaultCategory.css";
 
 type VaultCategoryProps = {
@@ -23,23 +24,6 @@ type VaultProfileResponse = {
   currencies: Record<string, number>;
   upgradeMaterials: Record<string, number>;
 };
-
-/*
- * Activity banners:
- *
- * src/react-app/assets/activitybanners/lw.png
- * src/react-app/assets/activitybanners/dsc.png
- * src/react-app/assets/activitybanners/vog.png
- * etc.
- */
-const activityBanners = import.meta.glob(
-  "../assets/activitybanners/*.png",
-  {
-    eager: true,
-    import: "default",
-    query: "?url",
-  },
-) as Record<string, string>;
 
 const generalImages = import.meta.glob(
   "../assets/general/*.png",
@@ -115,30 +99,7 @@ function findActivityBanner(
     }
   }
 
-  const desiredFilename =
-    `${normalizedSource}.png`;
-
-  for (
-    const [path, imageUrl]
-    of Object.entries(activityBanners)
-  ) {
-    const normalizedPath =
-      path.replace(/\\/g, "/");
-
-    const filename =
-      normalizedPath
-        .split("/")
-        .pop()
-        ?.toLowerCase();
-
-    if (
-      filename === desiredFilename
-    ) {
-      return imageUrl;
-    }
-  }
-
-  return null;
+  return getEndgameBanner(normalizedSource) ?? null;
 }
 
 function getActivityLabel(

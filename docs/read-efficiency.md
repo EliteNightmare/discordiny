@@ -34,3 +34,6 @@ Regression tests: `node --test tests/weapon-ownership.test.mjs tests/weapon-icon
 
 ## Live client refresh
 Global announcements on the Director and Profile refresh once a minute while visible and on tab return. The shared request cache coalesces duplicate reads; the Worker retains its existing 20-second public feed cache. Confirmed tracker loot invalidates the client's feed/profile snapshots and wakes the announcement refresh. The personal Beta loot inbox checks every 15 seconds while visible, and immediately after successful manual payout processing on the current page; no rewards are granted by the notification endpoint.
+
+## Endgame banners
+The 12 raid and 11 dungeon banner filenames are mapped by `src/react-app/lib/endgameBanners.ts` to `https://assets.discordiny.com/banners/raids/<source>.png` and `https://assets.discordiny.com/banners/dungeons/<source>.png`. The Director (including featured activities, directory and run views) and Vault category/collection views all use this mapping. Once the deployed R2 files have been verified, `src/react-app/assets/activitybanners/` can be removed entirely. Leave unrelated banners in `src/react-app/assets/general/` intact.

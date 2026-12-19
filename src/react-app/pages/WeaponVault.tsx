@@ -1,4 +1,5 @@
 import { findWeaponIcon, fallbackWeaponIconOnError } from "../lib/weaponIcons";
+import { getEndgameBanner } from "../lib/endgameBanners";
 import { createPortal } from "react-dom";
 
 import {
@@ -157,60 +158,6 @@ function getMasterworkPreview(
 }
 
 
-/*
- * Activity banners.
- *
- * Examples:
- *
- * ../assets/activitybanners/lw.png
- * ../assets/activitybanners/dsc.png
- * ../assets/activitybanners/vog.png
- */
-const activityBanners =
-  import.meta.glob(
-    "../assets/activitybanners/*.png",
-    {
-      eager: true,
-      import: "default",
-      query: "?url",
-    },
-  ) as Record<string, string>;
-
-function findActivityBanner(
-  source: string,
-): string | null {
-  const desiredFilename =
-    `${source.toLowerCase()}.png`;
-
-  for (
-    const [path, imageUrl]
-    of Object.entries(
-      activityBanners,
-    )
-  ) {
-    const normalizedPath =
-      path.replace(
-        /\\/g,
-        "/",
-      );
-
-    const filename =
-      normalizedPath
-        .split("/")
-        .pop()
-        ?.toLowerCase();
-
-    if (
-      filename ===
-      desiredFilename
-    ) {
-      return imageUrl;
-    }
-  }
-
-  return null;
-}
-
 export function WeaponTierControl({ tier, onChange }: { tier: WeaponTier; onChange: (tier: WeaponTier) => void }) {
   return (
     <div className={tier === "adept" ? "weapon-tier-switch weapon-tier-switch-adept" : "weapon-tier-switch"} role="group" aria-label="Weapon tier">
@@ -252,13 +199,7 @@ function WeaponVault({
     category?.name ??
     "Weapon Vault";
 
-  const activityBanner =
-    weaponSource
-      ? findActivityBanner(
-          weaponSource,
-        )
-      : null;
-
+  const activityBanner = getEndgameBanner(weaponSource);
 
   const [weapons, setWeapons] =
     useState<WeaponData[]>(
