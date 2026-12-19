@@ -6,8 +6,7 @@ import { difficultyOptions } from "../lib/destinyDifficulty";
 import "./DestinyActivityManager.css";
 import DestinyTrackerStatus, {type TrackerActivitySeed} from "./DestinyTrackerStatus";
 
-type Category="infiltration"|"showdown"|"crawl"|"dungeon"|"raid"|"daily_showdown";
-const LABELS:Record<Category,string>={infiltration:"Infiltration",showdown:"Showdown",crawl:"Crawl",dungeon:"Dungeon",raid:"Raid",daily_showdown:"Daily Showdown"};
+import { DESTINY_LINK_LABELS as LABELS, opsCategoryForCatalogue, type LinkCategory as Category } from "../../shared/destiny-link-categories.ts";
 type Rewards={multiplier:number;rolls:number;fresh:boolean};
 type Rule=Rewards&{id:string;name:string;difficulty:string;category:Category;activityId:string|null;signatures:BungieSignature[]};
 type Legacy=Rewards&{hash:string;tier:number|null;name:string;bungie_category:string;category:Category;activity_id:string|null};
@@ -66,7 +65,7 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  const sameLink=existing.every(r=>r.category===existing[0]?.category&&r.activityId===existing[0]?.activityId);
  const selectedExisting=sameLink?existing:[];
  const seed=legacySeed&&legacyHash===legacySeed.hash?legacySeed:null;
- const category=selectedExisting[0]?.category??seed?.category??"";
+ const category=selectedExisting[0]?.category??seed?.category??opsCategoryForCatalogue(choice.category);
  const rows=selectedExisting.map(fromRule);
  const already=new Set(rows.flatMap(r=>r.signatures.map(keyOf)));
  const allowed=new Set(rows.map(r=>r.id));
@@ -145,7 +144,7 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  <button type="button" aria-pressed={tab==="legacy"} onClick={()=>chooseTab("legacy")} disabled={busy}>Legacy review ({config.legacyMappings.length})</button>
  <button type="button" aria-pressed={tab==="tracker"} onClick={()=>chooseTab("tracker")} disabled={busy}>Python tracker</button>
  </nav>
- {tab==="tracker"?<DestinyTrackerStatus onReviewRule={name=>{chooseTab("saved");setSavedCategory("all");setSearch(name);}} onConfigureActivity={configureFromTracker} onRulesChanged={refreshTrackerRules}/>:<p className="destiny-link-muted">Choose an activity once, then set the rewards for its individual difficulties. Vanguard and Exploration are deferred.</p>}
+ {tab==="tracker"?<DestinyTrackerStatus onReviewRule={name=>{chooseTab("saved");setSavedCategory("all");setSearch(name);}} onConfigureActivity={configureFromTracker} onRulesChanged={refreshTrackerRules}/>:<p className="destiny-link-muted">Choose an activity once, then set the rewards for its individual difficulties. Exploration is deferred.</p>}
  {draft&&tab!=="tracker"&&<section ref={editor} className="destiny-link-editor" aria-label="Configure activity and difficulty rewards">
  <h3>{draft.name||"Configure activity"}</h3>
  <div className="destiny-link-fields">

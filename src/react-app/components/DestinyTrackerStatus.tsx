@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { DESTINY_LINK_LABELS } from "../../shared/destiny-link-categories.ts";
 
 type RulePreview={
   rule_id:string;rule_name:string;difficulty:string;category:string;activity_id:string|null;target_name:string|null;
@@ -21,7 +22,7 @@ const labels:Record<string,string> = {
   history_only:"Historical · no payout", incomplete:"Incomplete", unknown_difficulty:"Unknown difficulty · review required",unmapped:"No matching rule",
   difficulty_conflict:"Difficulty conflict · review required",fresh_unknown:"Fresh start unverified",checkpoint:"Checkpoint · rejected",eligible_preview:"Eligible preview · no payout",
 };
-const categories:Record<string,string>={infiltration:"Infiltration",showdown:"Showdown",crawl:"Crawl",dungeon:"Dungeon",raid:"Raid",daily_showdown:"Daily Showdown"};
+const categories:Record<string,string>=DESTINY_LINK_LABELS;
 const timestamp=(value:number|string|null)=>value?new Date(value).toLocaleString():"Pending";
 function RewardPreview({rule}:{rule:Pick<RulePreview,"rule_name"|"difficulty"|"category"|"activity_id"|"target_name"|"multiplier"|"rolls"|"requires_fresh"|"tiers">}){
   return <div className="destiny-tracker-rule">

@@ -77,6 +77,14 @@ Recent evidence is ordered by activity time. Enter a PGCR ID to find an older
 indexed report. Exact matches show the saved reward multiplier, weapon roll
 attempts, target and fresh-run requirement, even on historical reports.
 
+Solo Ops, Fireteam Ops and Arena Ops are available as Discordiny activity types
+in **Activity groups** and when configuring a PGCR from **Python tracker**.
+Choose the relevant existing Discordiny activity or the general category
+(shared weapon pool), then set each difficulty's rewards. Catalogue groups
+explicitly classified as those three Ops types will preselect the corresponding
+category; reports with generic modes still require the owner's selection.
+The tracker already collects all modes, so no local Python update is required.
+
 The dry-run matching order is:
 
 1. Identify any reported tier 6–11 using the owner-confirmed PGCR tier

@@ -568,3 +568,53 @@ test("all six mapped tiers select only the correct group's saved rewards without
  assert.equal(sql.prepare("SELECT rule_id FROM d2_grouped_reward_signatures").get().rule_id,"mapped2");
  sql.close();access.close();
 });
+
+test("Solo, Fireteam and Arena Ops can save and preview difficulty rewards from stored PGCRs",async()=>{
+ const {env,sql,access}=fixture();
+ const a=(await eligibleTrackerAccounts(env)).find(a=>a.membership_type===3);
+ const {parseRule,saveGroupedRules,readGroupedRules}=await import("../src/worker/game/destiny-rules.ts");
+ const examples=[
+  {category:"solo_ops",activityId:"solo_ops_k1_logistics",name:"K1 Logistics",tier:6,difficulty:"Standard",mode:3,multiplier:2,rolls:1},
+  {category:"fireteam_ops",activityId:"fireteam_ops_the_lightblade",name:"The Lightblade",tier:9,difficulty:"Master",mode:3,multiplier:3,rolls:2},
+  {category:"arena_ops",activityId:"arena_ops_ketchcrash",name:"Ketchcrash",tier:11,difficulty:"Ultimate",mode:0,multiplier:4,rolls:3},
+ ];
+ const samples=examples.flatMap((e,i)=>{
+  const hash=String(1000+i);
+  const base={membership:a.membership,version:a.version,character:"55555",period:new Date(Date.now()+1000).toISOString(),
+    completed:true,fresh:true,reference_hash:hash,director_hash:hash,name_hash:hash,activity_name:e.name+": Customize",mode:e.mode,display_mode:e.mode,tier:e.tier,outcome:null};
+  return [{...base,instance:String(81000+i)},{...base,instance:String(81010+i),reference_hash:String(2000+i),director_hash:String(2000+i),name_hash:String(2000+i)}];
+ });
+ assert.ok(samples.every(parseEvidence));
+ assert.equal((await ingestTracker(env,samples,[])).accepted.length,samples.length);
+ for(const [i,e] of examples.entries()){
+  const {tier,mode,...rule}=e,hash=String(1000+i);
+  const signature={reference_hash:hash,director_hash:hash,mode,tier};
+  const parsed=parseRule({...rule,id:null,fresh:false,signatures:[signature]});
+  assert.ok(parsed);
+  assert.ok(parseRule({...rule,id:null,activityId:null,fresh:false,signatures:[]}));
+  assert.equal(parseRule({...rule,id:null,category:"raid",fresh:false,signatures:[signature]}),null);
+  await saveGroupedRules(env.DB,[parsed]);
+ }
+ const config=await readGroupedRules(env.DB);
+ assert.equal(config.rules.length,3);
+ assert.equal(config.payoutsEnabled,false);
+ const {recent,payoutsEnabled}=await trackerStatus(env);
+ assert.equal(payoutsEnabled,false);
+ for(const [i,e] of examples.entries()){
+  const exact=recent.find(r=>r.instance===String(81000+i));
+  const other=recent.find(r=>r.instance===String(81010+i));
+  assert.equal(exact.match_status,"exact");
+  assert.equal(exact.review,"eligible_preview");
+  assert.equal(exact.category,e.category);
+  assert.equal(exact.target_name,e.name);
+  assert.equal(exact.detected_difficulty,e.difficulty);
+  assert.equal(exact.multiplier,e.multiplier);
+  assert.equal(exact.rolls,e.rolls);
+  assert.equal(other.match_status,"mapped_tier");
+  assert.equal(other.automatic_preview.category,e.category);
+  assert.equal(other.automatic_preview.target_name,e.name);
+  assert.equal(other.automatic_preview.multiplier,e.multiplier);
+  assert.equal(other.review,"unmapped");
+ }
+ sql.close();access.close();
+});

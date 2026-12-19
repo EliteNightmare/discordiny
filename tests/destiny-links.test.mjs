@@ -84,3 +84,28 @@ test("migration preserves existing mappings and per-category settings once; expl
   db=adapter(sql);assert.equal((await readDestinyLinks(db)).mappings.length,1);
   sql.close();
 });
+
+test("all Ops categories expose their existing activity targets and shared-pool defaults",async()=>{
+  const {ACTIVITIES}=await import("../src/worker/game/activities.ts");
+  const {DESTINY_LINK_LABELS,opsCategoryForCatalogue}=await import("../src/shared/destiny-link-categories.ts");
+  for(const [category,label,source] of [["solo_ops","Solo Ops","strike"],["fireteam_ops","Fireteam Ops","nf"],["arena_ops","Arena Ops","gm"]]){
+    assert.equal(isLinkCategory(category),true);
+    assert.equal(DESTINY_LINK_LABELS[category],label);
+    assert.equal(opsCategoryForCatalogue(label),category);
+    assert.deepEqual(LINK_TARGETS[category],Object.entries(ACTIVITIES[category]).map(([id,a])=>({id,name:a.name,source:a.weapon_source})));
+    assert.ok(LINK_TARGETS[category].length>0);
+    for(const target of LINK_TARGETS[category]){
+      assert.equal(target.source,source);
+      assert.equal(validTarget(category,target.id),true);
+      assert.equal(validTarget("raid",target.id),false);
+    }
+    assert.equal(validTarget(category,null),true);
+    assert.deepEqual(defaultRewards(category),{multiplier:1,rolls:1,fresh:false});
+    assert.equal(validRewards({category,...defaultRewards(category)}),true);
+  }
+  assert.equal(opsCategoryForCatalogue("Misc"),"");
+  assert.equal(opsCategoryForCatalogue("Pinnacle Ops"),"");
+  assert.equal(validTarget("solo_ops",LINK_TARGETS.fireteam_ops[0].id),false);
+  assert.equal(validTarget("arena_ops",LINK_TARGETS.solo_ops[0].id),false);
+  assert.equal(isLinkCategory("exploration"),false);
+});

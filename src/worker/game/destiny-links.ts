@@ -1,7 +1,7 @@
 import { ACTIVITIES } from "./activities";
 
-export const DESTINY_LINK_CATEGORIES = ["infiltration", "showdown", "crawl", "dungeon", "raid", "daily_showdown"] as const;
-export type LinkCategory = typeof DESTINY_LINK_CATEGORIES[number];
+import { DESTINY_LINK_CATEGORIES, type LinkCategory } from "../../shared/destiny-link-categories.ts";
+export { DESTINY_LINK_CATEGORIES, type LinkCategory };
 
 type Target = { id: string; name: string; source: string };
 const targets = (pool: Record<string, {name:string;weapon_source:string}>): Target[] =>
@@ -14,6 +14,9 @@ export const LINK_TARGETS: Record<LinkCategory, Target[]> = {
   dungeon: targets({...ACTIVITIES.dungeons,...ACTIVITIES.daily.dungeons}),
   raid: targets({...ACTIVITIES.raids,...ACTIVITIES.daily.raids}),
   daily_showdown: targets(ACTIVITIES.daily.showdowns),
+  solo_ops: targets(ACTIVITIES.solo_ops),
+  fireteam_ops: targets(ACTIVITIES.fireteam_ops),
+  arena_ops: targets(ACTIVITIES.arena_ops),
 };
 
 export function isLinkCategory(value: unknown): value is LinkCategory {
