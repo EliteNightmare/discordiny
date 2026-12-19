@@ -1,9 +1,10 @@
 import { getWeaponImage } from "../lib/weaponIcons";
+import { getDestinationBanner as findDestinationImage } from "../lib/destinationBanners";
 import { createPortal } from "react-dom";
 import { groupFeedEvents } from "../lib/groupFeedEvents";
 import FeedWeaponIcon from "../components/FeedWeaponIcon";
 import { fetchProfileSnapshot, invalidateProfileSnapshot } from "../lib/profileRequest";
-import { fetchGlobalActivityFeed } from "../lib/globalFeedRequest";
+import { fetchGlobalActivityFeed, subscribeGlobalFeedRefresh } from "../lib/globalFeedRequest";
 import {
   useCallback,
   useEffect,
@@ -38,7 +39,6 @@ type Rotation = {
 type ActivitiesResponse = {
   authenticated: boolean;
   serverTime: number;
-  canSetExplorationTimer?: boolean;
   canManageDestinyLinks?: boolean;
   activeEndgame?: {id:string;startedAt:number}|null;
   featuredEndgame?: { raids: Activity[]; dungeons: Activity[]; remainingSeconds: number };
@@ -229,23 +229,6 @@ const activityBanners = import.meta.glob(
     query: "?url",
   },
 ) as Record<string, string>;
-
-function normalizeAssetName(
-  value: string,
-) {
-  return value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
-}
-
-function findDestinationImage(
-  destination: string,
-): string {
-  return `/destinations/${normalizeAssetName(
-    destination,
-  )}.png`;
-}
 
 function findGeneralImage(
   filename: string,
@@ -883,8 +866,6 @@ export default function Activities() {
     setExploreElapsed,
   ] = useState(0);
   
-  const [savingClaimTimer, setSavingClaimTimer] = useState(false);
-  const [claimTimerError, setClaimTimerError] = useState('');
   const [directoryKind, setDirectoryKind] = useState<'raids' | 'dungeons' | null>(null);
   const [cacheBusy,setCacheBusy] = useState(false);
   const [openingCache,setOpeningCache] = useState("");
@@ -1159,10 +1140,10 @@ export default function Activities() {
   }, [loadActivities]);
 
   useEffect(() => {
-    const refresh = () => { void loadActivities(); void loadGlobalActivityFeed(); };
+    const refresh = () => { void loadActivities(); };
     window.addEventListener("discordiny-tracker-loot",refresh);
     return () => window.removeEventListener("discordiny-tracker-loot",refresh);
-  },[loadActivities,loadGlobalActivityFeed]);
+  },[loadActivities]);
 
   useEffect(() => {
     const onVisible = () => {
@@ -1178,48 +1159,10 @@ export default function Activities() {
   }, [loadActivities]);
 
   useEffect(() => {
-    void loadGlobalActivityFeed();
-
-    const refreshInterval =
-      window.setInterval(
-        () => {
-          if (document.visibilityState === "visible") {
-            void loadGlobalActivityFeed();
-          }
-        },
-        60000,
-      );
-
-    const clockInterval =
-      window.setInterval(
-        () => {
-          setFeedClock(
-            Date.now(),
-          );
-        },
-        30000,
-      );
-
-    const onVisible = () => {
-      if (document.visibilityState === "visible") {
-        void loadGlobalActivityFeed();
-      }
-    };
-    document.addEventListener("visibilitychange", onVisible);
-
-    return () => {
-      document.removeEventListener("visibilitychange", onVisible);
-      window.clearInterval(
-        refreshInterval,
-      );
-
-      window.clearInterval(
-        clockInterval,
-      );
-    };
-  }, [
-    loadGlobalActivityFeed,
-  ]);
+    const stop = subscribeGlobalFeedRefresh(() => void loadGlobalActivityFeed());
+    const clockInterval = window.setInterval(() => setFeedClock(Date.now()), 30000);
+    return () => { stop(); window.clearInterval(clockInterval); };
+  }, [loadGlobalActivityFeed]);
 
   useEffect(() => {
     const main =
@@ -1737,41 +1680,6 @@ export default function Activities() {
       .explore
       .maxSeconds;
 
-  async function saveClaimTimer() {
-    if (!data?.canSetExplorationTimer || savingClaimTimer) return;
-    setSavingClaimTimer(true);
-    setClaimTimerError("");
-    try {
-      const elapsedSeconds = 24 * 3600;
-      const response = await fetch("/api/game/explore/set-max-timer", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ elapsedSeconds }),
-      });
-      const result = await response.json() as { success?: boolean; elapsedSeconds?: number; error?: string };
-      if (!response.ok || !result.success) throw new Error(result.error || "Unable to update timer.");
-      const saved = result.elapsedSeconds ?? elapsedSeconds;
-      loadedAtRef.current = Date.now();
-      setClock(0);
-      setExploreElapsed(saved);
-      setData(previous => previous ? {
-        ...previous,
-        player: { ...previous.player, explore: {
-          ...previous.player.explore,
-          elapsedSeconds: saved,
-          lastClaim: Math.floor(Date.now() / 1000) - saved,
-          percentage: saved / 86400 * 100,
-          capped: saved >= 86400,
-        } },
-      } : previous);
-    } catch (error) {
-      setClaimTimerError(error instanceof Error ? error.message : "Unable to update timer.");
-    } finally {
-      setSavingClaimTimer(false);
-    }
-  }
-
   const explorePercentage =
     Math.min(
       100,
@@ -1896,14 +1804,8 @@ export default function Activities() {
 
       <main className="activities-page">
         <div className="activities-container">
-          <div className="activities-layout">
-            <div
-              className="activities-main"
-              ref={
-                activitiesMainRef
-              }
-            >
-              <header className="activities-header">
+              <header className="activities-header director-header">
+                <div className="director-title-block">
                 <span className="activities-eyebrow">
                   ACTIVITIES
                 </span>
@@ -1917,7 +1819,35 @@ export default function Activities() {
                 </p>
                 {data.canManageDestinyLinks && <button className="destiny-link-entry" type="button" onClick={()=>setDestinyManagerOpen(true)}>Destiny 2 Activity Linking</button>}
                 {data.canManageDestinyLinks && destinyManagerOpen && <DestinyActivityManager onClose={()=>setDestinyManagerOpen(false)}/>}
+                </div>
+                {data.pinnacleCaches && <section className="director-pinnacle-caches" aria-label="Pinnacle Caches">
+                  <div className="director-cache-heading"><h2>Pinnacle Caches</h2><small>{formatRotationTime(Math.max(0,(data.featuredEndgame?.remainingSeconds ?? 0)-clock))}</small></div>
+                  {data.pinnacleCaches.map(cache => {
+                    const kind = cache.kind === "raid" ? "raids" : "dungeons";
+                    const ready = cache.completed.length >= 3;
+                    return <div className={`director-cache-card cache-${cache.kind}${cache.claimed?" cache-claimed":ready?" cache-ready":""}${openingCache===cache.kind+cache.day?" cache-opening":""}`} key={cache.kind+cache.day}>
+                      <div className="director-cache-hero"><img className="director-cache-icon" src={`/api/game/cache/icon?kind=${cache.kind}`} alt="" /><div><strong>{cache.kind === "raid" ? "Raid Cache" : "Dungeon Cache"}</strong><small>{cache.claimed?"REDEEMED":ready?"READY TO OPEN":"DAILY PINNACLE"}</small></div><b>{Math.min(3,cache.completed.length)}/3</b></div>
+                      <div className="director-cache-segments" aria-label={`${Math.min(3,cache.completed.length)} of 3 completed`}>{[0,1,2].map(n=><i key={n} className={n<cache.completed.length?"filled":""}/>)}</div>
+                      {cache.completed.slice(0,3).map(id=><small key={id}>✓ {data.endgameDirectory?.[kind].find(a=>a.id===id)?.name ?? id}</small>)}
+                      {!ready && <small>Complete {3-cache.completed.length} different {kind}</small>}
+                      <div className="cache-reward-preview"><span className="cache-leaf-amount"><CacheRewardIcon name="Lumia Leaves"/><b>{cache.kind==="raid"?500:250}</b></span>{(cache.kind==="raid"?["Spoils of Conquest","Glimmer","XP","Weapon"]:["Armor Plating","Synthweave","Glimmer","Weapon"]).map(name=><CacheRewardIcon key={name} name={name}/>)}</div>
+                      <button type="button" disabled={cache.claimed || cacheBusy} onClick={async()=>{if(!ready){setDirectoryKind(kind);return;}setCacheBusy(true);setOpeningCache(cache.kind+cache.day);setCacheMessage("");try{const response=await fetch("/api/game/pinnacle/claim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({day:cache.day,kind:cache.kind})});const result=await response.json() as {error?:string;leaves?:number;weapon?:string|null;materials?:Record<string,number>;xp?:number};if(!response.ok)throw new Error(result.error??"Claim failed");setCacheReveal({kind:cache.kind,leaves:result.leaves??0,weapon:result.weapon,materials:result.materials??{},xp:result.xp??0});invalidateProfileSnapshot();void loadActivities();}catch(e){setCacheMessage(e instanceof Error?e.message:"Claim failed");}finally{setCacheBusy(false);setOpeningCache("");}}}>{cache.claimed?"CLAIMED":openingCache===cache.kind+cache.day?"OPENING…":ready?"OPEN CACHE":"VIEW ACTIVITIES"}</button>
+                    </div>;
+                  })}
+                  {Array.from({length:Math.max(0,4-data.pinnacleCaches.length)},(_,index)=><div className="director-cache-reserved" key={index} aria-hidden="true"/>)}
+                  <button type="button" className="director-weekly-caches" disabled title="Weekly caches are not available yet">Weekly caches</button>
+                  {cacheMessage && <small role="status" className="director-cache-message">{cacheMessage}</small>}
+                  {cacheReveal && createPortal(<dialog className="director-cache-reveal-toplayer" ref={node=>{if(node&&!node.open)node.showModal();}} onCancel={e=>{e.preventDefault();setCacheReveal(null);}} onClick={e=>{if(e.target===e.currentTarget)setCacheReveal(null);}}><section role="dialog" aria-modal="true" aria-label="Cache rewards" className={`director-cache-reveal cache-${cacheReveal.kind}`} onClick={e=>e.stopPropagation()}><img className="director-cache-icon" src={`/api/game/cache/icon?kind=${cacheReveal.kind}`} alt=""/><h2>PINNACLE CACHE OPENED</h2><strong>{cacheReveal.leaves.toLocaleString()} Lumia Leaves</strong>{cacheReveal.weapon?<div className="director-cache-reveal-weapon"><FeedWeaponIcon name={cacheReveal.weapon} adept={false} image={getWeaponImage(cacheReveal.weapon)}/><small>New weapon acquired</small></div>:<small>Collection complete · bonus Lumia Leaves</small>}<div className="cache-reward-preview cache-reward-actual">{Object.entries({...cacheReveal.materials,...(cacheReveal.xp?{XP:cacheReveal.xp}:{})}).map(([name,amount])=><span key={name} className="cache-leaf-amount"><CacheRewardIcon name={name}/><b>{amount.toLocaleString()}</b></span>)}</div><button type="button" autoFocus onClick={()=>setCacheReveal(null)}>CONTINUE</button></section></dialog>,document.body)}
+                </section>}
               </header>
+          <div className="activities-layout">
+            <div
+              className="activities-main"
+              ref={
+                activitiesMainRef
+              }
+            >
+
 
 
               {/* EXPLORATION REWARDS + FISHING */}
@@ -2113,12 +2043,6 @@ export default function Activities() {
                   </div>
                 </div>
 
-                {data.canSetExplorationTimer && (
-                  <div className="exploration-admin-timer">
-                    <button type="button" onClick={() => void saveClaimTimer()} disabled={savingClaimTimer}>{savingClaimTimer ? "SAVING..." : "SET 24H"}</button>
-                    {claimTimerError && <p role="alert">{claimTimerError}</p>}
-                  </div>
-                )}
                 <div className="exploration-progress">
                   <div
                     className="exploration-progress-fill"
@@ -2575,23 +2499,6 @@ export default function Activities() {
               aria-label="Global announcements"
             >
               <div className="global-activity-feed-inner">
-                {data.pinnacleCaches && <section className="director-pinnacle-caches">
-                  <div className="director-cache-heading"><h2>Pinnacle Caches</h2><small>{formatRotationTime(Math.max(0,(data.featuredEndgame?.remainingSeconds ?? 0)-clock))}</small></div>
-                  {data.pinnacleCaches.map(cache => {
-                    const kind = cache.kind === "raid" ? "raids" : "dungeons";
-                    const ready = cache.completed.length >= 3;
-                    return <div className={`director-cache-card cache-${cache.kind}${cache.claimed?" cache-claimed":ready?" cache-ready":""}${openingCache===cache.kind+cache.day?" cache-opening":""}`} key={cache.kind+cache.day}>
-                      <div className="director-cache-hero"><img className="director-cache-icon" src={`/api/game/cache/icon?kind=${cache.kind}`} alt="" /><div><strong>{cache.kind === "raid" ? "Raid Cache" : "Dungeon Cache"}</strong><small>{cache.claimed?"REDEEMED":ready?"READY TO OPEN":"DAILY PINNACLE"}</small></div><b>{Math.min(3,cache.completed.length)}/3</b></div>
-                      <div className="director-cache-segments" aria-label={`${Math.min(3,cache.completed.length)} of 3 completed`}>{[0,1,2].map(n=><i key={n} className={n<cache.completed.length?"filled":""}/>)}</div>
-                      {cache.completed.slice(0,3).map(id=><small key={id}>✓ {data.endgameDirectory?.[kind].find(a=>a.id===id)?.name ?? id}</small>)}
-                      {!ready && <small>Complete {3-cache.completed.length} different {kind}</small>}
-                      <div className="cache-reward-preview"><span className="cache-leaf-amount"><CacheRewardIcon name="Lumia Leaves"/><b>{cache.kind==="raid"?500:250}</b></span>{(cache.kind==="raid"?["Spoils of Conquest","Glimmer","XP","Weapon"]:["Armor Plating","Synthweave","Glimmer","Weapon"]).map(name=><CacheRewardIcon key={name} name={name}/>)}</div>
-                      <button type="button" disabled={cache.claimed || cacheBusy} onClick={async()=>{if(!ready){setDirectoryKind(kind);return;}setCacheBusy(true);setOpeningCache(cache.kind+cache.day);setCacheMessage("");try{const response=await fetch("/api/game/pinnacle/claim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({day:cache.day,kind:cache.kind})});const result=await response.json() as {error?:string;leaves?:number;weapon?:string|null;materials?:Record<string,number>;xp?:number};if(!response.ok)throw new Error(result.error??"Claim failed");setCacheReveal({kind:cache.kind,leaves:result.leaves??0,weapon:result.weapon,materials:result.materials??{},xp:result.xp??0});invalidateProfileSnapshot();void loadActivities();}catch(e){setCacheMessage(e instanceof Error?e.message:"Claim failed");}finally{setCacheBusy(false);setOpeningCache("");}}}>{cache.claimed?"CLAIMED":openingCache===cache.kind+cache.day?"OPENING…":ready?"OPEN CACHE":"VIEW ACTIVITIES"}</button>
-                    </div>;
-                  })}
-                  {cacheMessage && <small role="status">{cacheMessage}</small>}
-                  {cacheReveal && createPortal(<dialog className="director-cache-reveal-toplayer" ref={node=>{if(node&&!node.open)node.showModal();}} onCancel={e=>{e.preventDefault();setCacheReveal(null);}} onClick={e=>{if(e.target===e.currentTarget)setCacheReveal(null);}}><section role="dialog" aria-modal="true" aria-label="Cache rewards" className={`director-cache-reveal cache-${cacheReveal.kind}`} onClick={e=>e.stopPropagation()}><img className="director-cache-icon" src={`/api/game/cache/icon?kind=${cacheReveal.kind}`} alt=""/><h2>PINNACLE CACHE OPENED</h2><strong>{cacheReveal.leaves.toLocaleString()} Lumia Leaves</strong>{cacheReveal.weapon?<div className="director-cache-reveal-weapon"><FeedWeaponIcon name={cacheReveal.weapon} adept={false} image={getWeaponImage(cacheReveal.weapon)}/><small>New weapon acquired</small></div>:<small>Collection complete · bonus Lumia Leaves</small>}<div className="cache-reward-preview cache-reward-actual">{Object.entries({...cacheReveal.materials,...(cacheReveal.xp?{XP:cacheReveal.xp}:{})}).map(([name,amount])=><span key={name} className="cache-leaf-amount"><CacheRewardIcon name={name}/><b>{amount.toLocaleString()}</b></span>)}</div><button type="button" autoFocus onClick={()=>setCacheReveal(null)}>CONTINUE</button></section></dialog>,document.body)}
-                </section>}
                 <div className="global-activity-feed-heading">
                   <span>
                     LIVE ANNOUNCEMENTS

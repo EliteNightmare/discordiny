@@ -5,6 +5,7 @@ import {invalidateProfileSnapshot} from "../lib/profileRequest";
 type PaidLoot={instance:string;name:string;difficulty:string;xp:number;materials:Record<string,number>;weapons:ActivityLootPayload["weapons"]};
 type LootBatch={lease:string|null;entries:PaidLoot[]};
 const endpoint="/api/game/tracker-loot";
+const LOOT_REFRESH_MS=15_000;
 async function request(body:Record<string,unknown>,signal?:AbortSignal){
   return fetch(endpoint,{method:"POST",credentials:"include",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal});
 }
@@ -16,8 +17,8 @@ export default function TrackerLootNotifications(){
   useEffect(()=>{
     let active=true,busy=false,lastPoll=0;
     const controller=new AbortController();
-    async function poll(){
-      if(!active||busy||document.visibilityState!=="visible"||Date.now()-lastPoll<5000)return;
+    async function poll(force=false){
+      if(!active||busy||document.visibilityState!=="visible"||(!force&&Date.now()-lastPoll<5000))return;
       busy=true;lastPoll=Date.now();
       let presenting=false;
       try{
@@ -42,17 +43,19 @@ export default function TrackerLootNotifications(){
         loot.source=batch.entries.length===1?"Destiny 2 · "+batch.entries[0].name+" · "+batch.entries[0].difficulty:"Destiny 2 · "+batch.entries.length+" verified activities";
         invalidateProfileSnapshot();
         window.dispatchEvent(new Event("discordiny-tracker-loot"));
-        presenting=true;
         showActivityLoot(loot,()=>void acknowledge());
+        presenting=true;
       }catch{/* offline or temporarily unavailable: retry automatically */}
       finally{if(!presenting)busy=false;}
     }
-    const timer=window.setInterval(()=>void poll(),30000);
+    const timer=window.setInterval(()=>void poll(),LOOT_REFRESH_MS);
     const initial=window.setTimeout(()=>void poll(),window.location.pathname==="/"?6000:500);
     const visible=()=>{if(document.visibilityState==="visible")void poll();};
+    const committed=()=>void poll(true);
     document.addEventListener("visibilitychange",visible);
     window.addEventListener("focus",visible);
-    return()=>{active=false;controller.abort();window.clearInterval(timer);window.clearTimeout(initial);document.removeEventListener("visibilitychange",visible);window.removeEventListener("focus",visible);};
+    window.addEventListener("discordiny-tracker-payout-committed",committed);
+    return()=>{active=false;controller.abort();window.clearInterval(timer);window.clearTimeout(initial);document.removeEventListener("visibilitychange",visible);window.removeEventListener("focus",visible);window.removeEventListener("discordiny-tracker-payout-committed",committed);};
   },[]);
   return null;
 }

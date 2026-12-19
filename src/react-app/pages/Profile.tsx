@@ -1,8 +1,9 @@
 import { getWeaponImage } from "../lib/weaponIcons";
+import { getDestinationBanner as destinationImage } from "../lib/destinationBanners";
 import { groupFeedEvents } from "../lib/groupFeedEvents";
 import FeedWeaponIcon from "../components/FeedWeaponIcon";
 import { fetchProfileSnapshot, invalidateProfileSnapshot } from "../lib/profileRequest";
-import { fetchGlobalActivityFeed } from "../lib/globalFeedRequest";
+import { fetchGlobalActivityFeed, subscribeGlobalFeedRefresh } from "../lib/globalFeedRequest";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import TopBar from "../components/TopBar";
 import "./Profile.css";
@@ -58,7 +59,6 @@ function formatFeedTime(createdAt:string, now:number):string {
 }
 const fmt=(value:number)=>Number(value||0).toLocaleString();
 const pretty=(s:string)=>s.replace(/[_-]/g," ").replace(/\b\w/g,c=>c.toUpperCase());
-const destinationImage=(name:string)=>`/destinations/${DESTINATIONS.find(d=>d[0].toLowerCase()===name.toLowerCase())?.[1]||"cosmodrome"}.png`;
 function Profile(){
   const [data,setData]=useState<ProfileResponse|null>(null);
   const [feed,setFeed]=useState<FeedEvent[]>([]);
@@ -103,12 +103,9 @@ function Profile(){
   },[]);
   useEffect(()=>{
     if(!data)return;
-    void loadGlobalActivityFeed();
-    const refresh=window.setInterval(()=>{if(document.visibilityState==="visible")void loadGlobalActivityFeed();},60000);
-    const onVisible=()=>{if(document.visibilityState==="visible")void loadGlobalActivityFeed();};
-    document.addEventListener("visibilitychange",onVisible);
+    const stop=subscribeGlobalFeedRefresh(()=>void loadGlobalActivityFeed());
     const clock=window.setInterval(()=>setFeedClock(Date.now()),30000);
-    return ()=>{document.removeEventListener("visibilitychange",onVisible);window.clearInterval(refresh);window.clearInterval(clock);};
+    return ()=>{stop();window.clearInterval(clock);};
   },[data?.user.id,loadGlobalActivityFeed]);
 
   useEffect(()=>{
@@ -167,7 +164,7 @@ function Profile(){
         <span className="travel-trigger-copy"><small>CURRENT DESTINATION</small><strong>{data.profile.zone}</strong><em>{travelOpen?"CLOSE DIRECTOR ↑":"SELECT DESTINATION ↓"}</em></span>
       </button>
       {travelOpen&&<div className="travel-director-menu"><div className="travel-destination-grid">{DESTINATIONS.map(([name,image])=><button key={name} type="button" className={`travel-destination-tile ${name==="Plaguelands"?"travel-destination-tile-siva":""} ${data.profile.zone===name?"travel-destination-tile-selected":""}`} onClick={()=>void travel(name)} disabled={traveling||data.profile.zone===name} aria-pressed={data.profile.zone===name}>
-        <span className="travel-tile-image" style={{backgroundImage:`linear-gradient(0deg,rgba(4,9,18,.9),rgba(4,9,18,.04)),url("/destinations/${image}.png")`}}/><span className="travel-tile-label">{name}</span>{data.profile.zone===name&&<span className="travel-tile-current">CURRENT</span>}
+        <span className="travel-tile-image" style={{backgroundImage:`linear-gradient(0deg,rgba(4,9,18,.9),rgba(4,9,18,.04)),url("${destinationImage(image)}")`}}/><span className="travel-tile-label">{name}</span>{data.profile.zone===name&&<span className="travel-tile-current">CURRENT</span>}
       </button>)}</div>
       <div className="travel-director-footer"><span>{traveling?"Traveling…":"Select a destination to travel immediately."}</span></div></div>}
     </section>

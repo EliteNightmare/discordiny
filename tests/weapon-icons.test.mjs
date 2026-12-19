@@ -27,3 +27,28 @@ test("maps exact case-sensitive repository icon paths to R2, preserving variants
   assert.equal(index.find("other","The Call"),undefined);
   assert.equal(index.findByName("Missing Weapon"),undefined);
 });
+
+test("remote-only manifest keeps exact weapon icon URLs when all migrated repository icons are removed",async()=>{
+  const {WEAPON_ICON_KEYS}=await import("../src/react-app/lib/weapon-icon-manifest.ts");
+  const index=createWeaponIconIndex({},WEAPON_ICON_KEYS);
+  assert.ok(WEAPON_ICON_KEYS.length>=570);
+  assert.equal(new Set(WEAPON_ICON_KEYS).size,WEAPON_ICON_KEYS.length);
+  assert.ok(WEAPON_ICON_KEYS.every(key=>!key.startsWith("elivagar/")));
+  for(const key of WEAPON_ICON_KEYS){
+    const parts=key.split("/");
+    const name=parts.at(-1).replace(/\.(?:png|jpe?g|webp)$/i,"");
+    const resolved=index.find(parts[0],name);
+    assert.ok(resolved,key);
+    assert.ok(resolved.startsWith("https://assets.discordiny.com/icons/weapons/"),key);
+  }
+  assert.equal(index.find("pale heart","The Call"),"https://assets.discordiny.com/icons/weapons/Pale%20Heart/The%20Call.png");
+  assert.equal(index.find("ce","Fang of Ir Yût (Adept)"),"https://assets.discordiny.com/icons/weapons/ce/Fang%20of%20Ir%20Y%C3%BBt%20%28Adept%29.png");
+  assert.equal(index.find("dsc","Trustee (Adept)"),"https://assets.discordiny.com/icons/weapons/dsc/Trustee%20%28Adept%29.jpg");
+  assert.equal(index.find("elivagar","Die In Vain"),undefined);
+  assert.equal(index.localFallback(index.find("pale heart","The Call")),undefined);
+  const local=index.find("pale heart","The Call");
+  const withFallback=createWeaponIconIndex({"../assets/icons/weapons/Pale Heart/The Call.png":"/assets/call.png","../assets/icons/weapons/elivagar/Die In Vain.png":"/assets/die.png"},WEAPON_ICON_KEYS);
+  assert.equal(withFallback.find("pale heart","The Call"),local);
+  assert.equal(withFallback.localFallback(local),"/assets/call.png");
+  assert.equal(withFallback.find("elivagar","Die In Vain"),"/assets/die.png");
+});

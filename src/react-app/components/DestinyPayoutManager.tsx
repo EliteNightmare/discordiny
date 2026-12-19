@@ -65,6 +65,7 @@ export default function DestinyPayoutManager(){
       if(body){
         const result=await request(process?"payouts":"payout-settings",body);
         if(process){
+          if(Number(result.paid)>0)window.dispatchEvent(new Event("discordiny-tracker-payout-committed"));
           const summary=result.processed+" report(s) checked · "+result.paid+" newly paid.";
           if(body.instance&&Array.isArray(result.checks)&&result.checks.length){
             const details=result.checks.map((check:{reason:string|null;ruleName:string|null;difficulty:string|null})=>

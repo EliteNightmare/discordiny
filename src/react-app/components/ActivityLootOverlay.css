@@ -1,3 +1,5 @@
+#discordiny-loot-hud-root[popover] {position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;overflow:visible;pointer-events:none;color:inherit;}
+#discordiny-loot-hud-root::backdrop {background:transparent;pointer-events:none;}
 .activity-loot-hud { position:fixed; inset:0; z-index:2500; pointer-events:none; color:#f0eee8; font-family:inherit; }
 .activity-loot-materials { position:absolute; right:clamp(14px,3vw,48px); top:clamp(70px,11vh,135px); display:grid; gap:7px; width:min(285px,40vw); }
 .activity-loot-material { display:flex; align-items:center; gap:12px; min-height:52px; padding:9px 12px; background:linear-gradient(90deg,rgba(28,35,45,.96),rgba(23,27,34,.83)); border-left:3px solid #7ea7b8; box-shadow:0 5px 22px #0007; animation:loot-material 4.7s both; }

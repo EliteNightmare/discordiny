@@ -32,6 +32,25 @@ function CountingAmount({amount}:{amount:number}) {
 }
 
 let root:Root|null = null;
+let hudHost:HTMLDivElement|null = null;
+
+// A manual popover puts the non-interactive HUD in the browser's top layer
+// rather than behind a native modal dialog, without dismissing or focusing it.
+function raiseLootHud() {
+  const host=hudHost;
+  if(!host||typeof host.showPopover!=="function")return;
+  try {
+    host.setAttribute("popover","manual");
+    if(host.matches(":popover-open"))host.hidePopover();
+    host.showPopover();
+  } catch {
+    // Keep the normal fixed-position HUD on browsers without usable popovers.
+    host.removeAttribute("popover");
+  }
+}
+function hideLootHud() {
+  try{if(hudHost?.matches(":popover-open"))hudHost.hidePopover();}catch{/* fallback HUD */}
+}
 let publish:((e:Entry)=>void)|null = null;
 const pending:Entry[] = [];
 let counter=0;
@@ -40,9 +59,11 @@ function enqueue(e:Entry) {
     const host=document.createElement("div");
     host.id="discordiny-loot-hud-root";
     document.body.appendChild(host);
+    hudHost=host;
     root=createRoot(host);
     root.render(<LootManager/>);
   }
+  raiseLootHud();
   if (publish) publish(e); else pending.push(e);
 }
 // Shared imperative entry point for asynchronous server-paid loot.
@@ -83,6 +104,20 @@ function LootManager() {
     if(pending.length){const waiting=[...pending];pending.length=0;waiting.forEach(e=>publish?.(e));}
     return ()=>{publish=null;};
   },[]);
+  const hasLoot=entries.length>0;
+  useEffect(()=>{
+    if(!hasLoot){hideLootHud();return;}
+    raiseLootHud();
+    let dialogs=Array.from(document.querySelectorAll("dialog[open]"));
+    const observer=new MutationObserver(()=>{
+      const next=Array.from(document.querySelectorAll("dialog[open]"));
+      if(next.length===dialogs.length&&next.every((dialog,index)=>dialog===dialogs[index]))return;
+      dialogs=next;
+      raiseLootHud();
+    });
+    observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:["open"]});
+    return ()=>observer.disconnect();
+  },[hasLoot]);
   return <div className="activity-loot-hud" aria-live="polite">
     <div className="activity-loot-batch-rail">
       {entries.map(e=><LootBatch key={e.id} entry={e} expire={()=>{

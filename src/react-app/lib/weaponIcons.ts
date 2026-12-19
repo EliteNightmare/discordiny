@@ -1,10 +1,12 @@
 import type { SyntheticEvent } from "react";
 import { createWeaponIconIndex } from "./weapon-icon-paths";
+import { WEAPON_ICON_KEYS } from "./weapon-icon-manifest";
 
-// One shared, build-time catalogue of exact filenames and local fallbacks.
-const icons = createWeaponIconIndex(import.meta.glob("../assets/icons/weapons/**/*.png", {
+// Exact R2 keys come from the retained manifest, not from local image discovery.
+// Remaining local images are optional one-time fallbacks; Elivagar stays local.
+const icons = createWeaponIconIndex(import.meta.glob("../assets/icons/weapons/**/*.{png,jpg,jpeg,webp}", {
   eager: true, import: "default", query: "?url",
-}) as Record<string, string>);
+}) as Record<string, string>, WEAPON_ICON_KEYS);
 
 export const findWeaponIcon = icons.find;
 export const getWeaponImage = icons.findByName;
