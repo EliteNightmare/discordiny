@@ -1,3 +1,4 @@
+import {difficultyForTier,difficultyMatchesTier} from "../../shared/destiny-tier.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import BungieApi, { bungieSignatureKey, type BungieGroupChoice, type BungieSignature } from "../pages/BungieApi";
@@ -76,7 +77,7 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  // Upgrade numeric-only old labels when their observed evidence has a single
  // explicit name. Never overwrite an owner's own chosen difficulty label.
  if(linked.length===1&&/^PGCR tier \d+$/i.test(linked[0].difficulty)&&linked[0].signatures.every(s=>suggestion.signatures.some(v=>keyOf(v)===keyOf(s))))linked[0].difficulty=suggestion.label;
- const target=rows.find(r=>r.difficulty.toLowerCase()===suggestion.label.toLowerCase());
+ const target=rows.find(r=>r.difficulty.toLowerCase()===suggestion.label.toLowerCase())??(suggestion.label==="Standard"&&suggestion.signatures.some(s=>s.tier===6)?rows.find(r=>r.difficulty.toLowerCase()==="normal"):undefined);
  const remaining=Math.max(0,60-rows.reduce((n,r)=>n+r.signatures.length,0));
  const accepted=signatures.length<=remaining?signatures:[];
  if(target){target.signatures=unique([...target.signatures,...accepted]);}
@@ -122,7 +123,7 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
    const rows=existing.map(fromRule);
    const used=rows.some(r=>r.signatures.some(s=>keyOf(s)===keyOf(signature)));
    if(!used){
-     const named=seed.difficulty?rows.find(r=>r.difficulty.toLowerCase()===seed.difficulty!.toLowerCase()):undefined;
+     const named=seed.difficulty?(rows.find(r=>r.difficulty.toLowerCase()===seed.difficulty!.toLowerCase())??(seed.tier===6?rows.find(r=>r.difficulty.toLowerCase()==="normal"):undefined)):undefined;
      if(named)named.signatures=unique([...named.signatures,signature]);
      else rows.push(blank(category,seed.difficulty??"",[signature]));
    }
@@ -131,7 +132,7 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  }
 
  const total=draft?.difficulties.reduce((n,r)=>n+r.signatures.length,0)??0;
- const valid=!!draft&&!!draft.category&&!!draft.name.trim()&&draft.name.length<=300&&draft.difficulties.length>0&&draft.difficulties.length<=15&&total<=60&&draft.difficulties.every(r=>!!r.difficulty.trim()&&!technicalLabel(r.difficulty)&&r.difficulty.length<=100&&Number.isFinite(r.multiplier)&&r.multiplier>=0&&r.multiplier<=100&&Number.isInteger(r.rolls)&&r.rolls>=0&&r.rolls<=20);
+ const valid=!!draft&&!!draft.category&&!!draft.name.trim()&&draft.name.length<=300&&draft.difficulties.length>0&&draft.difficulties.length<=15&&total<=60&&draft.difficulties.every(r=>!!r.difficulty.trim()&&!technicalLabel(r.difficulty)&&r.difficulty.length<=100&&Number.isFinite(r.multiplier)&&r.multiplier>=0&&r.multiplier<=100&&Number.isInteger(r.rolls)&&r.rolls>=0&&r.rolls<=20&&r.signatures.every(s=>!difficultyForTier(s.tier)||difficultyMatchesTier(r.difficulty,s.tier)));
  const optionCategory=draft?.category==="raid"?"Raids":draft?.category==="dungeon"?"Dungeons":draft?.sourceCategory??"";
  return createPortal(<dialog ref={dialog} className="destiny-link-dialog" aria-labelledby="destiny-link-title" onCancel={e=>{e.preventDefault();onClose();}}>
  <header className="destiny-link-header"><div><h2 id="destiny-link-title">Destiny 2 Activity Linking</h2><p>Owner tools · Beta · Automatic payouts disabled</p></div><button type="button" className="destiny-link-close" aria-label="Close activity linking" onClick={onClose}>×</button></header>
@@ -162,10 +163,11 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  <label>Weapon roll attempts<input type="number" min="0" max="20" step="1" disabled={busy} value={Number.isNaN(r.rolls)?"":r.rolls} onChange={e=>patchRow(r.key,{rolls:e.target.valueAsNumber})}/></label>
  <label className="destiny-link-check"><input type="checkbox" checked={r.fresh} disabled={busy} onChange={e=>patchRow(r.key,{fresh:e.target.checked})}/> Fresh completion only</label>
  </div>
+ {r.signatures.some(s=>difficultyForTier(s.tier)&&!difficultyMatchesTier(r.difficulty,s.tier))&&<p className="destiny-link-error">One or more selected PGCR tiers do not belong to this difficulty. Move those signatures to the correct difficulty before saving.</p>}
  <details className="destiny-advanced"><summary>Advanced details ({r.signatures.length} selected)</summary>
  <p className="destiny-link-muted">Choose only evidence belonging to this difficulty. A signature can belong to one reward rule.</p>
  {unique([...draft.available,...r.signatures]).map(s=>{const key=keyOf(s),checked=r.signatures.some(v=>keyOf(v)===key),owner=owners.get(key),other=draft.difficulties.some(d=>d.key!==r.key&&d.signatures.some(v=>keyOf(v)===key)),external=owner&&!draft.difficulties.some(d=>d.id===owner);
- return <label className="destiny-signature" key={key}><small>Director {s.director_hash||"—"} · Reference {s.reference_hash||"—"} · Mode {s.mode} · Tier {s.tier}{external?" · Linked elsewhere":other?" · Assigned to another difficulty":""}</small><input type="checkbox" checked={checked} disabled={busy||!!external||other||(!checked&&total>=60)} onChange={()=>toggle(r.key,s)}/></label>;})}
+ return <label className="destiny-signature" key={key}><small>Director {s.director_hash||"—"} · Reference {s.reference_hash||"—"} · Mode {s.mode} · Tier {s.tier}{difficultyForTier(s.tier)?" ("+difficultyForTier(s.tier)+")":""}{external?" · Linked elsewhere":other?" · Assigned to another difficulty":""}</small><input type="checkbox" checked={checked} disabled={busy||!!external||other||(!checked&&total>=60)} onChange={()=>toggle(r.key,s)}/></label>;})}
  </details></article>)}
  <div className="destiny-link-controls"><button type="button" disabled={busy||draft.difficulties.length>=15} onClick={()=>patch({difficulties:[...draft.difficulties,blank(draft.category)]})}>Add difficulty</button>{legacyHash&&<button type="button" disabled={busy} onClick={()=>{setLegacyHash(undefined);setLegacySeed(null);}}>Show all groups</button>}</div>
  {draft.available.length>total&&<p className="destiny-link-muted">Some identifiers are unresolved. You can assign them manually from Advanced details, or leave them pending.</p>}

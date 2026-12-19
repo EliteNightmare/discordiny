@@ -12,7 +12,7 @@ test("generic launch modes and uncertain difficulty evidence are never guessed",
  assert.equal(identifyDifficulty({displayProperties:{name:"The Coil: Customize"}},undefined,"Pinnacle Ops"),null);
  assert.equal(identifyDifficulty({displayProperties:{name:"The Coil: Matchmade"}},undefined,"Pinnacle Ops"),null);
  assert.equal(identifyDifficulty({displayProperties:{name:"Dungeon: Master"}},{displayProperties:{name:"Dungeon: Normal"}},"Dungeons"),null);
- assert.deepEqual(difficultyOptions("Dungeons").slice(0,2),["Standard","Master"]);
+ assert.deepEqual(difficultyOptions("Dungeons").slice(0,2),["Standard","Advanced"]);
 });
 
 test("endgame catalogue inclusion is not dependent on rotation or detection",()=>{
@@ -26,4 +26,18 @@ test("verification statuses distinguish missing identity, catalogue evidence, an
  assert.equal(activityVerificationStatus("Dungeons",3,1,0,0),"Difficulty confirmed");
  assert.equal(activityVerificationStatus("Raids",3,1,0,1),"Some difficulties pending");
  assert.equal(activityVerificationStatus("Needs review",3,1,0,0),"Activity identity unresolved");
+});
+
+test("owner-confirmed PGCR tiers override ambiguous or misleading Manifest names",()=>{
+ const labels=["Standard","Advanced","Expert","Master","Grandmaster","Ultimate"];
+ for(const [index,label] of labels.entries()){
+  assert.equal(identifyDifficulty(undefined,undefined,"Fireteam Ops",index+6),label);
+  assert.equal(identifyDifficulty({displayProperties:{name:"The Warrior: Customize"}},undefined,"Pinnacle Ops",index+6),label);
+  assert.equal(identifyDifficulty({selectionScreenDisplayProperties:{name:"Master"}},undefined,"Dungeons",index+6),label);
+ }
+ for(const tier of [null,undefined,5,12,6.5,"9"]){
+  assert.equal(identifyDifficulty({displayProperties:{name:"The Warrior: Customize"}},undefined,"Fireteam Ops",tier),null);
+ }
+ assert.deepEqual(difficultyOptions("Dungeons").slice(0,6),labels);
+ assert.deepEqual(difficultyOptions("Fireteam Ops").slice(0,6),labels);
 });

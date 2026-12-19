@@ -1,3 +1,4 @@
+import { difficultyForTier,difficultyMatchesTier,normalizedDifficultyLabel } from "../../shared/destiny-tier.ts";
 import { ensureRules,validSignature } from "./destiny-rules";
 import { isLinkCategory, LINK_TARGETS } from "./destiny-links";
 
@@ -265,7 +266,7 @@ function reportedDifficulty(report:NamedActivity):string|null{
   return label[0].toUpperCase()+label.slice(1);
 }
 function normalizedDifficulty(value:string){
-  return value.trim().toLowerCase().replace(/ (?:difficulty|mode)$/,"");
+  return normalizedDifficultyLabel(value);
 }
 function difficultyMatches(a:string,b:string,category:string){
   const normalize=(value:string)=>{
@@ -293,6 +294,16 @@ function groupRulesFor(pair:Candidate[],named:SavedSetting[],groups:Map<string,C
   const keys=common.length?common:[...new Set([...hashGroups,...nameGroups])];
   return {keys,rules:keys.flatMap(key=>groups.get(key)??[])};
 }
+function rulesForDetectedDifficulty(rules:ConfiguredRule[],label:string,tier:number|null){
+  if(difficultyForTier(tier)){
+    const compatible=rules.filter(rule=>difficultyMatchesTier(rule.difficulty,tier));
+    const exact=compatible.filter(rule=>normalizedDifficultyLabel(rule.difficulty)===label.toLowerCase());
+    // Existing Normal rules may stand in for Standard, but a separately
+    // configured Standard rule takes priority when the owner saved both.
+    return exact.length?exact:compatible;
+  }
+  return rules.filter(rule=>difficultyMatches(rule.difficulty,label,rule.category));
+}
 function lowestConfigured(rules:ConfiguredRule[]){
   if(rules.length<=1)return rules;
   const ranks=rules.map(rule=>{const label=normalizedDifficulty(rule.difficulty);return Object.hasOwn(difficultyRanks,label)?difficultyRanks[label]:undefined;});
@@ -303,9 +314,9 @@ function lowestConfigured(rules:ConfiguredRule[]){
 
 // A Customize activity can share its hashes across distinct chosen tiers.
 // Match a PGCR's numeric tier to observed assignments in the same activity
-// group and mode; there is no universal numeric tier-to-label conversion.
+// group and mode only for tiers outside the confirmed 6–11 mapping.
 async function configuredTiers(db:D1Database,reports:RecentEvidence[]){
-  const wanted=[...new Map(reports.filter(r=>r.rule_id===null&&r.tier!==null)
+  const wanted=[...new Map(reports.filter(r=>r.rule_id===null&&r.tier!==null&&!difficultyForTier(r.tier))
     .map(r=>[JSON.stringify([r.mode,r.tier]),[r.mode,r.tier]])).values()];
   const result=new Map<string,Set<string>>();
   if(!wanted.length)return result;
@@ -397,15 +408,15 @@ export async function assignTrackerSignature(env:TrackerEnv,body:unknown){
   const rule=await db.prepare(`SELECT id AS rule_id,name AS rule_name,difficulty,category,activity_id,multiplier,rolls,fresh AS requires_fresh
     FROM d2_grouped_reward_rules WHERE id=?`).bind(body.ruleId).first<RuleFields>();
   if(!rule)return {status:404,error:"Saved difficulty rule not found. Configure the activity first."} as const;
-  const label=reportedDifficulty(evidence),key=[evidence.reference_hash,evidence.director_hash,evidence.mode,evidence.tier];
+  const tierLabel=difficultyForTier(evidence.tier),label=tierLabel??reportedDifficulty(evidence),key=[evidence.reference_hash,evidence.director_hash,evidence.mode,evidence.tier];
   const parent=normalizedActivityName(rule.rule_name);
   const sameName=hasNameEvidence(evidence)&&parent===normalizedActivityName(evidence.activity_name);
   const linkedGroup=await db.prepare(`SELECT 1 AS found FROM d2_grouped_reward_signatures s JOIN d2_grouped_reward_rules r ON r.id=s.rule_id
     WHERE s.reference_hash=? AND s.director_hash=? AND s.mode=? AND r.name=? AND r.category=? AND r.activity_id IS ? LIMIT 1`)
     .bind(...key.slice(0,3),rule.rule_name,rule.category,rule.activity_id).first();
   if(!sameName&&!linkedGroup)return {status:409,error:"Choose a saved difficulty belonging to this Bungie activity."} as const;
-  if(label&&!difficultyMatches(rule.difficulty,label,rule.category))
-    return {status:409,error:"The selected difficulty conflicts with the activity's explicit difficulty label."} as const;
+  if(label&&!(tierLabel?difficultyMatchesTier(rule.difficulty,evidence.tier):difficultyMatches(rule.difficulty,label,rule.category)))
+    return {status:409,error:"The selected difficulty conflicts with the detected PGCR difficulty."} as const;
 
   // D1 executes the assignment and its provenance atomically. Preserve
   // existing assignments; an owner may move a conflicting signature in the
@@ -465,10 +476,11 @@ export async function trackerStatus(env:TrackerEnv,instance?:string){
     const exact=r.rule_id!==null;
     const pair=!exact?[...(group?.pair.values()??[])]:[];
     const related=!exact&&!pair.length?[...(group?.related.values()??[])]:[];
-    const detected_difficulty=reportedDifficulty(r);
+    const tierLabel=difficultyForTier(r.tier);
+    const detected_difficulty=tierLabel??reportedDifficulty(r);
     const named=exact?[]:(settings.get(normalizedActivityName(r.activity_name))??[]);
     const priorManual=r.preview_rule_id?byRule.get(r.preview_rule_id)??null:null;
-    if(exact&&detected_difficulty&&r.difficulty&&r.category&&!difficultyMatches(r.difficulty,detected_difficulty,r.category)){
+    if(exact&&detected_difficulty&&r.difficulty&&r.category&&!(tierLabel?difficultyMatchesTier(r.difficulty,r.tier):difficultyMatches(r.difficulty,detected_difficulty,r.category))){
       return {...r,match_status:"difficulty_conflict",review:r.review==="eligible_preview"?"difficulty_conflict":r.review,
         detected_difficulty,automatic_preview:null,difficulty_options:[],manual_preview:null,ignored_manual_preview:null,
         candidates:[],saved_settings:[],target_name:targetName(r.category,r.activity_id)};
@@ -481,17 +493,18 @@ export async function trackerStatus(env:TrackerEnv,instance?:string){
     // same Bungie parent activity name; a target-only name is not enough.
     // These are preview matches, not new verified payout signatures.
     if(!exact&&detected_difficulty){
-      const compatible=new Map<string,ConfiguredRule>();
-      for(const rule of [...pair,...named.filter(rule=>rule.name_basis==="activity")]){
-        if(!difficultyMatches(rule.difficulty,detected_difficulty,rule.category))continue;
-        const config=byRule.get(rule.rule_id);
-        if(config)compatible.set(config.rule_id,config);
-      }
-      const difficultyMatchesList=[...compatible.values()];
-      const automatic_preview=difficultyMatchesList.length===1?difficultyMatchesList[0]:null;
+      const activity=groupRulesFor(pair,named,groups);
+      // Preserve the conservative Manifest-only candidate matching behavior.
+      const sourceRules=tierLabel?activity.rules:[...new Map([
+        ...pair.map(c=>byRule.get(c.rule_id)).filter((rule):rule is ConfiguredRule=>!!rule),
+        ...named.filter(rule=>rule.name_basis==="activity"),
+      ].map(rule=>[rule.rule_id,rule])).values()];
+      const difficultyMatchesList=rulesForDetectedDifficulty(sourceRules,detected_difficulty,r.tier);
+      const groupAmbiguous=!!tierLabel&&activity.keys.length>1;
+      const automatic_preview=difficultyMatchesList.length===1&&!groupAmbiguous?difficultyMatchesList[0]:null;
       // Do not display a prior tier-less manual mapping or unrelated
       // difficulty once the actual activity definition states a label.
-      return {...r,match_status:automatic_preview?"named_difficulty":difficultyMatchesList.length?"difficulty_ambiguous":"difficulty_unmapped",
+      return {...r,match_status:automatic_preview?(tierLabel?"mapped_tier":"named_difficulty"):difficultyMatchesList.length||groupAmbiguous?"difficulty_ambiguous":"difficulty_unmapped",
         detected_difficulty,automatic_preview,difficulty_options:difficultyMatchesList,
         manual_preview:null,ignored_manual_preview:priorManual,candidates:[],saved_settings:[],
         target_name:targetName(r.category,r.activity_id)};
@@ -533,8 +546,8 @@ export async function trackerStatus(env:TrackerEnv,instance?:string){
     const named=can_assign?(settings.get(normalizedActivityName(r.activity_name))??[]):[];
     const pair=can_assign?[...(possible.get(activityKey(r))?.pair.values()??[])]:[];
     const activity=groupRulesFor(pair,named,groups);
-    const assignment_options=can_assign?activity.rules.filter(rule=>!r.detected_difficulty||difficultyMatches(rule.difficulty,r.detected_difficulty,rule.category)):[];
-    return {...r,can_assign,assignment_options,activity_group_name:hasNameEvidence(r)?baseActivityName(r.activity_name):null};
+    const assignment_options=can_assign&&(!difficultyForTier(r.tier)||activity.keys.length===1)?(r.detected_difficulty?rulesForDetectedDifficulty(activity.rules,r.detected_difficulty,r.tier):activity.rules):[];
+    return {...r,can_assign,assignment_options,difficulty_source:difficultyForTier(r.tier)?"tier":r.detected_difficulty?"manifest":null,activity_group_name:hasNameEvidence(r)?baseActivityName(r.activity_name):null};
   });
   return {configured:!!env.DESTINY_TRACKER_TOKEN&&env.DESTINY_TRACKER_TOKEN.length>=32,
     externalOnly:env.DESTINY_TRACKER_EXTERNAL==="1",payoutsEnabled:false,previewLinksEnabled:true,signatureAssignmentEnabled:true,previewRules:configuredRules,accounts:accounts.results,recent:evidence};

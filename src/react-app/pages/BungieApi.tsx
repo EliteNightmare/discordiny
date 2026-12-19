@@ -1,3 +1,4 @@
+import {difficultyForTier} from "../../shared/destiny-tier.ts";
 import {useEffect,useMemo,useRef,useState} from "react";
 import {identifyDifficulty,isEndgameCategory,activityVerificationStatus} from "../lib/destinyDifficulty";
 type Definition={modeType?:number;displayProperties?:{name?:string;description?:string};activityTypeHash?:number;activityModeHashes?:number[];directActivityModeHash?:number;activityModeTypes?:number[];activityLightLevel?:number;originalDisplayProperties?:{name?:string;description?:string};selectionScreenDisplayProperties?:{name?:string;description?:string};redacted?:boolean};
@@ -218,9 +219,9 @@ export default function BungieApi({checklist=false,picker}:{checklist?:boolean;p
  const [reviewOnly,setReviewOnly]=useState(false);
  const choicesByGroup=useMemo(()=>pickerGroups.map(g=>{
  const labels=new Map<string,BungieSignature[]>();
- const evidence=g.variants.map(v=>({v,label:identifyDifficulty(definitions[v.director_hash],definitions[v.reference_hash],g.category)}));
- // If one friendly name corresponds to several observed tiers in this same
- // activity, do not silently lump them together. Resolve those variants manually.
+ const evidence=g.variants.map(v=>({v,label:identifyDifficulty(definitions[v.director_hash],definitions[v.reference_hash],g.category,v.tier)}));
+ // For tiers outside the confirmed mapping, ambiguous display-name evidence
+ // still requires review. The mapped 6–11 tiers have an explicit label.
  const labelTiers=new Map<string,Set<number>>();
  for(const {v,label} of evidence){if(!label||v.tier===null)continue;const tiers=labelTiers.get(label)??new Set<number>();tiers.add(v.tier);labelTiers.set(label,tiers);}
  const unresolved:BungieSignature[]=[];
@@ -228,7 +229,7 @@ export default function BungieApi({checklist=false,picker}:{checklist?:boolean;p
  if(label&&!labels.has(label))labels.set(label,[]);
  if(v.tier===null)continue;
  const signature={reference_hash:v.reference_hash,director_hash:v.director_hash,mode:v.mode,tier:v.tier};
- if(!label||g.category==="Needs review"||(labelTiers.get(label)?.size??0)>1){unresolved.push(signature);continue;}
+ if(!label||g.category==="Needs review"||(!difficultyForTier(v.tier)&&(labelTiers.get(label)?.size??0)>1)){unresolved.push(signature);continue;}
  labels.get(label)!.push(signature);
  }
  for(const row of g.catalogue){const label=identifyDifficulty(definitions[row.hash],undefined,g.category);if(label&&!labels.has(label))labels.set(label,[]);}

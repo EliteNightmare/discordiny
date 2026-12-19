@@ -162,10 +162,10 @@ test("historical reward preview and PGCR lookup never turn unknown tier into eli
  assert.equal(byId.get("20005").automatic_preview.rule_id,"normal");
  assert.equal(byId.get("20007").match_status,"unmapped");
  assert.deepEqual(byId.get("20007").candidates,[]);
- assert.equal(byId.get("20006").match_status,"group_tier_unmapped");
+ assert.equal(byId.get("20006").match_status,"mapped_tier");
  assert.equal(byId.get("20006").review,"history_only");
  assert.equal(byId.get("20006").rule_id,null);
- assert.equal(byId.get("20006").automatic_preview,null);
+ assert.equal(byId.get("20006").automatic_preview.rule_id,"master");
  assert.equal(byId.get("20008").review,"eligible_preview");
  assert.equal(preview.payoutsEnabled,false);
  const newer=Array.from({length:31},(_,i)=>({...evidence,instance:String(30000+i),period:new Date(Date.now()+10000+i).toISOString(),tier:0}));
@@ -372,14 +372,14 @@ test("plain activity names use lowest configured label, Customize requires real 
  sql.prepare("INSERT INTO d2_grouped_reward_rules VALUES(?,?,?,?,?,?,?,?,?)").run(expert,"Encore","Expert","crawl",null,4,2,1,"today");
  sql.exec(`INSERT INTO d2_grouped_reward_signatures VALUES
  ('123','456',82,2,'${low}'),('123','456',82,3,'${high}'),
- ('321','654',3,4,'${advanced}'),('321','654',3,7,'${expert}')`);
+ ('321','654',3,7,'${advanced}'),('321','654',3,8,'${expert}')`);
  const e={membership:a.membership,version:a.version,instance:"60000",character:"55555",period:new Date(Date.now()+1000).toISOString(),
  completed:true,fresh:true,reference_hash:"987",director_hash:"654",mode:82,tier:null,display_mode:82,outcome:null,name_hash:"987",activity_name:"Simulation: Safeguard"};
  const portal={...e,mode:3,display_mode:3,reference_hash:"111",director_hash:"222",name_hash:"111",activity_name:"Encore: Customize"};
  const reports=[e,{...e,instance:"60001",tier:3},{...e,instance:"60002",activity_name:"Simulation: Safeguard: Master"},
-  {...portal,instance:"60003"}, {...portal,instance:"60004",tier:7}, {...portal,instance:"60005",tier:4},
+  {...portal,instance:"60003"}, {...portal,instance:"60004",tier:8}, {...portal,instance:"60005",tier:7},
   {...portal,instance:"60006",tier:99}, {...portal,instance:"60007",activity_name:"Encore"},
-  {...portal,instance:"60008",reference_hash:"321",director_hash:"654",name_hash:"321",tier:7},
+  {...portal,instance:"60008",reference_hash:"321",director_hash:"654",name_hash:"321",tier:8},
   {...portal,instance:"60009",activity_name:"Encore: Expert"}];
  assert.ok(reports.every(parseEvidence));
  assert.equal((await ingestTracker(env,reports,[])).accepted.length,reports.length);
@@ -403,7 +403,7 @@ test("plain activity names use lowest configured label, Customize requires real 
  assert.equal(byId.get("60003").manual_preview,null);
  assert.equal(byId.get("60003").ignored_manual_preview.rule_id,advanced);
  assert.equal(byId.get("60004").automatic_preview.rule_id,expert);
- assert.equal(byId.get("60004").match_status,"group_tier");
+ assert.equal(byId.get("60004").match_status,"mapped_tier");
  assert.equal(byId.get("60004").review,"unmapped");
  assert.equal(byId.get("60005").automatic_preview.rule_id,advanced);
  assert.equal(byId.get("60006").match_status,"group_tier_unmapped");
@@ -445,7 +445,7 @@ test("owner can calibrate The Warrior Customize tier 9 to Master from actual tra
   {...e,instance:"70004",reference_hash:"777",director_hash:"777",name_hash:"777",activity_name:"Other Activity: Customize"},
   {...e,instance:"70005",reference_hash:"999",director_hash:"999",name_hash:"999"},
   {...e,instance:"70006",reference_hash:"888",director_hash:"888",name_hash:"888",activity_name:"New Activity: Customize"},
-  {...e,instance:"70007",reference_hash:"444",director_hash:"444",name_hash:"444",activity_name:"The Warrior: Expert"},
+  {...e,instance:"70007",reference_hash:"444",director_hash:"444",name_hash:"444",tier:8,activity_name:"The Warrior: Expert"},
   {...e,instance:"70008",completed:false},
   {...e,instance:"70009",fresh:false}];
  assert.ok(reports.every(parseEvidence));
@@ -455,10 +455,13 @@ test("owner can calibrate The Warrior Customize tier 9 to Master from actual tra
  const body={membership:e.membership,instance:e.instance,ruleId:master};
  const request=(data,bindings=env,owner=true)=>app.request(url+"assign-signature",{method:"POST",headers:{"Content-Type":"application/json",...(owner?{"X-Test-Owner":"yes"}:{Authorization:"Bearer "+env.DESTINY_TRACKER_TOKEN})},body:JSON.stringify(data)},bindings);
  const initial=(await trackerStatus(env,e.instance)).recent[0];
- assert.equal(initial.match_status,"group_tier_unmapped");
+ assert.equal(initial.match_status,"mapped_tier");
  assert.equal(initial.can_assign,true);
+ assert.equal(initial.automatic_preview.rule_id,master);
+ assert.equal(initial.detected_difficulty,"Master");
+ assert.equal(initial.difficulty_source,"tier");
  assert.equal(initial.activity_group_name,"The Warrior");
- assert.deepEqual(new Set(initial.assignment_options.map(r=>r.rule_id)),new Set([master,expert]));
+ assert.deepEqual(new Set(initial.assignment_options.map(r=>r.rule_id)),new Set([master]));
  assert.equal((await request(body,env,false)).status,403);
  assert.equal((await request(body,{...env,DISCORDINY_ENV:"production"})).status,403);
  assert.equal((await request({...body,instance:"99999"})).status,404);
@@ -476,10 +479,14 @@ test("owner can calibrate The Warrior Customize tier 9 to Master from actual tra
  assert.equal(byId.get("70000").difficulty,"Master");
  assert.equal(byId.get("70000").review,"eligible_preview");
  assert.equal(byId.get("70001").rule_id,master);
- assert.equal(byId.get("70002").match_status,"group_tier_unmapped");
+ assert.equal(byId.get("70002").match_status,"mapped_tier");
+ assert.equal(byId.get("70002").automatic_preview.rule_id,expert);
+ assert.equal(byId.get("70004").automatic_preview.rule_id,other);
+ assert.equal(byId.get("70006").match_status,"difficulty_unmapped");
+ assert.equal(byId.get("70006").detected_difficulty,"Master");
  assert.equal(byId.get("70003").match_status,"customize_unknown");
- assert.equal(byId.get("70004").match_status,"group_tier_unmapped");
- assert.equal(byId.get("70005").match_status,"group_tier");
+ assert.equal(byId.get("70004").match_status,"mapped_tier");
+ assert.equal(byId.get("70005").match_status,"mapped_tier");
  assert.equal(byId.get("70005").automatic_preview.rule_id,master);
  assert.equal(byId.get("70008").review,"incomplete");
  assert.equal(byId.get("70009").review,"checkpoint");
@@ -505,5 +512,59 @@ test("owner can calibrate The Warrior Customize tier 9 to Master from actual tra
  assert.equal(created.owner_observed,1);
  await assert.rejects(saveGroupedRules(env.DB,[{...seeded,signatures:[{...seeded.signatures[0],tier:10}]}]),/Unverified/);
  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM d2_grouped_reward_tracker_observations").get().n,2);
+ sql.close();access.close();
+});
+
+test("all six mapped tiers select only the correct group's saved rewards without assigning signatures",async()=>{
+ const {env,sql,access}=fixture();
+ const a=(await eligibleTrackerAccounts(env)).find(a=>a.membership_type===3);
+ await ensureRules(env.DB);
+ const labels=["Standard","Advanced","Expert","Master","Grandmaster","Ultimate"];
+ const insert=sql.prepare("INSERT INTO d2_grouped_reward_rules VALUES(?,?,?,?,?,?,?,?,?)");
+ for(const [i,label] of labels.entries()){
+  insert.run("mapped"+i,"The Warrior",label,"crawl",null,i+1,i+1,1,"today");
+  insert.run("other"+i,"Another Activity",label,"crawl",null,10,10,1,"today");
+ }
+ insert.run("legacy-normal","The Warrior","Normal","crawl",null,7,7,1,"today");
+ insert.run("only-normal","Simulation: Safeguard","Normal","showdown",null,2,2,1,"today");
+ const base={membership:a.membership,version:a.version,character:"55555",period:new Date(Date.now()+1000).toISOString(),
+  completed:true,fresh:true,reference_hash:"47604735",director_hash:"47604735",mode:3,display_mode:3,outcome:null,name_hash:"47604735",activity_name:"The Warrior: Customize"};
+ const reports=labels.map((_,i)=>({...base,instance:String(80000+i),tier:i+6,
+  activity_name:i===0?"The Warrior":i===3?"The Warrior: Expert":base.activity_name}));
+ reports.push({...base,instance:"80006",tier:6,activity_name:"Simulation: Safeguard",reference_hash:"999",director_hash:"999",name_hash:"999"});
+ reports.push({...base,instance:"80007",tier:11,activity_name:"Unconfigured Activity",reference_hash:"888",director_hash:"888",name_hash:"888"});
+ reports.push({...base,instance:"80008",tier:9,reference_hash:"777",director_hash:"777",name_hash:"777",activity_name:"The Warrior: Customize"});
+ assert.ok(reports.every(parseEvidence));
+ assert.equal((await ingestTracker(env,reports,[])).accepted.length,reports.length);
+ const {recent,payoutsEnabled}=await trackerStatus(env);
+ const byId=new Map(recent.map(r=>[r.instance,r]));
+ for(const [i,label] of labels.entries()){
+  const row=byId.get(String(80000+i));
+  assert.equal(row.match_status,"mapped_tier");
+  assert.equal(row.detected_difficulty,label);
+  assert.equal(row.difficulty_source,"tier");
+  assert.equal(row.automatic_preview.rule_id,"mapped"+i);
+  assert.equal(row.automatic_preview.multiplier,i+1);
+  assert.equal(row.rule_id,null);
+  assert.equal(row.review,"unmapped");
+  assert.deepEqual(row.assignment_options.map(r=>r.rule_id),["mapped"+i]);
+ }
+ assert.equal(byId.get("80006").automatic_preview.rule_id,"only-normal");
+ assert.equal(byId.get("80006").detected_difficulty,"Standard");
+ assert.equal(byId.get("80007").match_status,"difficulty_unmapped");
+ assert.equal(byId.get("80007").automatic_preview,null);
+ assert.equal(payoutsEnabled,false);
+ assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM d2_grouped_reward_signatures").get().n,0);
+ // A previously saved incorrect assignment does not become an eligible preview.
+ sql.exec("INSERT INTO d2_grouped_reward_signatures VALUES('777','777',3,9,'mapped2')");
+ const conflict=(await trackerStatus(env,"80008")).recent[0];
+ assert.equal(conflict.match_status,"difficulty_conflict");
+ assert.equal(conflict.detected_difficulty,"Master");
+ assert.equal(conflict.review,"difficulty_conflict");
+ assert.equal(conflict.automatic_preview,null);
+ const {readGroupedRules,saveGroupedRules}=await import("../src/worker/game/destiny-rules.ts");
+ const wrong=(await readGroupedRules(env.DB)).rules.find(r=>r.id==="mapped2");
+ await assert.rejects(saveGroupedRules(env.DB,[wrong]),/tier 9 is Master/);
+ assert.equal(sql.prepare("SELECT rule_id FROM d2_grouped_reward_signatures").get().rule_id,"mapped2");
  sql.close();access.close();
 });

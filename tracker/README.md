@@ -79,13 +79,19 @@ attempts, target and fresh-run requirement, even on historical reports.
 
 The dry-run matching order is:
 
-1. Exact reference/director/mode/numeric-tier signature (verified assignment).
-2. Explicit Manifest difficulty in the activity name (e.g.
-   `Grasp of Avarice: Standard` or `Dares of Eternity: Expert`): preview only
-   the corresponding difficulty rule, never substitute another.
-3. For an unmatched known tier, look for a unique saved rule with that tier
-   observed in the same activity group and mode. Never assume a universal
-   numeric tier-to-difficulty mapping.
+1. Identify any reported tier 6–11 using the owner-confirmed PGCR tier
+   mapping: 6 Standard, 7 Advanced, 8 Expert, 9 Master, 10 Grandmaster,
+   11 Ultimate. This takes precedence over a Manifest difficulty name,
+   including `NAME: Customize`.
+2. Exact reference/director/mode/numeric-tier signature (verified assignment)
+   must agree with the detected difficulty. Existing conflicting assignments
+   require review rather than silently becoming eligible. If no exact
+   assignment exists, automatically preview the corresponding saved
+   difficulty in the same identified activity group. For Tier 6, a saved
+   Normal rule is a legacy fallback if there is no Standard rule.
+3. For tiers outside 6–11, use explicit Manifest difficulty or a unique
+   saved tier assignment observed in the same activity group and mode.
+   Never extrapolate the numeric mapping outside the confirmed range.
 4. For a plain name with no named or numeric difficulty, preview the lowest
    difficulty actually saved in its identified activity group. Use the
    difficulty label order, not reward multipliers. Normal/Standard are
@@ -95,16 +101,16 @@ The dry-run matching order is:
    explicit difficulty or numeric tier evidence. If Bungie supplies neither,
    leave the difficulty unknown.
 
-If a Customize PGCR reports a numeric tier but its signature has no assigned
-rule, expand **Assign reported tier … to a saved difficulty**, choose the
-activity's actual saved difficulty, and confirm once. The server checks the
-stored PGCR's exact reference hash, director hash, mode and numeric tier,
-records owner-reviewed tracker evidence, and assigns it to the selected rule.
-A different activity using the same tier number is not automatically assigned.
+For an unassigned mapped-tier PGCR, the preview is automatic: no manual
+difficulty selection is needed. If desired, expand **Save exact Tier …
+signature** and confirm the corresponding saved rule. The server verifies
+the stored report's reference hash, director hash, mode and numeric tier,
+records owner-reviewed evidence, and assigns the exact signature to the
+selected rule. This does not assign unrelated activities.
 If the matching difficulty is not saved yet, **Configure from this PGCR**
-opens the activity editor with the observed signature preselected. Enter the
-difficulty actually played and save its reward settings. The tracker evidence
-also supports future edits to this rule without waiting for global sampling.
+opens the activity editor with the observed signature and detected
+difficulty preselected. Save the activity's reward settings. The tracker
+evidence also supports future edits without waiting for global sampling.
 
 None of the configuration-based previews alter the original PGCR tier or
 authorize a payout. The stored evidence and exact known-tier rule remain

@@ -1,5 +1,5 @@
-// Difficulty names are derived from explicit Bungie display text, never from
-// a universal numeric tier-to-difficulty conversion.
+import {difficultyForTier,PGCR_TIER_DIFFICULTIES} from "../../shared/destiny-tier.ts";
+// Prefer the owner-confirmed PGCR tier mapping; fall back to Manifest labels.
 type Display={name?:string;description?:string};
 export type DifficultyDefinition={displayProperties?:Display;originalDisplayProperties?:Display;selectionScreenDisplayProperties?:Display};
 const names:Record<string,string>={standard:"Standard",normal:"Normal",advanced:"Advanced",expert:"Expert",master:"Master",grandmaster:"Grandmaster",legend:"Legend",legendary:"Legendary",hero:"Hero",adept:"Adept",ultimate:"Ultimate",contest:"Contest",challenging:"Challenging",easy:"Easy"};
@@ -18,7 +18,9 @@ function fromDefinition(def:DifficultyDefinition|undefined){
 function normalize(name:string|undefined,category:string){
  return name==="Normal"&&["Dungeons","Raids"].includes(category)?"Standard":name;
 }
-export function identifyDifficulty(director:DifficultyDefinition|undefined,reference:DifficultyDefinition|undefined,category:string):string|null{
+export function identifyDifficulty(director:DifficultyDefinition|undefined,reference:DifficultyDefinition|undefined,category:string,tier?:number|null):string|null{
+ const mapped=difficultyForTier(tier);
+ if(mapped)return mapped;
  // The Director selection-screen label describes the selected launch variant.
  const selected=normalize(explicit(director?.selectionScreenDisplayProperties?.name),category);
  if(selected)return selected;
@@ -27,8 +29,8 @@ export function identifyDifficulty(director:DifficultyDefinition|undefined,refer
  return a??b??null;
 }
 export function difficultyOptions(category:string):string[]{
- if(category==="Dungeons"||category==="Raids")return ["Standard","Master","Contest","Ultimate"];
- return ["Normal","Advanced","Expert","Master","Grandmaster","Legendary","Ultimate"];
+ if(category==="Dungeons"||category==="Raids")return [...PGCR_TIER_DIFFICULTIES,"Contest"];
+ return [...PGCR_TIER_DIFFICULTIES,"Normal","Legendary"];
 }
 
 export const isEndgameCategory=(category:string)=>category==="Raids"||category==="Dungeons";

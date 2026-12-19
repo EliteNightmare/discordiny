@@ -1,3 +1,4 @@
+import { difficultyForTier,difficultyMatchesTier } from "../../shared/destiny-tier.ts";
 import { readDestinyLinks, validHash, validTier, validRewards, validTarget, type LinkCategory, type LinkRewards } from "./destiny-links";
 import { globalChecklistTables } from "../bungie-detections";
 
@@ -64,6 +65,11 @@ export async function saveGroupedRules(db:D1Database,rules:Rule[]){
   const signatures=rules.flatMap(r=>r.signatures);
   if(ids.size!==rules.length||new Set(signatures.map(signatureKey)).size!==signatures.length||signatures.length>60)
     throw new Error("Duplicate or too many activity signatures.");
+  for(const rule of rules)for(const signature of rule.signatures){
+    const mapped=difficultyForTier(signature.tier);
+    if(mapped&&!difficultyMatchesTier(rule.difficulty,signature.tier))
+      throw new Error("Unverified difficulty signature; tier "+signature.tier+" is "+mapped+". Move it to the correct saved difficulty.");
+  }
   await ensureRules(db);
   await globalChecklistTables(db);
   const writes:D1PreparedStatement[]=[];
