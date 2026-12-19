@@ -37,3 +37,6 @@ Global announcements on the Director and Profile refresh once a minute while vis
 
 ## Endgame banners
 The 12 raid and 11 dungeon banner filenames are mapped by `src/react-app/lib/endgameBanners.ts` to `https://assets.discordiny.com/banners/raids/<source>.png` and `https://assets.discordiny.com/banners/dungeons/<source>.png`. The Director (including featured activities, directory and run views) and Vault category/collection views all use this mapping. Once the deployed R2 files have been verified, `src/react-app/assets/activitybanners/` can be removed entirely. Leave unrelated banners in `src/react-app/assets/general/` intact.
+
+## Crawl banners and secret assets
+The three main crawl banners and nine secret images use `https://assets.discordiny.com/banners/crawls/<original filename>.png` through `src/react-app/lib/crawlBanners.ts`. This includes the Director, Vault activity/collection views, and the timed secret artwork used by The Coil, Contest and Nether. Opening a crawl preloads only that crawl's secret art. After verifying the R2 objects in deployed Beta (including the secrets), remove `src/react-app/assets/general/crawls/` and the three files `src/react-app/assets/general/coil.png`, `contest.png`, and `nether.png`. The remaining general images and all weapon icons are separate.

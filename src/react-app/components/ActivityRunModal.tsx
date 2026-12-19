@@ -5,6 +5,7 @@ import {
   useState,
 } from "react";
 
+import { getCrawlImage, getCrawlSecretImages } from "../lib/crawlBanners";
 import "./ActivityRunModal.css";
 
 type Activity = {
@@ -179,29 +180,6 @@ const materialImages = {
   ...currencyImages,
   ...upgradeMaterialImages,
 };
-
-const crawlImages = import.meta.glob(
-  "../assets/general/crawls/*.png",
-  {
-    eager: true,
-    import: "default",
-    query: "?url",
-  },
-) as Record<string, string>;
-
-function getCrawlImage(
-  filename: string,
-): string | undefined {
-  return Object.entries(
-    crawlImages,
-  ).find(([path]) =>
-    path
-      .toLowerCase()
-      .endsWith(
-        `/crawls/${filename.toLowerCase()}`,
-      ),
-  )?.[1];
-}
 
 const CRAWL_REWARD_PREVIEW = [
   "Glimmer",
@@ -559,6 +537,16 @@ export default function ActivityRunModal({
     activity.weapon_source
       ?.trim()
       .toLowerCase() ?? "";
+
+  useEffect(() => {
+    if (!isCrawl) return;
+    const preloaded = getCrawlSecretImages(crawlSource).map(src => {
+      const image = new Image();
+      image.src = src;
+      return image;
+    });
+    return () => { preloaded.length = 0; };
+  }, [isCrawl, crawlSource]);
 
   const crawlSpecialBackground =
     isCrawl

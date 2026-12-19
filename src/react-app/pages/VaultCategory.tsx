@@ -13,6 +13,7 @@ import {
 } from "../data/vaultCategories";
 
 import { getEndgameBanner } from "../lib/endgameBanners";
+import { getCrawlBanner } from "../lib/crawlBanners";
 import "./VaultCategory.css";
 
 type VaultCategoryProps = {
@@ -26,7 +27,7 @@ type VaultProfileResponse = {
 };
 
 const generalImages = import.meta.glob(
-  "../assets/general/*.png",
+  ["../assets/general/*.png", "!../assets/general/coil.png", "!../assets/general/contest.png", "!../assets/general/nether.png"],
   {
     eager: true,
     import: "default",
@@ -48,10 +49,6 @@ const vaultGeneralBannerBySource: Record<string, string> = {
   sos: "sos.png",
   eow: "eow.png",
 
-  // Crawls
-  coil: "coil.png",
-  contest: "contest.png",
-  nether: "nether.png",
 };
 
 function findGeneralImage(
@@ -86,6 +83,9 @@ function findActivityBanner(
 ): string | null {
   const normalizedSource =
     source.toLowerCase();
+
+  const crawlBanner = getCrawlBanner(normalizedSource);
+  if (crawlBanner) return crawlBanner;
 
   const generalFilename =
     vaultGeneralBannerBySource[normalizedSource];

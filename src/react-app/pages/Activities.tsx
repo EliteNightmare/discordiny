@@ -1,6 +1,7 @@
 import { getWeaponImage } from "../lib/weaponIcons";
 import { getDestinationBanner as findDestinationImage } from "../lib/destinationBanners";
 import { getEndgameBanner } from "../lib/endgameBanners";
+import { getCrawlBanner } from "../lib/crawlBanners";
 import { createPortal } from "react-dom";
 import { groupFeedEvents } from "../lib/groupFeedEvents";
 import FeedWeaponIcon from "../components/FeedWeaponIcon";
@@ -214,7 +215,7 @@ function CacheRewardIcon({name}:{name:string}){
  return <span className="cache-reward-icon" title={name} aria-label={name}>{src?<img src={src} alt={name}/>:<span aria-hidden="true">{name==="XP"?"✦":name==="Weapon"?"⚔":"◆"}</span>}</span>;
 }
 const generalImages = import.meta.glob(
-  "../assets/general/*.png",
+  ["../assets/general/*.png", "!../assets/general/coil.png", "!../assets/general/contest.png", "!../assets/general/nether.png"],
   {
     eager: true,
     import: "default",
@@ -242,6 +243,9 @@ function getGeneralActivityBanner(
   if (!activity) {
     return undefined;
   }
+
+  const crawlBanner = getCrawlBanner(activity.weapon_source);
+  if (crawlBanner) return crawlBanner;
 
   const normalizedName =
     activity.name
@@ -302,22 +306,19 @@ function getGeneralActivityBanner(
       "nether",
     )
   ) {
-    filename =
-      "nether.png";
+    return getCrawlBanner("nether");
   } else if (
     normalizedName.includes(
       "contest",
     )
   ) {
-    filename =
-      "contest.png";
+    return getCrawlBanner("contest");
   } else if (
     normalizedName.includes(
       "coil",
     )
   ) {
-    filename =
-      "coil.png";
+    return getCrawlBanner("coil");
   }
 
   if (!filename) {
