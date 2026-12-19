@@ -77,8 +77,11 @@ Recent evidence is ordered by activity time. Enter a PGCR ID to find an older
 indexed report. Exact matches show the saved reward multiplier, weapon roll
 attempts, target and fresh-run requirement, even on historical reports. When
 the tier is missing, the preview lists possible rules sharing both hashes and
-mode, or related rules sharing only one hash and mode. These suggestions are
-not verified matches and never authorize payouts.
+mode, or related rules sharing only one hash and mode. A known but unassigned tier is shown as a difficulty mismatch. If no signature
+verifies the PGCR, saved rules with the same activity or linked target name
+also appear as configuration-only previews, including drafts with zero assigned
+signatures. These suggestions are not verified matches and never authorize
+payouts.
 
 A fresh-required rule refuses false **and unknown** start-from-beginning
 evidence. The Bungie flag describes the activity's starting state; this is

@@ -4,11 +4,12 @@ type RulePreview={
   rule_id:string;rule_name:string;difficulty:string;category:string;activity_id:string|null;target_name:string|null;
   multiplier:number;rolls:number;requires_fresh:number;tiers?:number[];
 };
+type SavedSetting=RulePreview & {signature_count:number;name_basis:"activity"|"target"};
 type Evidence={
   membership:string;instance:string;period:string;activity_name:string|null;mode:number;tier:number|null;completed:number;fresh:number|null;
   reference_hash:string;director_hash:string;historical:number;rule_id:string|null;rule_name:string|null;difficulty:string|null;
   category:string|null;activity_id:string|null;target_name:string|null;multiplier:number|null;rolls:number|null;requires_fresh:number|null;
-  review:string;match_status:"exact"|"possible"|"ambiguous"|"related"|"unmapped";candidates:RulePreview[];
+  review:string;match_status:"exact"|"possible"|"ambiguous"|"related"|"tier_mismatch"|"unmapped";candidates:RulePreview[];saved_settings?:SavedSetting[];
 };
 type Status = {
   configured:boolean; externalOnly:boolean; payoutsEnabled:boolean;
@@ -29,8 +30,8 @@ function RewardPreview({rule}:{rule:Pick<RulePreview,"rule_name"|"difficulty"|"c
     {rule.tiers&&<small>Configured tier{rule.tiers.length===1?"":"s"}: {rule.tiers.join(", ")}</small>}
   </div>;
 }
-function EvidenceRow({r}:{r:Evidence}){
-  const candidates=r.candidates??[];
+function EvidenceRow({r,onReviewRule}:{r:Evidence;onReviewRule:(name:string)=>void}){
+  const candidates=r.candidates??[],saved=r.saved_settings??[];
   const exact=r.match_status==="exact"&&r.rule_name!==null&&r.difficulty!==null&&r.category!==null&&r.multiplier!==null&&r.rolls!==null&&r.requires_fresh!==null;
   return <article className="destiny-tracker-evidence">
     <div className="destiny-link-row">
@@ -42,15 +43,24 @@ function EvidenceRow({r}:{r:Evidence}){
     </div>
     {exact?<><p className="destiny-tracker-match-label destiny-link-notice">Verified reward rule · preview only</p>
       <RewardPreview rule={{rule_name:r.rule_name!,difficulty:r.difficulty!,category:r.category!,activity_id:r.activity_id,target_name:r.target_name,multiplier:r.multiplier!,rolls:r.rolls!,requires_fresh:r.requires_fresh!}}/>
-    </>:r.match_status==="possible"||r.match_status==="ambiguous"||r.match_status==="related"?<>
-      <p className="destiny-tracker-match-label">{r.match_status==="related"?"Related rules only · exact hash pair differs":r.match_status==="possible"?"One possible rule · difficulty unverified":candidates.length+" possible rules · choose only after verifying difficulty"}</p>
+    </>:r.match_status==="possible"||r.match_status==="ambiguous"||r.match_status==="related"||r.match_status==="tier_mismatch"?<>
+      <p className="destiny-tracker-match-label">{r.match_status==="tier_mismatch"?"Different difficulty · reported tier is not assigned":r.match_status==="related"?"Related rules only · exact hash pair differs":r.match_status==="possible"?"One possible rule · difficulty unverified":candidates.length+" possible rules · choose only after verifying difficulty"}</p>
       <small className="destiny-link-muted">Review suggestions, not verified reward matches. No payout can be authorized from these results.</small>
-      {candidates.map(candidate=><RewardPreview key={candidate.rule_id} rule={candidate}/>)}
-    </>:<p className="destiny-link-muted">{r.tier===null?"No matching or related saved rule for this PGCR's identifiers.":"No saved rule matches this exact activity and difficulty signature."}</p>}
+      {candidates.map(candidate=><div key={candidate.rule_id}><RewardPreview rule={candidate}/><button type="button" onClick={()=>onReviewRule(candidate.rule_name)}>Review saved activity</button></div>)}
+    </>:<p className="destiny-link-muted">{saved.length?"No saved signature verifies this report. Your configured rewards are shown below.":r.tier===null?"No matching or related saved rule for this PGCR's identifiers.":"No saved rule matches this exact activity and difficulty signature."}</p>}
+    {!exact&&saved.length>0&&<div className="destiny-tracker-settings">
+      <p className="destiny-tracker-match-label">Saved activity rewards · not verified for this PGCR</p>
+      <small className="destiny-link-muted">These are the settings you saved, not an automatic reward match. A matching activity name alone cannot establish the difficulty.</small>
+      {saved.map(rule=><div key={rule.rule_id}>
+        <RewardPreview rule={rule}/>
+        <small>{rule.name_basis==="target"?"Same Discordiny target name":"Same Bungie activity name"} · {rule.signature_count===0?"Draft: no PGCR signatures assigned":rule.signature_count+" assigned signature"+(rule.signature_count===1?"":"s")+", none verifies this report"}</small>
+        <div className="destiny-link-controls"><button type="button" onClick={()=>onReviewRule(rule.rule_name)}>Review saved activity</button></div>
+      </div>)}
+    </div>}
     <details className="destiny-advanced"><summary>PGCR signature</summary><small>Reference {r.reference_hash||"—"} · Director {r.director_hash||"—"} · Mode {r.mode} · Tier {r.tier??"unknown"}</small></details>
   </article>;
 }
-export default function DestinyTrackerStatus(){
+export default function DestinyTrackerStatus({onReviewRule}:{onReviewRule:(name:string)=>void}){
   const [data,setData]=useState<Status|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   const [query,setQuery]=useState(""),[selected,setSelected]=useState("");
   const refresh=useCallback(async(instance:string,signal?:AbortSignal)=>{
@@ -82,7 +92,7 @@ export default function DestinyTrackerStatus(){
         {selected&&<button type="button" disabled={busy} onClick={()=>{setQuery("");void refresh("");}}>Recent reports</button>}
       </form>
       {!data.recent.length&&<p>{selected?"No stored evidence for this PGCR yet.":"No evidence received yet."}</p>}
-      {data.recent.map(r=><EvidenceRow key={r.membership+":"+r.instance} r={r}/>)}
+      {data.recent.map(r=><EvidenceRow key={r.membership+":"+r.instance} r={r} onReviewRule={onReviewRule}/>)}
     </>}
   </section>;
 }

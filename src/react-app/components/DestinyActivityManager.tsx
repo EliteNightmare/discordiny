@@ -114,7 +114,7 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  <button type="button" aria-pressed={tab==="legacy"} onClick={()=>chooseTab("legacy")} disabled={busy}>Legacy review ({config.legacyMappings.length})</button>
  <button type="button" aria-pressed={tab==="tracker"} onClick={()=>chooseTab("tracker")} disabled={busy}>Python tracker</button>
  </nav>
- {tab==="tracker"?<DestinyTrackerStatus/>:<p className="destiny-link-muted">Choose an activity once, then set the rewards for its individual difficulties. Vanguard and Exploration are deferred.</p>}
+ {tab==="tracker"?<DestinyTrackerStatus onReviewRule={name=>{chooseTab("saved");setSavedCategory("all");setSearch(name);}}/>:<p className="destiny-link-muted">Choose an activity once, then set the rewards for its individual difficulties. Vanguard and Exploration are deferred.</p>}
  {draft&&tab!=="tracker"&&<section ref={editor} className="destiny-link-editor" aria-label="Configure activity and difficulty rewards">
  <h3>{draft.name||"Configure activity"}</h3>
  <div className="destiny-link-fields">
@@ -161,7 +161,7 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  </summary>
  <div className="destiny-group-details">
  <div className="destiny-saved-actions"><button type="button" disabled={busy||!!draft} onClick={()=>edit({name:rules[0].name,sourceCategory:"",category:rules[0].category,activityId:rules[0].activityId,difficulties:rules.map(fromRule),available:unique(rules.flatMap(r=>r.signatures))})}>Edit activity</button></div>
- {rules.map(r=><div className="destiny-link-row" key={r.id}><div><strong>{technicalLabel(r.difficulty)?"Needs difficulty review":r.difficulty}</strong><small>{rewardLabel(r)} · {r.signatures.length?"Verified":"Draft"}</small></div><button type="button" disabled={busy||!!draft} onClick={()=>void write({action:"remove",id:r.id},"Difficulty removed.")}>Remove</button></div>)}
+ {rules.map(r=><div className="destiny-link-row" key={r.id}><div><strong>{technicalLabel(r.difficulty)?"Needs difficulty review":r.difficulty}</strong><small>{rewardLabel(r)} · {r.signatures.length?"Verified signatures: "+r.signatures.length:"Draft · no verified PGCR signatures"}</small></div><button type="button" disabled={busy||!!draft} onClick={()=>void write({action:"remove",id:r.id},"Difficulty removed.")}>Remove</button></div>)}
  </div></details>)}
  </section>)}
  </section>}

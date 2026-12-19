@@ -170,6 +170,7 @@ type ActivityKey={reference_hash:string;director_hash:string;mode:number};
 type RuleFields={rule_id:string;rule_name:string;difficulty:string;category:string;activity_id:string|null;multiplier:number;rolls:number;requires_fresh:number};
 type CandidateHit=RuleFields & {wanted_reference:string;wanted_director:string;wanted_mode:number;reference_hash:string;director_hash:string;tier:number};
 type Candidate=RuleFields & {target_name:string|null;tiers:number[]};
+type SavedSetting=RuleFields & {target_name:string|null;signature_count:number;name_basis:"activity"|"target"};
 type RecentEvidence=ActivityKey & {
   membership:string;instance:string;period:string;activity_name:string|null;tier:number|null;completed:number;fresh:number|null;
   received_at:string;historical:number;rule_id:string|null;rule_name:string|null;difficulty:string|null;category:string|null;
@@ -179,10 +180,10 @@ const activityKey=(r:ActivityKey)=>JSON.stringify([r.reference_hash,r.director_h
 const targetName=(category:string|null,activityId:string|null)=>
   activityId&&isLinkCategory(category)?LINK_TARGETS[category].find(t=>t.id===activityId)?.name??activityId:null;
 
-// Only compare actual PGCR identifiers. A matching name is never evidence of
-// the same activity. Tier-less results are suggestions for owner review only.
+// Exact matches alone determine eligibility. For unmatched reports, show
+// identifier-based suggestions irrespective of whether the tier is missing.
 async function candidateRules(db:D1Database,recent:RecentEvidence[]){
-  const wanted=[...new Map(recent.filter(r=>r.tier===null)
+  const wanted=[...new Map(recent.filter(r=>r.rule_id===null)
     .map(r=>[activityKey(r),{reference_hash:r.reference_hash,director_hash:r.director_hash,mode:r.mode}])).values()];
   const matches=new Map<string,{pair:Map<string,Candidate>;related:Map<string,Candidate>}>();
   if(!wanted.length)return matches;
@@ -215,6 +216,41 @@ async function candidateRules(db:D1Database,recent:RecentEvidence[]){
   return matches;
 }
 
+// Mirror the catalogue's parent-name grouping but only for configuration
+// display: a name, even an exact one, is not proof of PGCR identity or tier.
+function normalizedActivityName(name:string|null){
+  let base=(name??"").trim().toLowerCase(),previous="";
+  while(previous!==base){
+    previous=base;
+    base=base.replace(/(?:\s*[:–—-]\s*|\s*\()(?:customize|matchmade|normal|advanced|expert|master|grandmaster|legend|legendary|hero|adept|ultimate|standard|challenging|contest)\)?\s*$/i,"").trim();
+  }
+  base=base.replace(/\s+/g," ");
+  return /^(?:unknown(?: activity)?|activity|customize|matchmade|raid|dungeon|strike|patrol|standard|normal|advanced|expert|master|grandmaster|legend|legendary|ultimate|contest|(?:solo|fireteam|arena|pinnacle|crucible) ops|all pve|all pvp|story|nightfall)$/.test(base)?"":base;
+}
+
+async function savedSettingsByName(db:D1Database,recent:RecentEvidence[]){
+  const wanted=new Set(recent.filter(r=>r.rule_id===null).map(r=>normalizedActivityName(r.activity_name)).filter(Boolean));
+  const result=new Map<string,SavedSetting[]>();
+  if(!wanted.size)return result;
+  // Configuration is small compared with PGCR history. Use the existing
+  // rule-id index to count assignments and include zero-signature drafts.
+  const {results}=await db.prepare(`SELECT r.id AS rule_id,r.name AS rule_name,r.difficulty,r.category,r.activity_id,
+    r.multiplier,r.rolls,r.fresh AS requires_fresh,
+    (SELECT COUNT(*) FROM d2_grouped_reward_signatures s WHERE s.rule_id=r.id) AS signature_count
+    FROM d2_grouped_reward_rules r ORDER BY r.name,r.difficulty,r.id`).all<RuleFields & {signature_count:number}>();
+  for(const rule of results){
+    const target_name=targetName(rule.category,rule.activity_id);
+    const activity=normalizedActivityName(rule.rule_name),target=normalizedActivityName(target_name);
+    for(const name of new Set([activity,target])){
+      if(!wanted.has(name))continue;
+      const list=result.get(name)??[];
+      list.push({...rule,target_name,name_basis:name===activity?"activity":"target"});
+      result.set(name,list);
+    }
+  }
+  return result;
+}
+
 export async function trackerStatus(env:TrackerEnv,instance?:string){
   await ensureTrackerTables(env.DB);
   await ensureRules(env.DB);
@@ -237,14 +273,17 @@ export async function trackerStatus(env:TrackerEnv,instance?:string){
     ${instance?"WHERE e.instance=?":""}
     ORDER BY e.period DESC,e.received_at DESC,e.instance DESC LIMIT 30`);
   const recent=await (instance?recentQuery.bind(instance):recentQuery).all<RecentEvidence>();
-  const possible=await candidateRules(env.DB,recent.results);
+  const [possible,settings]=await Promise.all([candidateRules(env.DB,recent.results),savedSettingsByName(env.DB,recent.results)]);
   const evidence=recent.results.map(r=>{
     const group=possible.get(activityKey(r));
     const exact=r.rule_id!==null;
-    const pair=r.tier===null?[...(group?.pair.values()??[])]:[];
-    const related=r.tier===null&&!pair.length?[...(group?.related.values()??[])]:[];
-    const match_status=exact?"exact":pair.length===1?"possible":pair.length>1?"ambiguous":related.length?"related":"unmapped";
-    return {...r,match_status,candidates:pair.length?pair:related,target_name:targetName(r.category,r.activity_id)};
+    const pair=!exact?[...(group?.pair.values()??[])]:[];
+    const related=!exact&&!pair.length?[...(group?.related.values()??[])]:[];
+    const match_status=exact?"exact":pair.length&&r.tier!==null?"tier_mismatch":pair.length===1?"possible":pair.length>1?"ambiguous":related.length?"related":"unmapped";
+    const candidates=pair.length?pair:related;
+    const candidateIds=new Set(candidates.map(c=>c.rule_id));
+    const saved_settings=exact?[]:(settings.get(normalizedActivityName(r.activity_name))??[]).filter(rule=>!candidateIds.has(rule.rule_id));
+    return {...r,match_status,candidates,saved_settings,target_name:targetName(r.category,r.activity_id)};
   });
   return {configured:!!env.DESTINY_TRACKER_TOKEN&&env.DESTINY_TRACKER_TOKEN.length>=32,
     externalOnly:env.DESTINY_TRACKER_EXTERNAL==="1",payoutsEnabled:false,accounts:accounts.results,recent:evidence};

@@ -160,9 +160,14 @@ test("historical reward preview and PGCR lookup never turn unknown tier into eli
  assert.deepEqual(new Set(byId.get("20003").candidates.map(c=>c.rule_id)),new Set(["normal","shared"]));
  assert.equal(byId.get("20004").match_status,"possible");
  assert.equal(byId.get("20004").candidates[0].target_name,null);
- for(const id of ["20005","20006","20007"]){
+ for(const id of ["20005","20007"]){
   assert.equal(byId.get(id).match_status,"unmapped");assert.deepEqual(byId.get(id).candidates,[]);
  }
+ assert.equal(byId.get("20006").match_status,"tier_mismatch");
+ assert.equal(byId.get("20006").review,"history_only");
+ assert.equal(byId.get("20006").rule_id,null);
+ assert.deepEqual(byId.get("20006").candidates.map(c=>c.rule_id),["normal"]);
+ assert.deepEqual(byId.get("20005").saved_settings.map(c=>c.rule_id),["master","normal"]);
  assert.equal(byId.get("20008").review,"eligible_preview");
  assert.equal(preview.payoutsEnabled,false);
  const newer=Array.from({length:31},(_,i)=>({...evidence,instance:String(30000+i),period:new Date(Date.now()+10000+i).toISOString(),tier:0}));
@@ -173,5 +178,51 @@ test("historical reward preview and PGCR lookup never turn unknown tier into eli
  assert.equal(lookup.recent[0].match_status,"possible");
  assert.equal(lookup.recent[0].review,"history_only");
  assert.deepEqual((await trackerStatus(env,"99999")).recent,[]);
+ sql.close();access.close();
+});
+
+test("saved rewards for a draft or new activity signature appear without claiming eligibility",async()=>{
+ const {env,sql,access}=fixture();
+ const a=(await eligibleTrackerAccounts(env)).find(a=>a.membership_type===3);
+ await ensureRules(env.DB);
+ sql.exec(`INSERT INTO d2_grouped_reward_rules VALUES
+ ('draft','Prophecy','Standard','dungeon','proph',1.5,2,1,'today'),
+ ('other','Prophecy','Master','dungeon','proph',3,4,1,'today'),
+ ('target','Different activity','Contest','dungeon','proph',4,5,0,'today'),
+ ('generic','Dungeon','Standard','dungeon',NULL,2,2,1,'today'),
+ ('unrelated','Pit of Heresy','Standard','dungeon',NULL,2,1,1,'today');
+ INSERT INTO d2_grouped_reward_signatures VALUES ('123','456',82,3,'other');`);
+ const evidence={membership:a.membership,version:a.version,instance:"40000",character:"55555",period:new Date(Date.now()+1000).toISOString(),
+ completed:true,fresh:true,reference_hash:"987",director_hash:"654",mode:82,tier:null,display_mode:82,outcome:null,name_hash:"987",activity_name:"  Prophecy: Normal  "};
+ const reports=[evidence,{...evidence,instance:"40001",tier:1},{...evidence,instance:"40002",activity_name:"Dungeon"},
+ {...evidence,instance:"40003",activity_name:"Unconnected dungeon"}, {...evidence,instance:"40004",reference_hash:"123",director_hash:"456",name_hash:"123",activity_name:"Prophecy",tier:3}];
+ assert.ok(reports.every(parseEvidence));
+ assert.equal((await ingestTracker(env,reports,[])).accepted.length,5);
+ const preview=await trackerStatus(env);
+ const byId=new Map(preview.recent.map(r=>[r.instance,r]));
+ for(const id of ["40000","40001"]){
+  const r=byId.get(id);
+  assert.equal(r.rule_id,null);
+  assert.equal(r.match_status,"unmapped");
+  assert.equal(r.review,id==="40000"?"unknown_difficulty":"unmapped");
+  assert.deepEqual(r.candidates,[]);
+  assert.equal(r.saved_settings.length,3);
+  const draft=r.saved_settings.find(s=>s.rule_id==="draft");
+  assert.equal(draft.signature_count,0);
+  assert.equal(draft.multiplier,1.5);
+  assert.equal(draft.rolls,2);
+  assert.equal(draft.requires_fresh,1);
+  assert.equal(draft.name_basis,"activity");
+  assert.equal(r.saved_settings.find(s=>s.rule_id==="other").signature_count,1);
+  assert.equal(r.saved_settings.find(s=>s.rule_id==="target").name_basis,"target");
+ }
+ assert.deepEqual(byId.get("40002").saved_settings,[]);
+ assert.deepEqual(byId.get("40003").saved_settings,[]);
+ assert.equal(byId.get("40004").match_status,"exact");
+ assert.equal(byId.get("40004").review,"eligible_preview");
+ assert.deepEqual(byId.get("40004").saved_settings,[]);
+ assert.equal(preview.payoutsEnabled,false);
+ const lookup=await trackerStatus(env,"40000");
+ assert.equal(lookup.recent[0].saved_settings.find(s=>s.rule_id==="draft").multiplier,1.5);
  sql.close();access.close();
 });
