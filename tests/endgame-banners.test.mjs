@@ -28,6 +28,6 @@ test("Director and Vault views no longer depend on local activitybanners",()=>{
     assert.match(source,/getEndgameBanner\(/,file);
   }
   const vault=readFileSync(new URL("../src/react-app/pages/VaultCategory.tsx",import.meta.url),"utf8");
-  assert.match(vault,/vaultGeneralBannerBySource/);
-  assert.match(vault,/\.\.\/assets\/general\//);
+  assert.match(vault,/getPinnacleBanner\(/);
+  assert.doesNotMatch(vault,/\.\.\/assets\/general\//);
 });

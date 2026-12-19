@@ -1,6 +1,7 @@
 import { findWeaponIcon, fallbackWeaponIconOnError } from "../lib/weaponIcons";
 import { getEndgameBanner } from "../lib/endgameBanners";
 import { getCrawlBanner } from "../lib/crawlBanners";
+import { getPinnacleBanner } from "../lib/pinnacleBanners";
 import { createPortal } from "react-dom";
 
 import {
@@ -200,7 +201,7 @@ function WeaponVault({
     category?.name ??
     "Weapon Vault";
 
-  const activityBanner = getEndgameBanner(weaponSource) ?? getCrawlBanner(weaponSource);
+  const activityBanner = getEndgameBanner(weaponSource) ?? getCrawlBanner(weaponSource) ?? getPinnacleBanner(weaponSource);
 
   const [weapons, setWeapons] =
     useState<WeaponData[]>(

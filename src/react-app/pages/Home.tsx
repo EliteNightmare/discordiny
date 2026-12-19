@@ -3,6 +3,7 @@ import "./Home.css";
 import background from "../assets/background.jpg";
 import TopBar from "../components/TopBar";
 import { getDestinationBanner as imageForDestination } from "../lib/destinationBanners";
+import { getPinnacleImage } from "../lib/pinnacleBanners";
 import ActivityLootOverlay, { type ActivityLootPayload, type LevelProgress } from "../components/ActivityLootOverlay";
 
 type User = { id: number; username: string; global_name: string | null; avatar: string | null };
@@ -29,8 +30,7 @@ function NewsPreview() {
 type Session = { status: "loading" | "guest" | "authenticated" | "error"; user?: User };
 
 const DESTINATIONS = ["Cosmodrome", "EDZ", "Nessus", "Dreaming City", "Moon", "Europa", "Throne World", "Neomuna", "Pale Heart", "Plaguelands"] as const;
-const fishingImage = import.meta.glob("../assets/general/fishbg.png", { eager: true, import: "default", query: "?url" }) as Record<string,string>;
-const fishBackground = Object.values(fishingImage)[0];
+const fishBackground = getPinnacleImage("fishbg.png");
 function ActionLink({ href, children, primary = false }: { href: string; children: React.ReactNode; primary?: boolean }) {
   return <a className={`dh-action ${primary ? "dh-action-primary" : ""}`} href={href}>{children}<span aria-hidden="true">↗</span></a>;
 }

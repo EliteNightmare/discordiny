@@ -28,9 +28,7 @@ test("Director and Vault banners and the crawl secret modal use the R2 mapping",
     const code=readFileSync(new URL("../src/react-app/"+file,import.meta.url),"utf8");
     assert.match(code,/getCrawlBanner\(/);
     assert.doesNotMatch(code,/assets\/general\/crawls/);
-    if(file!=="pages/WeaponVault.tsx"){
-      for(const banner of CRAWL_BANNER_KEYS)assert.ok(code.includes("!../assets/general/"+banner));
-    }
+    assert.doesNotMatch(code,/\.\.\/assets\/general\//);
   }
   const modal=readFileSync(new URL("../src/react-app/components/ActivityRunModal.tsx",import.meta.url),"utf8");
   assert.doesNotMatch(modal,/assets\/general\/crawls|const crawlImages/);

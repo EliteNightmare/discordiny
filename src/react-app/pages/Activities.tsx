@@ -2,6 +2,7 @@ import { getWeaponImage } from "../lib/weaponIcons";
 import { getDestinationBanner as findDestinationImage } from "../lib/destinationBanners";
 import { getEndgameBanner } from "../lib/endgameBanners";
 import { getCrawlBanner } from "../lib/crawlBanners";
+import { getPinnacleBanner, getPinnacleImage } from "../lib/pinnacleBanners";
 import { createPortal } from "react-dom";
 import { groupFeedEvents } from "../lib/groupFeedEvents";
 import FeedWeaponIcon from "../components/FeedWeaponIcon";
@@ -214,29 +215,6 @@ function CacheRewardIcon({name}:{name:string}){
  const src=Object.entries(cacheMaterialImages).find(([path])=>normalize(path.split("/").pop()?.replace(/\.png$/i,"")??"")===normalize(name))?.[1];
  return <span className="cache-reward-icon" title={name} aria-label={name}>{src?<img src={src} alt={name}/>:<span aria-hidden="true">{name==="XP"?"✦":name==="Weapon"?"⚔":"◆"}</span>}</span>;
 }
-const generalImages = import.meta.glob(
-  ["../assets/general/*.png", "!../assets/general/coil.png", "!../assets/general/contest.png", "!../assets/general/nether.png"],
-  {
-    eager: true,
-    import: "default",
-    query: "?url",
-  },
-) as Record<string, string>;
-
-function findGeneralImage(
-  filename: string,
-): string | undefined {
-  return Object.entries(
-    generalImages,
-  ).find(([path]) =>
-    path
-      .toLowerCase()
-      .endsWith(
-        `/general/${filename.toLowerCase()}`,
-      ),
-  )?.[1];
-}
-
 function getGeneralActivityBanner(
   activity: Activity | null,
 ): string | undefined {
@@ -246,6 +224,8 @@ function getGeneralActivityBanner(
 
   const crawlBanner = getCrawlBanner(activity.weapon_source);
   if (crawlBanner) return crawlBanner;
+  const pinnacleBanner = getPinnacleBanner(activity.weapon_source);
+  if (pinnacleBanner) return pinnacleBanner;
 
   const normalizedName =
     activity.name
@@ -288,10 +268,10 @@ function getGeneralActivityBanner(
     filename =
       "greathunt.png";
   } else if (
-    activity.weapon_source === "lucent" || normalizedName.includes("lucentfireteam") || normalizedName.includes("savathnsspire")
+    activity.weapon_source === "lucent" || normalizedName.includes("lucentfireteam") || (normalizedName.includes("savathnsspire") || normalizedName.includes("savathunsspire") || normalizedName.includes("savathunspire"))
   ) {
     filename =
-      "lucentfireteam.png";
+      "savathunspire.png";
   } else if (
     normalizedName.includes(
       "exochallenge",
@@ -325,7 +305,7 @@ function getGeneralActivityBanner(
     return undefined;
   }
 
-  return findGeneralImage(
+  return getPinnacleImage(
     filename,
   );
 }
@@ -350,7 +330,7 @@ function getDailyShowdownBanner(
     return undefined;
   }
 
-  return findGeneralImage(
+  return getPinnacleImage(
     `${source}.png`,
   );
 }
@@ -1800,11 +1780,14 @@ export default function Activities() {
                   {data.pinnacleCaches.map(cache => {
                     const kind = cache.kind === "raid" ? "raids" : "dungeons";
                     const ready = cache.completed.length >= 3;
+                    const completedCount = Math.min(3,cache.completed.length);
+                    const completedNames = cache.completed.slice(0,3).map(id=>data.endgameDirectory?.[kind].find(a=>a.id===id)?.name ?? id);
                     return <div className={`director-cache-card cache-${cache.kind}${cache.claimed?" cache-claimed":ready?" cache-ready":""}${openingCache===cache.kind+cache.day?" cache-opening":""}`} key={cache.kind+cache.day}>
-                      <div className="director-cache-hero"><img className="director-cache-icon" src={`/api/game/cache/icon?kind=${cache.kind}`} alt="" /><div><strong>{cache.kind === "raid" ? "Raid Cache" : "Dungeon Cache"}</strong><small>{cache.claimed?"REDEEMED":ready?"READY TO OPEN":"DAILY PINNACLE"}</small></div><b>{Math.min(3,cache.completed.length)}/3</b></div>
-                      <div className="director-cache-segments" aria-label={`${Math.min(3,cache.completed.length)} of 3 completed`}>{[0,1,2].map(n=><i key={n} className={n<cache.completed.length?"filled":""}/>)}</div>
-                      {cache.completed.slice(0,3).map(id=><small key={id}>✓ {data.endgameDirectory?.[kind].find(a=>a.id===id)?.name ?? id}</small>)}
-                      {!ready && <small>Complete {3-cache.completed.length} different {kind}</small>}
+                      <div className="director-cache-hero"><img className="director-cache-icon" src={`/api/game/cache/icon?kind=${cache.kind}`} alt="" /><strong>{cache.kind === "raid" ? "Raid Cache" : "Dungeon Cache"}</strong><b>{completedCount}/3</b></div>
+                      <div className="director-cache-progress-line">
+                        <div className="director-cache-segments" aria-label={`${completedCount} of 3 different ${kind} completed`}>{[0,1,2].map(n=><i key={n} className={n<completedCount?"filled":""}/>)}</div>
+                        {completedNames.length ? <details className="director-cache-progress-details"><summary aria-label={`Show completed ${kind}: ${completedNames.join(", ")}`}>{ready?"3 cleared":`${3-completedCount} left`}</summary><ul aria-label="Completed activities">{completedNames.map((name,index)=><li key={index}>✓ {name}</li>)}</ul></details> : <small>3 left</small>}
+                      </div>
                       <div className="cache-reward-preview"><span className="cache-leaf-amount"><CacheRewardIcon name="Lumia Leaves"/><b>{cache.kind==="raid"?500:250}</b></span>{(cache.kind==="raid"?["Spoils of Conquest","Glimmer","XP","Weapon"]:["Armor Plating","Synthweave","Glimmer","Weapon"]).map(name=><CacheRewardIcon key={name} name={name}/>)}</div>
                       <button type="button" disabled={cache.claimed || cacheBusy} onClick={async()=>{if(!ready){setDirectoryKind(kind);return;}setCacheBusy(true);setOpeningCache(cache.kind+cache.day);setCacheMessage("");try{const response=await fetch("/api/game/pinnacle/claim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({day:cache.day,kind:cache.kind})});const result=await response.json() as {error?:string;leaves?:number;weapon?:string|null;materials?:Record<string,number>;xp?:number};if(!response.ok)throw new Error(result.error??"Claim failed");setCacheReveal({kind:cache.kind,leaves:result.leaves??0,weapon:result.weapon,materials:result.materials??{},xp:result.xp??0});invalidateProfileSnapshot();void loadActivities();}catch(e){setCacheMessage(e instanceof Error?e.message:"Claim failed");}finally{setCacheBusy(false);setOpeningCache("");}}}>{cache.claimed?"CLAIMED":openingCache===cache.kind+cache.day?"OPENING…":ready?"OPEN CACHE":"VIEW ACTIVITIES"}</button>
                     </div>;
@@ -2080,7 +2063,7 @@ export default function Activities() {
                         rgba(4, 8, 14, 0.48) 58%,
                         rgba(4, 8, 14, 0.9) 100%
                       ),
-                      url("${findGeneralImage("fishbg.png") ?? ""}")
+                      url("${getPinnacleImage("fishbg.png") ?? ""}")
                     `,
                   }}
                   aria-label="Fishing activity"
@@ -2136,7 +2119,7 @@ export default function Activities() {
                     label="SOLO OPS"
                     activity={data.rotation.solo_ops.activity}
                     backgroundImage={getVanguardBanner(data.rotation.solo_ops.activity)}
-                    icon={findGeneralImage("strike.png")}
+                    icon={getPinnacleImage("strike.png")}
                     disabled={soloOpsCooldownRemaining > 0}
                     status={soloOpsCooldownRemaining > 0 ? `◷ ${formatRotationTime(soloOpsCooldownRemaining)}` : "READY"}
                     onClick={() => openEndgameActivity(data.rotation.solo_ops.activity)}
@@ -2145,7 +2128,7 @@ export default function Activities() {
                     label="FIRETEAM OPS"
                     activity={data.rotation.fireteam_ops.activity}
                     backgroundImage={getVanguardBanner(data.rotation.fireteam_ops.activity)}
-                    icon={findGeneralImage("nightfall.png")}
+                    icon={getPinnacleImage("nightfall.png")}
                     disabled={fireteamOpsCooldownRemaining > 0}
                     status={fireteamOpsCooldownRemaining > 0 ? `◷ ${formatRotationTime(fireteamOpsCooldownRemaining)}` : "READY"}
                     onClick={() => openEndgameActivity(data.rotation.fireteam_ops.activity)}
@@ -2154,7 +2137,7 @@ export default function Activities() {
                     label="ARENA OPS"
                     activity={data.rotation.arena_ops.activity}
                     backgroundImage={getVanguardBanner(data.rotation.arena_ops.activity)}
-                    icon={findGeneralImage("grandmaster.png")}
+                    icon={getPinnacleImage("grandmaster.png")}
                     disabled={arenaOpsCooldownRemaining > 0}
                     status={arenaOpsCooldownRemaining > 0 ? `◷ ${formatRotationTime(arenaOpsCooldownRemaining)}` : `READY · LVL ${data.player.vanguard.arena_ops.minLevel}+`}
                     onClick={() => openEndgameActivity(data.rotation.arena_ops.activity)}

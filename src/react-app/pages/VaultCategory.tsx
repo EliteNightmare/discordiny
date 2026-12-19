@@ -14,6 +14,7 @@ import {
 
 import { getEndgameBanner } from "../lib/endgameBanners";
 import { getCrawlBanner } from "../lib/crawlBanners";
+import { getPinnacleBanner } from "../lib/pinnacleBanners";
 import "./VaultCategory.css";
 
 type VaultCategoryProps = {
@@ -26,80 +27,8 @@ type VaultProfileResponse = {
   upgradeMaterials: Record<string, number>;
 };
 
-const generalImages = import.meta.glob(
-  ["../assets/general/*.png", "!../assets/general/coil.png", "!../assets/general/contest.png", "!../assets/general/nether.png"],
-  {
-    eager: true,
-    import: "default",
-    query: "?url",
-  },
-) as Record<string, string>;
-
-const vaultGeneralBannerBySource: Record<string, string> = {
-  // Infiltrations
-  bgs: "battlegrounds.png",
-  emph: "empirehunt.png",
-  nigh: "nightmarehunt.png",
-
-  // Showdowns
-  seraph: "exochallenge.png",
-  elivagar: "greathunt.png",
-  lucent: "lucentfireteam.png",
-  cos: "cos.png",
-  sos: "sos.png",
-  eow: "eow.png",
-
-};
-
-function findGeneralImage(
-  filename: string,
-): string | null {
-  const desiredFilename =
-    filename.toLowerCase();
-
-  for (
-    const [path, imageUrl]
-    of Object.entries(generalImages)
-  ) {
-    const normalizedPath =
-      path.replace(/\\/g, "/");
-
-    const currentFilename =
-      normalizedPath
-        .split("/")
-        .pop()
-        ?.toLowerCase();
-
-    if (currentFilename === desiredFilename) {
-      return imageUrl;
-    }
-  }
-
-  return null;
-}
-
-function findActivityBanner(
-  source: string,
-): string | null {
-  const normalizedSource =
-    source.toLowerCase();
-
-  const crawlBanner = getCrawlBanner(normalizedSource);
-  if (crawlBanner) return crawlBanner;
-
-  const generalFilename =
-    vaultGeneralBannerBySource[normalizedSource];
-
-  if (generalFilename) {
-    const generalBanner =
-      findGeneralImage(generalFilename);
-
-    if (generalBanner) {
-      return generalBanner;
-    }
-  }
-
-  return getEndgameBanner(normalizedSource) ?? null;
+function findActivityBanner(source: string): string | null {
+  return getCrawlBanner(source) ?? getPinnacleBanner(source) ?? getEndgameBanner(source) ?? null;
 }
 
 function getActivityLabel(

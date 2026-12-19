@@ -2465,21 +2465,29 @@
 /* Director header: 4 daily cache slots and a separate weekly entry point. */
 .activities-screen .director-header{display:grid;grid-template-columns:minmax(160px,1fr) minmax(0,4.7fr);align-items:center;gap:20px;width:100%}
 .director-title-block{min-width:0}
-.director-header .director-pinnacle-caches{grid-template-columns:repeat(4,minmax(0,1fr)) minmax(88px,.62fr);align-items:stretch;min-width:0;gap:7px;grid-auto-flow:row}
+.director-header .director-pinnacle-caches{grid-template-columns:repeat(4,minmax(0,1fr)) minmax(88px,.62fr);align-items:stretch;min-width:0;gap:5px 7px;grid-auto-flow:row}
 .director-header .director-cache-heading{grid-column:1/-1;justify-content:flex-start;gap:12px}
 .director-header .director-cache-heading h2{font-size:.84rem}
-.director-header .director-cache-card{display:flex;flex-direction:column;padding:7px;min-width:0;gap:5px}
-.director-header .director-cache-hero{gap:4px;flex-wrap:wrap}
-.director-header .director-cache-hero strong{font-size:.78rem;line-height:1.15;overflow-wrap:anywhere}
-.director-header .director-cache-hero small{font-size:.54rem;letter-spacing:.04em}
-.director-header .director-cache-hero>b{font-size:.68rem}
-.director-header .director-cache-icon{width:37px;height:37px}
-.director-header .director-cache-card small{overflow-wrap:anywhere}
-.director-header .cache-reward-preview{gap:3px;padding:2px 0}
-.director-header .cache-reward-icon{width:18px;height:18px}
-.director-header .director-cache-card button{padding:5px 3px;font-size:.62rem;letter-spacing:.03em;margin-top:auto;align-self:stretch}
+.director-header .director-cache-card{display:flex;flex-direction:column;padding:5px 6px;min-width:0;gap:3px}
+.director-header .director-cache-hero{gap:4px;flex-wrap:nowrap}
+.director-header .director-cache-hero strong{flex:1;min-width:0;font-size:.78rem;line-height:1.15;overflow-wrap:anywhere}
+.director-header .director-cache-hero>b{font-size:.68rem;flex-shrink:0}
+.director-header .director-cache-icon{width:26px;height:26px;flex-shrink:0}
+.director-header .director-cache-progress-line{display:flex;align-items:center;gap:6px;min-width:0;line-height:1.15}
+.director-header .director-cache-segments{flex:1;min-width:18px;gap:3px}
+.director-header .director-cache-segments i{height:3px}
+.director-header .director-cache-progress-line small,.director-cache-progress-details{font-size:.66rem;color:#bac6d5;white-space:nowrap;line-height:1.15}
+.director-cache-progress-details{position:relative}
+.director-cache-progress-details summary{cursor:pointer;color:#d9e3ed}
+.director-cache-progress-details ul{position:absolute;top:100%;right:0;z-index:20;width:max-content;max-width:min(230px,70vw);min-width:120px;list-style:none;padding:7px;margin:4px 0 0;background:#1a222e;border:1px solid #536478;border-radius:4px;box-shadow:0 6px 16px #0009;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+.director-cache-progress-details li+li{margin-top:4px}
+.director-header .director-cache-card:has(.director-cache-progress-details[open]){z-index:6}
+.director-header .cache-reward-preview{gap:3px;padding:0;min-height:16px}
+.director-header .cache-reward-icon{width:15px;height:15px}
+.director-header .cache-leaf-amount{font-size:.68rem;gap:3px}
+.director-header .director-cache-card button{min-height:24px;padding:3px 3px;font-size:.62rem;letter-spacing:.03em;margin-top:auto;align-self:stretch}
 .director-header .director-cache-message{grid-column:1/-1;color:#ffb1a8}
-.director-weekly-caches{grid-column:5;align-self:start;min-width:0;min-height:44px;padding:8px 5px;border:1px solid #485363;border-radius:5px;background:#1b2029;color:#b5c3d2;font-size:.74rem;line-height:1.3}
+.director-weekly-caches{grid-column:5;align-self:start;min-width:0;min-height:32px;padding:5px;border:1px solid #485363;border-radius:5px;background:#1b2029;color:#b5c3d2;font-size:.74rem;line-height:1.3}
 .director-weekly-caches:disabled{opacity:.65;cursor:not-allowed}
 @media(max-width:1050px){
   .activities-screen .director-header{grid-template-columns:1fr;gap:12px}
@@ -2487,5 +2495,6 @@
 @media(max-width:740px){
   .director-header .director-pinnacle-caches{grid-template-columns:repeat(2,minmax(0,1fr))}
   .director-cache-reserved{display:none}
+  .director-header .director-cache-card button{min-height:32px}
   .director-weekly-caches{grid-column:1/-1;justify-self:start;min-width:120px}
 }
