@@ -89,6 +89,11 @@ function GuardianDashboard({ user }: { user: User }) {
       .catch(() => {});
     return () => controller.abort();
   }, []);
+  useEffect(() => {
+    const refresh=()=>setRetry(n=>n+1);
+    window.addEventListener("discordiny-tracker-loot",refresh);
+    return ()=>window.removeEventListener("discordiny-tracker-loot",refresh);
+  },[]);
   async function loadExploration(signal?: AbortSignal) {
     const response = await fetch("/api/game/activities", { credentials: "include", signal });
     if (!response.ok) throw new Error("Exploration status unavailable");

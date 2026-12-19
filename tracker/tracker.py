@@ -390,7 +390,7 @@ def scan(store,bungie,website,max_pages=1000,overlap=3600,max_reports=200):
             LOG.warning("Account ending %s: %s",status["membership"][-4:],status["error"])
     for i in range(0,len(statuses),BATCH):
         website.ingest([],statuses[i:i+BATCH])
-    LOG.info("Accounts %d | verified %d | retry %d | submitted %d | payouts disabled",len(accounts),verified,retry,sent)
+    LOG.info("Accounts %d | verified %d | retry %d | submitted %d | server controls payouts",len(accounts),verified,retry,sent)
     return len(accounts),verified,retry,sent
 
 
@@ -454,7 +454,7 @@ def main():
         with process_lock(args.db):
             store=Store(args.db)
             try:
-                LOG.info("Beta-only tracker started; dry run, no rewards")
+                LOG.info("Beta-only evidence collector started; server controls payouts")
                 while True:
                     began=time.monotonic()
                     try:

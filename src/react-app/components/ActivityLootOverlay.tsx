@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import "./ActivityLootOverlay.css";
 type Weapon = { dropped: boolean; name: string | null; adept: boolean; rarity: string | null };
-export type ActivityLootPayload = { weapons: Weapon[]; materials: Record<string, number>; xp: number };
+export type ActivityLootPayload = { weapons: Weapon[]; materials: Record<string, number>; xp: number; source?: string };
 export type LevelProgress = { current: number; currentXp: number; nextXp: number; percentage: number };
 type Props = { loot: ActivityLootPayload; before: LevelProgress | null; onDone: () => void; durationMs?: number };
 type Entry = Props & { id: number };
@@ -45,6 +45,10 @@ function enqueue(e:Entry) {
   }
   if (publish) publish(e); else pending.push(e);
 }
+// Shared imperative entry point for asynchronous server-paid loot.
+export function showActivityLoot(loot:ActivityLootPayload,onDone:()=>void,before:LevelProgress|null=null){
+  enqueue({id:++counter,loot,before,durationMs:9500,onDone});
+}
 export default function ActivityLootOverlay({loot,before,onDone,durationMs=9500}:Props) {
   const callback=useRef(onDone);
   callback.current=onDone;
@@ -72,7 +76,7 @@ function LootManager() {
         return {...item,loot:{...item.loot,materials}};
       });
       const remainder={...e,loot:{...e.loot,materials:incoming}};
-      const hasNewLoot=e.loot.weapons.some(w=>w.dropped)||Object.values(incoming).some(n=>n>0)||e.loot.xp>0;
+      const hasNewLoot=e.loot.weapons.some(w=>w.dropped)||Object.values(incoming).some(n=>n>0)||e.loot.xp>0||!!e.loot.source;
       if (!hasNewLoot) queueMicrotask(e.onDone);
       return hasNewLoot?[remainder,...updated]:updated;
     });
@@ -94,8 +98,9 @@ function LootBatch({entry,expire}:{entry:Entry;expire:()=>void}) {
   useEffect(()=>{const t=window.setTimeout(()=>expireRef.current(),entry.durationMs ?? 9500);return ()=>window.clearTimeout(t);},[entry.id,entry.durationMs]);
   const weapons=entry.loot.weapons.filter(w=>w.dropped);
   const materials=Object.entries(entry.loot.materials).filter(([,n])=>Number.isFinite(n)&&n>0);
-  if(!weapons.length&&!materials.length)return null;
+  if(!weapons.length&&!materials.length&&!entry.loot.source)return null;
   return <div className="activity-loot-batch">
+    {entry.loot.source&&<div className="activity-loot-source"><strong>LOOT GAINED</strong><small>{entry.loot.source}</small></div>}
     {weapons.map((w,i)=><div className="activity-loot-weapon" key={`${w.name}-${i}`} style={{animationDelay:`${i*90}ms`}}>
       <div className="activity-loot-weapon-art">{w.name&&getWeaponImage(w.name)?<img src={getWeaponImage(w.name)} onError={fallbackWeaponIconOnError} alt=""/>:<span>✦</span>}</div>
       <div className="activity-loot-weapon-details"><span>{w.adept?"ADEPT WEAPON ACQUIRED":"WEAPON ACQUIRED"}</span><strong>{w.name}</strong><small>{w.rarity??"LEGENDARY"}</small></div>

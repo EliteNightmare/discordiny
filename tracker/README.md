@@ -6,7 +6,8 @@ token, pip packages, OAuth access token or D1 credentials are required.
 
 **The local collector remains evidence-only.** The Beta Worker can independently
 verify and grant rewards through a separate owner-controlled payout ledger.
-All payout controls are off by default. The production website, Cybrancee
+Automatic Beta payouts are enabled for all eligible enrollments and all linked
+activity categories except Exploration. The production website, Cybrancee
 service and global PGCR cron are unchanged.
 
 ## 1. Configure the Beta Worker
@@ -206,12 +207,14 @@ The simulation is advisory, never a transaction to be paid automatically later.
 
 ## Actual Beta payouts (owner-controlled)
 
-In **Beta payouts**, select one or more enrolled accounts and allowed
-activity categories, confirm backfill and enable the master switch. All
-switches initially default to OFF. The immutable cutoff is midnight
+The one-time Beta rollout enables the master switch, all current and future
+eligible account enrollments, and every supported activity category. Exploration
+is never eligible. In **Beta payouts**, the owner can disable a category,
+exclude an enrolled account, or stop all payouts. Later owner overrides persist
+across restarts and deployments. The immutable cutoff is midnight
 **December 18, 2026 in Europe/Brussels** (December 17 at 23:00 UTC).
 Eligible historical PGCRs on or after the cutoff can be paid; older reports
-never qualify. A re-linked account must be explicitly re-enabled.
+never qualify. New enrollments (including re-links) default to enabled; each PGCR must still have the current enrollment version.
 
 The Worker uses its existing secret `BUNGIE_API_KEY` to re-fetch the real
 PGCR, check membership, character, completion, timestamp, hashes, tier and
@@ -225,15 +228,30 @@ One payout per Discordiny player/PGCR and per membership/PGCR is enforced.
 No Lumia Leaves, daily charges, cooldowns or in-site secret/rotation bonuses
 are processed.
 
-Automatic processing runs in small batches on tracker syncs. Use **Process
+Automatic processing runs in small batches on tracker syncs and the existing
+Beta Worker cron, allowing already submitted reports to be paid while the collector
+is offline. Use **Process
 next 3 reports** or enter a specific PGCR ID for a manual check. Deferred
 reports retry after 15 minutes; the owner can recheck one immediately. The
 master switch blocks future transactions but does not reverse paid rewards.
 
+The site uses the committed payout ledger as a personal loot-notification
+outbox. A signed-in Beta player sees the existing loot HUD on eligible payouts,
+including rewards received while offline. A leased receipt is acknowledged after
+display; a lost acknowledgement may cause the notification (not the payout) to
+repeat. Actual weapon drops also enter the normal global weapon feed.
+
 No new environment variables, manual migrations, or Python updates are
 needed. The old collector's dry-run log and `payoutsEnabled:false` machine
 response indicate that the local collector cannot authorize payouts. Check
-the new owner ledger to see real rewards.
+the owner ledger to see real rewards.
+
+New reports still require a continuously running evidence collector. The
+existing Python collector can be hosted on the future Discord bot's server as
+a separate always-on process; a Discord bot token is not needed for this
+collector. Keep `tracker.env` secrets in host environment variables and
+`tracker.sqlite3` on persistent storage. Stop the local instance only when the
+hosted collector has been verified. Do not copy secrets into GitHub.
 
 ## 5. Cutover after verification (not enabled yet)
 

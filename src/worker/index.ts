@@ -12,7 +12,8 @@ declare global {
 }
 
 import { Hono } from "hono";
-import { registerTrackerRoutes, registerTrackerOwnerRoutes } from "./tracker.routes";
+import { registerTrackerRoutes, registerTrackerOwnerRoutes, registerTrackerLootRoutes } from "./tracker.routes";
+import { processTrackerPayouts } from "./game/tracker-payouts";
 import { ensureTrackerTables } from "./game/external-tracker";
 import { globalChecklistTables, readGlobalDetections, findGlobalDetection, commitGlobalScan, readGlobalVariants, pgcrDifficulty, type GlobalDetection } from "./bungie-detections";
 import { readWeaponSummary } from "./game/weapon-summary";
@@ -98,6 +99,7 @@ type ArtifactRow = {
 
 const app = new Hono<{ Bindings: Env }>();
 const betaOwnerRequests = new WeakSet<Request>();
+const betaPlayerRequests = new WeakMap<Request,number>();
 
 // Beta gameplay is isolated. Access is checked against the production invitation
 // registry; beta account IDs must never confer administrator privileges.
@@ -126,17 +128,19 @@ app.use("/api/*", async (c, next) => {
   const owner = await accessDb.prepare("SELECT discord_id FROM users WHERE id = 1")
     .first<{ discord_id: string }>();
   if (setting?.enabled !== 1) return c.json({ error: "Beta is currently closed" }, 403);
-  if (owner?.discord_id === session.discord_id) { betaOwnerRequests.add(c.req.raw); return next(); }
+  if (owner?.discord_id === session.discord_id) { betaOwnerRequests.add(c.req.raw); betaPlayerRequests.set(c.req.raw,session.user_id); return next(); }
   const invited = await accessDb.prepare(
     "SELECT 1 AS allowed FROM beta_invites WHERE redeemed_by_discord_id = ? LIMIT 1"
   ).bind(session.discord_id).first();
   if (!invited) return c.json({ error: "A beta invitation is required" }, 403);
+  betaPlayerRequests.set(c.req.raw,session.user_id);
   return next();
 });
 
 
 registerTrackerRoutes(app);
 registerTrackerOwnerRoutes(app,request=>betaOwnerRequests.has(request));
+registerTrackerLootRoutes(app,async c=>betaPlayerRequests.get(c.req.raw)??null);
 
 /* Read-only Armory assets from the shared R2 binding. */
 app.get("/api/game/armory/icons", async c => {
@@ -10368,5 +10372,10 @@ export default {
  fetch: app.fetch,
  async scheduled(_controller: ScheduledController,env:Env,ctx:ExecutionContext){
  ctx.waitUntil(scanGlobalPgcr(env));
+ // Continue paying already collected reports even when the evidence collector
+ // is offline. Keep the existing global scanner and its cadence unchanged.
+ if(env.DISCORDINY_ENV==="beta"&&env.BUNGIE_API_KEY)ctx.waitUntil(
+   processTrackerPayouts(env,undefined,1).catch(()=>console.warn("Tracker scheduled payout deferred")));
+
  }
 };

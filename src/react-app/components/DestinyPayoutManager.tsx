@@ -44,7 +44,7 @@ export default function DestinyPayoutManager(){
   };
   return <section aria-label="Actual Beta payout controls">
     <div className="destiny-link-controls"><h3>Beta payouts</h3><button type="button" disabled={busy} onClick={()=>void run()}>Refresh</button></div>
-    <p className="destiny-link-muted">Real Beta inventory rewards. Only verified PGCRs dated December 18, 2026 or later (Brussels time), including previously simulated reports. Each account and activity category must be enabled. Simulation outcomes are never credited directly.</p>
+    <p className="destiny-link-muted">Real Beta inventory rewards. Only verified PGCRs dated December 18, 2026 or later (Brussels time), including previously simulated reports. All eligible enrolled accounts and non-Exploration categories are enabled by default; exclusions can be changed below. Simulation outcomes are never credited directly.</p>
     {error&&<p role="alert" className="destiny-link-error">{error}</p>}
     {notice&&<p role="status" className="destiny-link-notice">{notice}</p>}
     {data&&<>
@@ -61,10 +61,11 @@ export default function DestinyPayoutManager(){
       <h3>Allowed activity categories</h3>
       <div className="destiny-link-fields">{data.categories.map(c=><label key={c.category}><span><input type="checkbox" checked={c.enabled} disabled={busy} onChange={e=>{const enabled=e.target.checked;if(enabled&&data.enabled&&!window.confirm("Allow real rewards and backfill for "+DESTINY_LINK_LABELS[c.category]+"?"))return;void run({action:"category",category:c.category,enabled});}}/> {DESTINY_LINK_LABELS[c.category]}</span></label>)}</div>
       <h3>Allowed enrolled accounts</h3>
+      <p className="destiny-link-muted">Future eligible enrollments are included automatically. Uncheck an account to opt it out for its current enrollment.</p>
       {!data.accounts.length&&<p>No current tracker enrollments.</p>}
       {data.accounts.map(a=><div key={a.membership} className="destiny-tracker-evidence"><label><input type="checkbox" checked={a.enabled} disabled={busy} onChange={e=>{const enabled=e.target.checked;if(enabled&&data.enabled&&!window.confirm("Allow real rewards and backfill for membership "+a.membership+"?"))return;void run({action:"account",membership:a.membership,enabled});}}/> Membership {a.membership}</label></div>)}
       <h3>Actual reward ledger · {data.paid} paid</h3>
-      <div className="destiny-link-controls"><button type="button" disabled={busy||!data.enabled} onClick={()=>void run({},true)}>Process next 3 reports</button><small>New tracker syncs also process small batches automatically while enabled.</small></div>
+      <div className="destiny-link-controls"><button type="button" disabled={busy||!data.enabled} onClick={()=>void run({},true)}>Process next 3 reports</button><small>Tracker syncs and the Beta scheduled job process small batches automatically while enabled.</small></div>
       <form className="destiny-link-controls destiny-tracker-search" onSubmit={e=>{e.preventDefault();if(/^[1-9]\d{0,19}$/.test(instance.trim()))void run({instance:instance.trim()},true);else setError("Enter a valid PGCR ID.");}}><input aria-label="PGCR ID to verify for payout" inputMode="numeric" placeholder="PGCR ID" value={instance} onChange={e=>setInstance(e.target.value)}/><button type="submit" disabled={busy||!data.enabled||!instance.trim()}>Verify / process PGCR</button></form>
       {!data.entries.length&&<p className="destiny-link-muted">No actual payouts yet.</p>}
       {data.entries.map(e=><article key={e.membership+":"+e.instance} className="destiny-tracker-evidence"><div className="destiny-link-row"><div><strong>{e.result.rule.name} · {e.result.rule.difficulty}</strong><small>{date(e.period)} · {e.membership} · <a href={"https://www.bungie.net/en/PGCR/"+e.instance} target="_blank" rel="noreferrer">View PGCR</a></small><small>Credited {date(e.paid_at)}</small></div><span className="destiny-link-notice">Paid</span></div><div className="destiny-simulation-rewards"><span>{e.result.xp.toLocaleString()} XP</span>{Object.entries(e.result.rewards).map(([name,value])=><span key={name}>{value.toLocaleString()} {name}</span>)}</div>{e.result.drops.length>0&&<p>Weapons: {e.result.drops.map(d=>d.name).join(", ")}</p>}</article>)}

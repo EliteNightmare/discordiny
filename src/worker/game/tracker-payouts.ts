@@ -15,6 +15,11 @@ type Entry={membership:string;instance:string;period:string;category:string;payl
 const initialized=new WeakSet<D1Database>();
 async function ensurePayouts(db:D1Database){
   if(initialized.has(db))return;
+  try{
+    if(await db.prepare("SELECT 1 FROM d2_tracker_payout_rollouts WHERE id='all_non_exploration_v1'").first()){
+      initialized.add(db);return;
+    }
+  }catch{/* fresh database: migration below */}
   await ensureRules(db);await ensureTrackerTables(db);
   const writes=[
     db.prepare("CREATE TABLE IF NOT EXISTS d2_tracker_payout_settings(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL)"),
@@ -30,6 +35,11 @@ async function ensurePayouts(db:D1Database){
       reason TEXT NOT NULL,attempted_at TEXT NOT NULL,retry_after TEXT NOT NULL,PRIMARY KEY(membership,instance)) WITHOUT ROWID`),
     db.prepare("CREATE TABLE IF NOT EXISTS d2_tracker_payout_rule_revision(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL)"),
     db.prepare("INSERT OR IGNORE INTO d2_tracker_payout_rule_revision VALUES(1,0)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS d2_tracker_payout_rollouts(id TEXT PRIMARY KEY,applied_at TEXT NOT NULL)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS d2_tracker_payouts_player ON d2_tracker_payouts(user_id,paid_at,claim_id)"),
+    db.prepare(`CREATE TABLE IF NOT EXISTS d2_tracker_loot_delivery(
+      claim_id TEXT PRIMARY KEY,lease TEXT NOT NULL,lease_until TEXT NOT NULL,acknowledged_at TEXT) WITHOUT ROWID`),
+    db.prepare("CREATE INDEX IF NOT EXISTS d2_tracker_loot_lease ON d2_tracker_loot_delivery(lease)"),
   ];
   // Any rule/signature change invalidates a prepared claim, including edits
   // affecting which tierless rule is the unique lowest difficulty.
@@ -37,6 +47,16 @@ async function ensurePayouts(db:D1Database){
     writes.push(db.prepare(`CREATE TRIGGER IF NOT EXISTS payout_revision_${table}_${action.toLowerCase()} AFTER ${action} ON ${table} BEGIN
       UPDATE d2_tracker_payout_rule_revision SET revision=revision+1 WHERE id=1; END`));
   }
+  // Owner-approved one-time Beta rollout. All current and future eligible
+  // enrollments are included; Exploration is not a link category. Subsequent
+  // owner changes (including the emergency stop) survive every redeploy.
+  const rollout="all_non_exploration_v1";
+  const pending="NOT EXISTS(SELECT 1 FROM d2_tracker_payout_rollouts WHERE id=?)";
+  writes.push(db.prepare("UPDATE d2_tracker_payout_settings SET enabled=1,updated_at=CURRENT_TIMESTAMP WHERE id=1 AND "+pending).bind(rollout));
+  for(const category of DESTINY_LINK_CATEGORIES)writes.push(db.prepare(`INSERT INTO d2_tracker_payout_categories(category,enabled)
+    SELECT ?,1 WHERE ${pending} ON CONFLICT(category) DO UPDATE SET enabled=1`).bind(category,rollout));
+  writes.push(db.prepare("UPDATE d2_tracker_payout_accounts SET enabled=1 WHERE "+pending).bind(rollout));
+  writes.push(db.prepare("INSERT OR IGNORE INTO d2_tracker_payout_rollouts VALUES(?,CURRENT_TIMESTAMP)").bind(rollout));
   await db.batch(writes);initialized.add(db);
 }
 async function settings(db:D1Database){return db.prepare("SELECT enabled,updated_at FROM d2_tracker_payout_settings WHERE id=1").first<Settings>();}
@@ -47,7 +67,7 @@ export async function readPayoutStatus(env:PayoutEnv){
   const [master,categories,accounts,count,entries,attempts]=await Promise.all([
     settings(db),
     db.prepare("SELECT category FROM d2_tracker_payout_categories WHERE enabled=1").all<{category:string}>(),
-    db.prepare("SELECT membership,version FROM d2_tracker_payout_accounts WHERE enabled=1").all<{membership:string;version:string}>(),
+    db.prepare("SELECT membership,version FROM d2_tracker_payout_accounts WHERE enabled=0").all<{membership:string;version:string}>(),
     db.prepare("SELECT COUNT(*) AS n FROM d2_tracker_payouts").first<{n:number}>(),
     db.prepare("SELECT membership,instance,period,category,payload,paid_at FROM d2_tracker_payouts ORDER BY paid_at DESC LIMIT 30").all<Entry>(),
     db.prepare(`SELECT a.membership,a.instance,a.reason,a.attempted_at,e.period,e.activity_name
@@ -57,7 +77,7 @@ export async function readPayoutStatus(env:PayoutEnv){
   ]);
   return {enabled:master?.enabled===1,cutoff:PAYOUT_CUTOFF,verifiedKeyConfigured:!!env.BUNGIE_API_KEY,
     categories:DESTINY_LINK_CATEGORIES.map(category=>({category,enabled:categories.results.some(c=>c.category===category)})),
-    rosterAvailable:roster!==null,accounts:(roster??[]).map(a=>({membership:a.membership,enabled:accounts.results.some(b=>b.membership===a.membership&&b.version===a.version)})),
+    rosterAvailable:roster!==null,accounts:(roster??[]).map(a=>({membership:a.membership,enabled:!accounts.results.some(b=>b.membership===a.membership&&b.version===a.version)})),
     paid:count?.n??0,entries:entries.results.map(({payload,...e})=>({...e,result:JSON.parse(payload) as Result})),attempts:attempts.results};
 }
 export async function updatePayoutSettings(env:PayoutEnv,body:unknown){
@@ -136,8 +156,9 @@ async function credit(db:D1Database,r:Report,user:number,result:Result,revision:
   const claimStmt=db.prepare(`INSERT OR IGNORE INTO d2_tracker_payouts(membership,instance,user_id,period,category,payload,paid_at,claim_id)
     SELECT ?,?,?,?,?,?,?,? WHERE ?>=? AND EXISTS(SELECT 1 FROM d2_tracker_payout_settings WHERE id=1 AND enabled=1)
     AND EXISTS(SELECT 1 FROM d2_tracker_payout_categories WHERE category=? AND enabled=1)
-    AND EXISTS(SELECT 1 FROM d2_tracker_payout_accounts w JOIN d2_external_tracker_accounts a USING(membership)
-      WHERE w.membership=? AND w.version=? AND w.enabled=1 AND a.version=w.version)
+    AND EXISTS(SELECT 1 FROM d2_external_tracker_accounts a
+      LEFT JOIN d2_tracker_payout_accounts w ON w.membership=a.membership AND w.version=a.version
+      WHERE a.membership=? AND a.version=? AND COALESCE(w.enabled,1)=1)
     AND EXISTS(SELECT 1 FROM d2_tracker_payout_rule_revision WHERE id=1 AND revision=?)
     AND EXISTS(SELECT 1 FROM player_profiles WHERE user_id=?)
     AND NOT EXISTS(SELECT 1 FROM player_weapons WHERE user_id=? AND ${OWNED_NAME_SQL} IN (SELECT value FROM json_each(?)))`)
@@ -152,7 +173,11 @@ async function credit(db:D1Database,r:Report,user:number,result:Result,revision:
     writes.push(db.prepare(`INSERT INTO ${table}(user_id,${column},amount) SELECT ?,?,? WHERE ${guard}
       ON CONFLICT(user_id,${column}) DO UPDATE SET amount=amount+excluded.amount`).bind(user,name,amount,claim));
   }
-  for(const drop of result.drops)writes.push(db.prepare("INSERT INTO player_weapons(user_id,weapon_name,masterwork) SELECT ?,?,0 WHERE "+guard).bind(user,drop.name,claim));
+  for(const drop of result.drops){
+    writes.push(db.prepare("INSERT INTO player_weapons(user_id,weapon_name,masterwork) SELECT ?,?,0 WHERE "+guard).bind(user,drop.name,claim));
+    writes.push(db.prepare("INSERT INTO global_activity_feed(user_id,activity_name,activity_type,result,weapon_name,weapon_adept) SELECT ?,?,?,'DROP',?,? WHERE "+guard)
+      .bind(user,rule.name,rule.category==="daily_showdown"?"showdown":rule.category,drop.name,drop.adept?1:0,claim));
+  }
   await db.batch(writes);
   return !!await db.prepare("SELECT 1 FROM d2_tracker_payouts WHERE claim_id=?").bind(claim).first();
 }
@@ -173,16 +198,16 @@ export async function processTrackerPayouts(env:PayoutEnv,instance?:string,limit
   if(!enabled.size||!versions.size)return {processed:0,paid:0,enabled:true};
   const rows=await db.prepare(`SELECT e.*,r.id AS rule_id,r.name AS rule_name,r.difficulty,r.category,r.activity_id,
     r.multiplier,r.rolls,r.fresh AS requires_fresh FROM d2_external_tracker_evidence e
-    JOIN d2_tracker_payout_accounts w ON w.membership=e.membership AND w.version=e.version AND w.enabled=1
+    LEFT JOIN d2_tracker_payout_accounts w ON w.membership=e.membership AND w.version=e.version
     JOIN d2_external_tracker_accounts a ON a.membership=e.membership AND a.version=e.version
     LEFT JOIN d2_grouped_reward_signatures s ON s.reference_hash=e.reference_hash AND s.director_hash=e.director_hash AND s.mode=e.mode AND s.tier=e.tier
     LEFT JOIN d2_grouped_reward_rules r ON r.id=s.rule_id
     LEFT JOIN d2_tracker_payout_attempts t ON t.membership=e.membership AND t.instance=e.instance
-    WHERE e.period>=? AND e.completed=1
+    WHERE e.period>=? AND e.completed=1 AND COALESCE(w.enabled,1)=1
       AND NOT EXISTS(SELECT 1 FROM d2_tracker_payouts p WHERE p.membership=e.membership AND p.instance=e.instance)
       AND (r.category IS NULL OR r.category IN (SELECT category FROM d2_tracker_payout_categories WHERE enabled=1))
       AND ${instance?"e.instance=?":"(t.retry_after IS NULL OR t.retry_after<=?)"}
-      ORDER BY e.period ASC,e.instance ASC LIMIT ?`)
+      ORDER BY CASE WHEN t.attempted_at IS NULL THEN 0 ELSE 1 END,t.retry_after,e.period ASC,e.instance ASC LIMIT ?`)
     .bind(PAYOUT_CUTOFF,instance??new Date().toISOString(),Math.min(5,Math.max(1,limit))).all<Report>();
   let paid=0;
   for(const r of rows.results){
@@ -234,4 +259,40 @@ export async function processTrackerPayouts(env:PayoutEnv,instance?:string,limit
     if(reason)await defer(db,r,reason);
   }
   return {processed:rows.results.length,paid,enabled:true};
+}
+
+// The ledger is the outbox. Older paid reports remain deliverable after a
+// deploy; the receipt table records presentation, never reward entitlement.
+// Lease a single batch to one tab; retry if the tab closes before acknowledging.
+export async function claimTrackerLoot(env:PayoutEnv,userId:number){
+  if(env.DISCORDINY_ENV!=="beta")return null;
+  const db=env.DB;await ensurePayouts(db);
+  const now=new Date(),lease=crypto.randomUUID(),until=new Date(now.getTime()+120000).toISOString();
+  // Avoid a write transaction on ordinary empty polls.
+  const pending=await db.prepare(`SELECT 1 FROM d2_tracker_payouts p LEFT JOIN d2_tracker_loot_delivery d ON d.claim_id=p.claim_id
+    WHERE p.user_id=? AND (d.claim_id IS NULL OR (d.acknowledged_at IS NULL AND d.lease_until<=?)) LIMIT 1`).bind(userId,now.toISOString()).first();
+  if(!pending)return {lease:null,entries:[]};
+  const results=await db.batch([
+    db.prepare(`INSERT INTO d2_tracker_loot_delivery(claim_id,lease,lease_until)
+      SELECT p.claim_id,?,? FROM d2_tracker_payouts p LEFT JOIN d2_tracker_loot_delivery d ON d.claim_id=p.claim_id
+      WHERE p.user_id=? AND (d.claim_id IS NULL OR (d.acknowledged_at IS NULL AND d.lease_until<=?))
+      ORDER BY p.paid_at,p.claim_id LIMIT 5
+      ON CONFLICT(claim_id) DO UPDATE SET lease=excluded.lease,lease_until=excluded.lease_until
+      WHERE acknowledged_at IS NULL AND lease_until<=?`).bind(lease,until,userId,now.toISOString(),now.toISOString()),
+    db.prepare(`SELECT p.instance,p.payload FROM d2_tracker_loot_delivery d JOIN d2_tracker_payouts p USING(claim_id)
+      WHERE d.lease=? AND p.user_id=? AND d.acknowledged_at IS NULL ORDER BY p.paid_at,p.claim_id`).bind(lease,userId),
+  ]);
+  const entries=(results[1].results as {instance:string;payload:string}[]).map(row=>{
+    const result=JSON.parse(row.payload) as Result;
+    return {instance:row.instance,name:result.rule.name,difficulty:result.rule.difficulty,xp:result.xp,
+      materials:result.rewards,weapons:result.drops.map(drop=>({...drop,dropped:true}))};
+  });
+  return {lease:entries.length?lease:null,entries};
+}
+export async function acknowledgeTrackerLoot(env:PayoutEnv,userId:number,lease:unknown){
+  if(env.DISCORDINY_ENV!=="beta"||typeof lease!=="string"||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(lease))return false;
+  const db=env.DB;await ensurePayouts(db);
+  await db.prepare(`UPDATE d2_tracker_loot_delivery SET acknowledged_at=? WHERE lease=? AND acknowledged_at IS NULL
+    AND claim_id IN (SELECT claim_id FROM d2_tracker_payouts WHERE user_id=?)`).bind(new Date().toISOString(),lease,userId).run();
+  return true;
 }

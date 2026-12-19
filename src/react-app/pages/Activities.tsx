@@ -1159,6 +1159,12 @@ export default function Activities() {
   }, [loadActivities]);
 
   useEffect(() => {
+    const refresh = () => { void loadActivities(); void loadGlobalActivityFeed(); };
+    window.addEventListener("discordiny-tracker-loot",refresh);
+    return () => window.removeEventListener("discordiny-tracker-loot",refresh);
+  },[loadActivities,loadGlobalActivityFeed]);
+
+  useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
       // Avoid an extra read if the user just loaded or refreshed the page.

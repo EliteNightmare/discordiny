@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import TopBar from "./TopBar";
+import TrackerLootNotifications from "./TrackerLootNotifications";
 import background from "../assets/background.jpg";
 import { PREVIEW_CLOSED, PREVIEW_REGULAR, isPreviewEnabled, setPreviewEnabled } from "./betaPreview";
 
@@ -30,11 +31,11 @@ export default function BetaAccessGate({ children }: { children: ReactNode }) {
   const adminPanelPath = window.location.pathname === "/command/8b6f9e2c4a71d05f3b8c92a6e14d7f0c";
   const accountPath = window.location.pathname === "/account" || window.location.pathname === "/account/";
   // Allow uninvited users to reach Account while beta is open; gameplay stays gated.
-  if (!loading && status?.betaEnvironment && status.active && accountPath && !previewClosed && !previewRegular) return <>{children}</>;
+  if (!loading && status?.betaEnvironment && status.active && accountPath && !previewClosed && !previewRegular) return <>{children}{(status.hasAccess||admin)&&window.location.hostname==="beta.discordiny.com"&&<TrackerLootNotifications/>}</>;
   // Keep owner-only beta administration reachable even during a shutdown.
   if (!loading && admin && adminPanelPath) return <>{children}</>;
   if (!loading && status?.betaEnvironment && status.active && !previewClosed && ((admin && !previewRegular) || (!previewRegular && status.hasAccess))) {
-    return <>{children}</>;
+    return <>{children}{window.location.hostname==="beta.discordiny.com"&&<TrackerLootNotifications/>}</>;
   }
 
   const closed = status?.betaEnvironment && (status.active === false || previewClosed);

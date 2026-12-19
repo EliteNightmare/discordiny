@@ -1,6 +1,6 @@
-import type { Hono } from "hono";
+import type { Context,Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { readPayoutStatus,updatePayoutSettings,processTrackerPayouts } from "./game/tracker-payouts.ts";
+import { readPayoutStatus,updatePayoutSettings,processTrackerPayouts,claimTrackerLoot,acknowledgeTrackerLoot } from "./game/tracker-payouts.ts";
 import { readTrackerSimulations,simulateTrackerBatch } from "./game/tracker-simulation.ts";
 import { eligibleTrackerAccounts, ingestTracker, parseEvidence, parseSync, trackerAuthorized, trackerStatus, updateTrackerPreviewLink, assignTrackerSignature, TRACKER_BATCH_LIMIT } from "./game/external-tracker";
 
@@ -86,5 +86,22 @@ export function registerTrackerOwnerRoutes(app:Hono<{Bindings:Env}>,isOwner:(req
   app.post("/api/dev/destiny-tracker/preview-link",bodyLimit({maxSize:4096,onError:c=>c.json({error:"Request too large"},413)}),async c=>{
     const result=await updateTrackerPreviewLink(c.env,await c.req.json().catch(()=>null));
     return "error" in result?c.json({error:result.error},result.status):c.json({payoutsEnabled:false});
+  });
+}
+
+// Session-authenticated personal delivery inbox. No player or reward amounts
+// can be supplied by the browser; it only acknowledges a server-issued lease.
+export function registerTrackerLootRoutes(app:Hono<{Bindings:Env}>,getPlayerId:(c:Context<{Bindings:Env}>)=>Promise<number|null>){
+  app.post("/api/game/tracker-loot",bodyLimit({maxSize:1024,onError:c=>c.json({error:"Request too large"},413)}),async c=>{
+    c.header("Cache-Control","no-store");
+    if(c.env.DISCORDINY_ENV!=="beta")return c.json({error:"Beta only"},404);
+    const origin=c.req.header("Origin");
+    if((origin&&origin!==new URL(c.req.url).origin)||!c.req.header("Content-Type")?.toLowerCase().startsWith("application/json"))return c.json({error:"Invalid request origin or content type"},403);
+    const user=await getPlayerId(c);if(user===null)return c.json({error:"Login required"},401);
+    const body=await c.req.json<{action?:unknown;lease?:unknown}>().catch(()=>null);
+    if(!body||typeof body!=="object"||Array.isArray(body))return c.json({error:"Invalid request"},400);
+    if(body.action==="claim")return c.json(await claimTrackerLoot(c.env,user));
+    if(body.action==="ack")return await acknowledgeTrackerLoot(c.env,user,body.lease)?c.json({ok:true}):c.json({error:"Invalid lease"},400);
+    return c.json({error:"Invalid request"},400);
   });
 }

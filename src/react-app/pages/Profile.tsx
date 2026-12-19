@@ -86,7 +86,9 @@ function Profile(){
       finally{if(active)setLoading(false);}
     }
     void load();
-    return ()=>{active=false;};
+    const refresh=()=>void load();
+    window.addEventListener("discordiny-tracker-loot",refresh);
+    return ()=>{active=false;window.removeEventListener("discordiny-tracker-loot",refresh);};
   },[]);
   const loadGlobalActivityFeed=useCallback(async()=>{
     if(feedRefreshingRef.current)return;
