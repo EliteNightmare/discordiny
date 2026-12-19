@@ -238,28 +238,81 @@ function normalizedActivityName(name:string|null){
 }
 
 // The manifest's activity display name can explicitly distinguish launch
-// variants even when Bungie omits the numeric PGCR tier. Never invent a
-// difficulty from an unsuffixed name, a number, or a manual preview link.
+// variants even when Bungie omits the numeric PGCR tier. An unsuffixed
+// title is not detected evidence; the explicit lowest-rule policy below is
+// kept separate from observed difficulty.
 const explicitDifficultySuffix=/(?:\s*[:–—-]\s*|\s*\()(standard|normal|advanced|expert|master|grandmaster|legend|legendary|hero|adept|ultimate|contest|challenging|easy)(?: difficulty| mode)?\)?\s*$/i;
-function reportedDifficulty(report:ActivityKey & {activity_name:string|null;name_hash:string|null}):string|null{
+type NamedActivity=ActivityKey & {activity_name:string|null;name_hash:string|null};
+function hasNameEvidence(report:NamedActivity){
+  return !!report.name_hash&&hash(report.name_hash)&&report.name_hash!=="0"&&
+    [report.reference_hash,report.director_hash].includes(report.name_hash)&&!!normalizedActivityName(report.activity_name);
+}
+function isCustomize(report:NamedActivity){
+  return hasNameEvidence(report)&&/(?:\s*[:–—-]\s*|\s*\()customize\)?\s*$/i.test(report.activity_name??"");
+}
+function reportedDifficulty(report:NamedActivity):string|null{
   // Names in tracker evidence come from the definition of one of this PGCR's
   // actual hashes. Generic or missing identifiers cannot establish a label.
-  if(!report.name_hash||!hash(report.name_hash)||report.name_hash==="0"||
-    ![report.reference_hash,report.director_hash].includes(report.name_hash))return null;
+  if(!hasNameEvidence(report))return null;
   const title=report.activity_name?.trim()??"";
   const match=explicitDifficultySuffix.exec(title);
   if(!match||!normalizedActivityName(title))return null;
   const label=match[1].toLowerCase();
   return label[0].toUpperCase()+label.slice(1);
 }
+function normalizedDifficulty(value:string){
+  return value.trim().toLowerCase().replace(/ (?:difficulty|mode)$/,"");
+}
 function difficultyMatches(a:string,b:string,category:string){
   const normalize=(value:string)=>{
-    const label=value.trim().toLowerCase().replace(/ (?:difficulty|mode)$/,"");
+    const label=normalizedDifficulty(value);
     // Match the catalogue's existing endgame naming convention. Do not
     // conflate Standard and Normal for unrelated activity categories.
     return (category==="raid"||category==="dungeon")&&label==="normal"?"standard":label;
   };
   return normalize(a)===normalize(b);
+}
+
+// The owner's lowest-difficulty policy ranks labels, NOT reward multipliers.
+// Equivalent ranks or an unrecognized custom label cannot silently win a tie.
+const difficultyRanks:Record<string,number>={
+  trivial:0,easy:1,adept:2,normal:3,standard:3,hero:4,advanced:5,challenging:5,
+  expert:6,legend:6,legendary:6,master:7,contest:8,grandmaster:9,ultimate:10,
+};
+const rewardGroupKey=(rule:RuleFields)=>JSON.stringify([rule.rule_name,rule.category,rule.activity_id]);
+function groupRulesFor(pair:Candidate[],named:SavedSetting[],groups:Map<string,ConfiguredRule[]>){
+  const hashGroups=new Set(pair.map(rewardGroupKey));
+  const nameGroups=new Set(named.filter(rule=>rule.name_basis==="activity").map(rewardGroupKey));
+  // A unique exact hash pair can resolve a duplicate name, but different
+  // hash-vs-name groups are a conflict (never choose arbitrarily).
+  const common=[...hashGroups].filter(key=>nameGroups.has(key));
+  const keys=common.length?common:[...new Set([...hashGroups,...nameGroups])];
+  return {keys,rules:keys.flatMap(key=>groups.get(key)??[])};
+}
+function lowestConfigured(rules:ConfiguredRule[]){
+  if(rules.length<=1)return rules;
+  const ranks=rules.map(rule=>{const label=normalizedDifficulty(rule.difficulty);return Object.hasOwn(difficultyRanks,label)?difficultyRanks[label]:undefined;});
+  if(!ranks.every((rank):rank is number=>rank!==undefined))return rules;
+  const low=Math.min(...ranks);
+  return rules.filter((_,i)=>ranks[i]===low);
+}
+
+// A Customize activity can share its hashes across distinct chosen tiers.
+// Match a PGCR's numeric tier to observed assignments in the same activity
+// group and mode; there is no universal numeric tier-to-label conversion.
+async function configuredTiers(db:D1Database,reports:RecentEvidence[]){
+  const wanted=[...new Map(reports.filter(r=>r.rule_id===null&&r.tier!==null)
+    .map(r=>[JSON.stringify([r.mode,r.tier]),[r.mode,r.tier]])).values()];
+  const result=new Map<string,Set<string>>();
+  if(!wanted.length)return result;
+  const {results}=await db.prepare(`WITH wanted(mode,tier) AS (VALUES ${wanted.map(()=>"(?,?)").join(",")})
+    SELECT DISTINCT s.rule_id,s.mode,s.tier FROM wanted w JOIN d2_grouped_reward_signatures s ON s.mode=w.mode AND s.tier=w.tier`)
+    .bind(...wanted.flat()).all<{rule_id:string;mode:number;tier:number}>();
+  for(const row of results){
+    const key=JSON.stringify([row.mode,row.tier]);
+    const set=result.get(key)??new Set<string>();set.add(row.rule_id);result.set(key,set);
+  }
+  return result;
 }
 
 async function configuredTrackerRules(db:D1Database):Promise<ConfiguredRule[]>{
@@ -301,7 +354,7 @@ export async function updateTrackerPreviewLink(env:TrackerEnv,body:unknown){
   if(evidence.tier!==null||!hash(evidence.reference_hash)||!hash(evidence.director_hash)||
     (!/^[1-9]\d*$/.test(evidence.reference_hash)&&!/^[1-9]\d*$/.test(evidence.director_hash)))
     return {status:409,error:"Only reports with a missing tier and usable activity identifiers can use a preview link."} as const;
-  if(body.action==="link"&&reportedDifficulty(evidence))return {status:409,error:"This activity already states its difficulty. Review the matching saved difficulty instead."} as const;
+  if(body.action==="link"&&(reportedDifficulty(evidence)||isCustomize(evidence)))return {status:409,error:"This activity states its difficulty or uses Customize. Review the actual difficulty evidence instead."} as const;
   const key=[evidence.reference_hash,evidence.director_hash,evidence.mode];
   if(body.action==="link"){
     // Use SELECT from the rule table so a concurrent deletion cannot create
@@ -345,9 +398,13 @@ export async function trackerStatus(env:TrackerEnv,instance?:string){
     ${instance?"WHERE e.instance=?":""}
     ORDER BY e.period DESC,e.received_at DESC,e.instance DESC LIMIT 30`);
   const recent=await (instance?recentQuery.bind(instance):recentQuery).all<RecentEvidence>();
-  const [possible,configuredRules]=await Promise.all([candidateRules(env.DB,recent.results),configuredTrackerRules(env.DB)]);
+  const [possible,configuredRules,observedTiers]=await Promise.all([candidateRules(env.DB,recent.results),configuredTrackerRules(env.DB),configuredTiers(env.DB,recent.results)]);
   const settings=savedSettingsByName(configuredRules,recent.results);
   const byRule=new Map(configuredRules.map(rule=>[rule.rule_id,rule]));
+  const groups=new Map<string,ConfiguredRule[]>();
+  for(const rule of configuredRules){
+    const key=rewardGroupKey(rule),list=groups.get(key)??[];list.push(rule);groups.set(key,list);
+  }
   const evidence=recent.results.map(r=>{
     const group=possible.get(activityKey(r));
     const exact=r.rule_id!==null;
@@ -383,6 +440,30 @@ export async function trackerStatus(env:TrackerEnv,instance?:string){
         detected_difficulty,automatic_preview,difficulty_options:difficultyMatchesList,
         manual_preview:null,ignored_manual_preview:priorManual,candidates:[],saved_settings:[],
         target_name:targetName(r.category,r.activity_id)};
+    }
+
+    // Lower-priority policy for activities without a named difficulty.
+    // Prefer a reported numeric tier when present, and never default a
+    // Customize variant. Otherwise use the lowest saved difficulty across
+    // the entire identified activity group, even if it is still a draft.
+    if(!exact&&!detected_difficulty&&hasNameEvidence(r)){
+      const custom=isCustomize(r);
+      const activityGroup=groupRulesFor(pair,named,groups);
+      const tierRules=r.tier!==null?observedTiers.get(JSON.stringify([r.mode,r.tier])):undefined;
+      const options=r.tier!==null?activityGroup.rules.filter(rule=>tierRules?.has(rule.rule_id)):
+        custom?[]:activityGroup.keys.length===1?lowestConfigured(activityGroup.rules):activityGroup.rules;
+      // Matching a real tier can resolve a duplicate group only if there is
+      // exactly one observed assigned rule. Unsuffixed defaults require a
+      // single activity group and a unique lowest difficulty.
+      const automatic_preview=options.length===1&&(r.tier!==null||activityGroup.keys.length===1)?options[0]:null;
+      if(custom||activityGroup.keys.length){
+        const match_status=r.tier!==null
+          ?automatic_preview?"group_tier":options.length?"group_tier_ambiguous":"group_tier_unmapped"
+          :custom?"customize_unknown":automatic_preview?"lowest_difficulty":"default_ambiguous";
+        return {...r,match_status,detected_difficulty,automatic_preview,difficulty_options:options,
+          manual_preview:null,ignored_manual_preview:priorManual,candidates:[],saved_settings:[],
+          target_name:targetName(r.category,r.activity_id)};
+      }
     }
 
     const match_status=exact?"exact":pair.length&&r.tier!==null?"tier_mismatch":pair.length===1?"possible":pair.length>1?"ambiguous":related.length?"related":"unmapped";

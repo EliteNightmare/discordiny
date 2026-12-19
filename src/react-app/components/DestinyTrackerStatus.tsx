@@ -10,7 +10,7 @@ type Evidence={
   membership:string;instance:string;period:string;activity_name:string|null;mode:number;tier:number|null;completed:number;fresh:number|null;
   reference_hash:string;director_hash:string;historical:number;rule_id:string|null;rule_name:string|null;difficulty:string|null;
   category:string|null;activity_id:string|null;target_name:string|null;multiplier:number|null;rolls:number|null;requires_fresh:number|null;
-  review:string;match_status:"exact"|"possible"|"ambiguous"|"related"|"tier_mismatch"|"unmapped"|"named_difficulty"|"difficulty_ambiguous"|"difficulty_unmapped"|"difficulty_conflict";candidates:RulePreview[];saved_settings?:SavedSetting[];manual_preview?:ConfiguredRule|null;detected_difficulty?:string|null;automatic_preview?:ConfiguredRule|null;difficulty_options?:ConfiguredRule[];ignored_manual_preview?:ConfiguredRule|null;
+  review:string;match_status:"exact"|"possible"|"ambiguous"|"related"|"tier_mismatch"|"unmapped"|"named_difficulty"|"difficulty_ambiguous"|"difficulty_unmapped"|"difficulty_conflict"|"lowest_difficulty"|"default_ambiguous"|"group_tier"|"group_tier_unmapped"|"group_tier_ambiguous"|"customize_unknown";candidates:RulePreview[];saved_settings?:SavedSetting[];manual_preview?:ConfiguredRule|null;detected_difficulty?:string|null;automatic_preview?:ConfiguredRule|null;difficulty_options?:ConfiguredRule[];ignored_manual_preview?:ConfiguredRule|null;
 };
 type Status = {
   configured:boolean; externalOnly:boolean; payoutsEnabled:boolean;previewLinksEnabled?:boolean;previewRules?:ConfiguredRule[];
@@ -35,7 +35,7 @@ type PreviewLinkAction=(report:Evidence,ruleId:string,action:"link"|"unlink")=>P
 function EvidenceRow({r,onReviewRule,previewRules,previewLinksEnabled,busy,onPreviewLink}:{r:Evidence;onReviewRule:(name:string)=>void;previewRules:ConfiguredRule[];previewLinksEnabled:boolean;busy:boolean;onPreviewLink:PreviewLinkAction}){
   const [chosenRule,setChosenRule]=useState("");
   const [ruleSearch,setRuleSearch]=useState("");
-  const canLink=previewLinksEnabled&&!r.detected_difficulty&&r.tier===null&&[r.reference_hash,r.director_hash].some(h=>/^[1-9]\d*$/.test(h));
+  const canLink=previewLinksEnabled&&!r.detected_difficulty&&!r.automatic_preview&&r.match_status!=="customize_unknown"&&r.match_status!=="default_ambiguous"&&r.tier===null&&[r.reference_hash,r.director_hash].some(h=>/^[1-9]\d*$/.test(h));
   const manual=r.manual_preview,automatic=r.automatic_preview,detected=r.detected_difficulty,ignored=r.ignored_manual_preview;
   const found=previewRules.filter(rule=>[rule.rule_name,rule.difficulty,rule.target_name??"",categories[rule.category]??rule.category].join(" ").toLowerCase().includes(ruleSearch.trim().toLowerCase()));
   const selectedRule=previewRules.find(rule=>rule.rule_id===chosenRule);
@@ -48,12 +48,19 @@ function EvidenceRow({r,onReviewRule,previewRules,previewLinksEnabled,busy,onPre
         <small>{timestamp(r.period)} · {r.completed?"Completed":"Incomplete"} · {r.fresh===1?"Fresh":r.fresh===0?"Checkpoint":"Fresh unknown"} · {detected&&<>Difficulty: {detected} · </>}Tier {r.tier??"unknown"}</small>
         <small>{r.membership} · <a href={"https://www.bungie.net/en/PGCR/"+r.instance} target="_blank" rel="noreferrer">View PGCR</a></small>
       </div>
-      <span className={r.review==="eligible_preview"?"destiny-link-notice":"destiny-link-muted"}>{detected&&(r.review==="unknown_difficulty"||r.review==="unmapped")?(automatic?"Difficulty matched · no payout":"Named difficulty · review required"):labels[r.review]??r.review}</span>
+      <span className={r.review==="eligible_preview"?"destiny-link-notice":"destiny-link-muted"}>{(r.review==="unknown_difficulty"||r.review==="unmapped")&&automatic?(r.match_status==="lowest_difficulty"?"Default difficulty · no payout":"Difficulty matched · no payout"):labels[r.review]??r.review}</span>
     </div>
-    {automatic?<><p className="destiny-tracker-match-label destiny-link-notice">Automatically matched difficulty · preview only</p>
+    {automatic?<><p className="destiny-tracker-match-label destiny-link-notice">{r.match_status==="lowest_difficulty"?"Lowest configured difficulty · preview only":r.match_status==="group_tier"?"PGCR tier matched to saved difficulty · preview only":"Automatically matched difficulty · preview only"}</p>
       <RewardPreview rule={automatic}/>
-      <small className="destiny-link-muted">Bungie activity definition identifies {detected}; only the corresponding saved difficulty is shown. {r.tier===null?"Numeric PGCR tier was not supplied. ":"The exact numeric-tier signature is not assigned. "}No payout can be authorized.</small>
+      <small className="destiny-link-muted">{r.match_status==="lowest_difficulty"?"Bungie did not report a difficulty. Your policy selects the lowest saved difficulty in this activity group.":r.match_status==="group_tier"?"Bungie reported tier "+r.tier+"; it corresponds to "+automatic.difficulty+" in this group's saved assignments. This exact signature is not assigned.":"Bungie activity definition identifies "+detected+"; only the corresponding saved difficulty is shown. "+(r.tier===null?"Numeric PGCR tier was not supplied.":"The exact numeric-tier signature is not assigned.")} No payout can be authorized.</small>
       <div className="destiny-link-controls"><button type="button" onClick={()=>onReviewRule(automatic.rule_name)}>Review saved activity</button></div>
+    </>:r.match_status==="customize_unknown"?<>
+      <p className="destiny-tracker-match-label">Customize activity · difficulty not reported</p>
+      <small className="destiny-link-muted">A Customize variant may use several difficulties. No default or manual difficulty is substituted; wait for actual tier or named difficulty evidence.</small>
+    </>:r.match_status==="default_ambiguous"||r.match_status==="group_tier_unmapped"||r.match_status==="group_tier_ambiguous"?<>
+      <p className="destiny-tracker-match-label">{r.match_status==="default_ambiguous"?"Lowest configured difficulty is ambiguous · review saved rules":r.match_status==="group_tier_unmapped"?"No saved difficulty assigned to PGCR tier "+r.tier:"Multiple saved rules for PGCR tier "+r.tier+" · review required"}</p>
+      {(r.difficulty_options??[]).map(rule=><div key={rule.rule_id}><RewardPreview rule={rule}/><button type="button" onClick={()=>onReviewRule(rule.rule_name)}>Review saved activity</button></div>)}
+      <small className="destiny-link-muted">No automatic difficulty is selected until the saved activity group is unambiguous.</small>
     </>:r.match_status==="difficulty_unmapped"||r.match_status==="difficulty_ambiguous"?<>
       <p className="destiny-tracker-match-label">{r.match_status==="difficulty_unmapped"?"No saved rule matches detected difficulty: "+detected:"Multiple saved rules for "+detected+" · review required"}</p>
       {(r.difficulty_options??[]).map(rule=><div key={rule.rule_id}><RewardPreview rule={rule}/><button type="button" onClick={()=>onReviewRule(rule.rule_name)}>Review saved activity</button></div>)}
@@ -79,7 +86,7 @@ function EvidenceRow({r,onReviewRule,previewRules,previewLinksEnabled,busy,onPre
         <div className="destiny-link-controls"><button type="button" onClick={()=>onReviewRule(rule.rule_name)}>Review saved activity</button></div>
       </div>)}
     </div>}
-    {ignored&&<div className="destiny-link-controls"><small className="destiny-link-muted">Previous manual link is not used for a report with a detected difficulty.</small><button type="button" disabled={busy} onClick={()=>void onPreviewLink(r,ignored.rule_id,"unlink")}>Remove old preview link</button></div>}
+    {ignored&&<div className="destiny-link-controls"><small className="destiny-link-muted">Previous manual preview link is superseded by the automatic difficulty policy.</small><button type="button" disabled={busy} onClick={()=>void onPreviewLink(r,ignored.rule_id,"unlink")}>Remove old preview link</button></div>}
     {canLink&&!manual&&<details className="destiny-advanced destiny-tracker-preview-link">
       <summary>Link this PGCR to saved rewards (preview only)</summary>
       {!previewRules.length?<p>No saved difficulty rules yet. Save an activity in Activity groups first.</p>:<>

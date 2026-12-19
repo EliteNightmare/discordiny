@@ -75,31 +75,32 @@ recent received PGCR evidence. The preview evaluates the actual four-part
 reference/director/mode/tier signature against the current saved rules.
 Recent evidence is ordered by activity time. Enter a PGCR ID to find an older
 indexed report. Exact matches show the saved reward multiplier, weapon roll
-attempts, target and fresh-run requirement, even on historical reports. When
-the tier is missing, the preview lists possible rules sharing both hashes and
-mode, or related rules sharing only one hash and mode. A known but unassigned tier is shown as a difficulty mismatch. If no signature
-verifies the PGCR, saved rules with the same activity or linked target name
-also appear as configuration-only previews, including drafts with zero assigned
-signatures. These suggestions are not verified matches and never authorize
-payouts.
+attempts, target and fresh-run requirement, even on historical reports.
 
-When the Manifest activity name explicitly identifies a difficulty (for
-example, `Grasp of Avarice: Standard` or `Dares of Eternity: Expert`), the
-tracker selects only the corresponding saved difficulty rule for its preview.
-Exact verified numeric signatures remain separate. If the named difficulty
-is missing from the saved rules or has multiple possible rules, the tracker
-asks for review rather than substituting a different difficulty. An older
-manual preview association cannot override an explicit Manifest difficulty.
-The numeric tier remains unknown in the stored evidence, if it was absent in
-the original PGCR, and the automatic preview cannot authorize payouts.
+The dry-run matching order is:
 
-If a report has no tier or explicit difficulty label but a usable exact pair
-of hashes and mode, expand
-**Link this PGCR to saved rewards (preview only)** and select an existing
-saved difficulty rule. This manual test association is kept separately from
-verified difficulty signatures and applies only to tier-less PGCRs without an explicit difficulty label sharing
-the same exact identifiers. It never proves the selected difficulty or allows
-automatic rewards. You can remove the association from any linked report.
+1. Exact reference/director/mode/numeric-tier signature (verified assignment).
+2. Explicit Manifest difficulty in the activity name (e.g.
+   `Grasp of Avarice: Standard` or `Dares of Eternity: Expert`): preview only
+   the corresponding difficulty rule, never substitute another.
+3. For an unmatched known tier, look for a unique saved rule with that tier
+   observed in the same activity group and mode. Never assume a universal
+   numeric tier-to-difficulty mapping.
+4. For a plain name with no named or numeric difficulty, preview the lowest
+   difficulty actually saved in its identified activity group. Use the
+   difficulty label order, not reward multipliers. Normal/Standard are
+   equivalent base labels, followed by higher tiers; multiple equally low
+   rules, ambiguous groups, or unranked custom labels require review.
+5. For `NAME: Customize`, do not apply the lowest-rule default. Match actual
+   explicit difficulty or numeric tier evidence. If Bungie supplies neither,
+   leave the difficulty unknown.
+
+None of the configuration-based previews alter the original PGCR tier or
+authorize a payout. The stored evidence and exact known-tier rule remain
+separate. If no group or signature can be identified, related identifiers and
+saved names may be shown for review. A manual preview link is still available
+for otherwise unmapped non-Customize tier-less reports with usable hashes.
+Old manual links are ignored when the automatic difficulty policy applies.
 
 A fresh-required rule refuses false **and unknown** start-from-beginning
 evidence. The Bungie flag describes the activity's starting state; this is

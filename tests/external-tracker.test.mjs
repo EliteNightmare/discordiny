@@ -146,28 +146,26 @@ test("historical reward preview and PGCR lookup never turn unknown tier into eli
  assert.equal(historical.target_name,"Prophecy");
  const possible=byId.get("20000");
  assert.equal(possible.review,"history_only");
- assert.equal(possible.match_status,"possible");
+ assert.equal(possible.match_status,"lowest_difficulty");
  assert.equal(possible.rule_id,null);
- assert.equal(possible.candidates.length,1);
- assert.deepEqual(possible.candidates[0].tiers,[0,1]);
- assert.equal(possible.candidates[0].target_name,"Prophecy");
+ assert.equal(possible.automatic_preview.rule_id,"normal");
+ assert.equal(possible.automatic_preview.target_name,"Prophecy");
  const ambiguous=byId.get("20002");
  assert.equal(ambiguous.review,"unknown_difficulty");
- assert.equal(ambiguous.match_status,"ambiguous");
- assert.deepEqual(new Set(ambiguous.candidates.map(c=>c.rule_id)),new Set(["normal","master"]));
- assert.equal(ambiguous.candidates.find(c=>c.rule_id==="master").rolls,3);
- assert.equal(byId.get("20003").match_status,"related");
- assert.deepEqual(new Set(byId.get("20003").candidates.map(c=>c.rule_id)),new Set(["normal","shared"]));
+ assert.equal(ambiguous.match_status,"lowest_difficulty");
+ assert.equal(ambiguous.automatic_preview.rule_id,"normal");
+ assert.equal(byId.get("20003").match_status,"lowest_difficulty");
+ assert.equal(byId.get("20003").automatic_preview.rule_id,"normal");
  assert.equal(byId.get("20004").match_status,"possible");
  assert.equal(byId.get("20004").candidates[0].target_name,null);
- for(const id of ["20005","20007"]){
-  assert.equal(byId.get(id).match_status,"unmapped");assert.deepEqual(byId.get(id).candidates,[]);
- }
- assert.equal(byId.get("20006").match_status,"tier_mismatch");
+ assert.equal(byId.get("20005").match_status,"lowest_difficulty");
+ assert.equal(byId.get("20005").automatic_preview.rule_id,"normal");
+ assert.equal(byId.get("20007").match_status,"unmapped");
+ assert.deepEqual(byId.get("20007").candidates,[]);
+ assert.equal(byId.get("20006").match_status,"group_tier_unmapped");
  assert.equal(byId.get("20006").review,"history_only");
  assert.equal(byId.get("20006").rule_id,null);
- assert.deepEqual(byId.get("20006").candidates.map(c=>c.rule_id),["normal"]);
- assert.deepEqual(byId.get("20005").saved_settings.map(c=>c.rule_id),["master","normal"]);
+ assert.equal(byId.get("20006").automatic_preview,null);
  assert.equal(byId.get("20008").review,"eligible_preview");
  assert.equal(preview.payoutsEnabled,false);
  const newer=Array.from({length:31},(_,i)=>({...evidence,instance:String(30000+i),period:new Date(Date.now()+10000+i).toISOString(),tier:0}));
@@ -175,7 +173,7 @@ test("historical reward preview and PGCR lookup never turn unknown tier into eli
  assert.ok(!(await trackerStatus(env)).recent.some(r=>r.instance==="20000"));
  const lookup=await trackerStatus(env,"20000");
  assert.equal(lookup.recent.length,1);
- assert.equal(lookup.recent[0].match_status,"possible");
+ assert.equal(lookup.recent[0].match_status,"lowest_difficulty");
  assert.equal(lookup.recent[0].review,"history_only");
  assert.deepEqual((await trackerStatus(env,"99999")).recent,[]);
  sql.close();access.close();
@@ -200,22 +198,21 @@ test("saved rewards for a draft or new activity signature appear without claimin
  assert.equal((await ingestTracker(env,reports,[])).accepted.length,5);
  const preview=await trackerStatus(env);
  const byId=new Map(preview.recent.map(r=>[r.instance,r]));
- for(const id of ["40000","40001"]){
-  const r=byId.get(id);
-  assert.equal(r.rule_id,null);
-  assert.equal(r.match_status,"unmapped");
-  assert.equal(r.review,id==="40000"?"unknown_difficulty":"unmapped");
-  assert.deepEqual(r.candidates,[]);
-  assert.equal(r.saved_settings.length,3);
-  const draft=r.saved_settings.find(s=>s.rule_id==="draft");
-  assert.equal(draft.signature_count,0);
-  assert.equal(draft.multiplier,1.5);
-  assert.equal(draft.rolls,2);
-  assert.equal(draft.requires_fresh,1);
-  assert.equal(draft.name_basis,"activity");
-  assert.equal(r.saved_settings.find(s=>s.rule_id==="other").signature_count,1);
-  assert.equal(r.saved_settings.find(s=>s.rule_id==="target").name_basis,"target");
- }
+ const fallback=byId.get("40000");
+ assert.equal(fallback.rule_id,null);
+ assert.equal(fallback.match_status,"lowest_difficulty");
+ assert.equal(fallback.review,"unknown_difficulty");
+ assert.deepEqual(fallback.candidates,[]);
+ const draft=fallback.automatic_preview;
+ assert.equal(draft.rule_id,"draft");
+ assert.equal(draft.signature_count,0);
+ assert.equal(draft.multiplier,1.5);
+ assert.equal(draft.rolls,2);
+ assert.equal(draft.requires_fresh,1);
+ const unmapped=byId.get("40001");
+ assert.equal(unmapped.match_status,"group_tier_unmapped");
+ assert.equal(unmapped.review,"unmapped");
+ assert.equal(unmapped.automatic_preview,null);
  assert.deepEqual(byId.get("40002").saved_settings,[]);
  assert.deepEqual(byId.get("40003").saved_settings,[]);
  assert.equal(byId.get("40004").match_status,"exact");
@@ -223,7 +220,7 @@ test("saved rewards for a draft or new activity signature appear without claimin
  assert.deepEqual(byId.get("40004").saved_settings,[]);
  assert.equal(preview.payoutsEnabled,false);
  const lookup=await trackerStatus(env,"40000");
- assert.equal(lookup.recent[0].saved_settings.find(s=>s.rule_id==="draft").multiplier,1.5);
+ assert.equal(lookup.recent[0].automatic_preview.multiplier,1.5);
  sql.close();access.close();
 });
 
@@ -242,7 +239,7 @@ test("owner-only missing-tier PGCR preview link uses exact identifiers and never
  sql.prepare("INSERT INTO d2_grouped_reward_rules VALUES(?,?,?,?,?,?,?,?,?)").run(rule,"Prophecy","Standard","dungeon","proph",1.5,2,1,"today");
  sql.prepare("INSERT INTO d2_grouped_reward_rules VALUES(?,?,?,?,?,?,?,?,?)").run(other,"Prophecy","Master","dungeon","proph",2,3,1,"today");
  const e={membership:a.membership,version:a.version,instance:"17316495550",character:"55555",period:"2025-01-01T00:00:00.000Z",
- completed:true,fresh:true,reference_hash:"1077850348",director_hash:"1077850348",mode:82,tier:null,display_mode:82,outcome:null,name_hash:"1077850348",activity_name:"Prophecy"};
+ completed:true,fresh:true,reference_hash:"1077850348",director_hash:"1077850348",mode:82,tier:null,display_mode:82,outcome:null,name_hash:"1077850348",activity_name:"Unrecognized launch definition"};
  const reports=[e,{...e,instance:"17316467352",period:new Date(Date.now()+1000).toISOString()},
   {...e,instance:"17316453256",tier:2},{...e,instance:"17316495551",mode:4},
   {...e,instance:"17316495552",director_hash:"123"},{...e,instance:"17316495553",reference_hash:"0",director_hash:"0",name_hash:null,activity_name:null}];
@@ -335,7 +332,9 @@ test("an explicit Manifest difficulty selects only the corresponding saved rewar
  assert.equal(hard.automatic_preview.multiplier,3);
  assert.equal(hard.review,"unknown_difficulty");
  assert.equal(hard.rule_id,null);
- assert.equal(byId.get("50002").manual_preview.rule_id,master);
+ assert.equal(byId.get("50002").manual_preview,null);
+ assert.equal(byId.get("50002").automatic_preview.rule_id,std);
+ assert.equal(byId.get("50002").match_status,"lowest_difficulty");
  assert.equal(byId.get("50002").detected_difficulty,null);
  assert.equal(byId.get("50003").automatic_preview.rule_id,std);
  assert.equal(byId.get("50004").match_status,"difficulty_unmapped");
@@ -357,5 +356,68 @@ test("an explicit Manifest difficulty selects only the corresponding saved rewar
  assert.equal(ambiguous.automatic_preview,null);
  assert.equal(ambiguous.difficulty_options.length,2);
  assert.equal((await updateTrackerPreviewLink(env,{...manual,action:"unlink",instance:evidence.instance})).status,200);
+ sql.close();access.close();
+});
+
+test("plain activity names use lowest configured label, Customize requires real difficulty evidence",async()=>{
+ const {env,sql,access}=fixture();
+ const a=(await eligibleTrackerAccounts(env)).find(a=>a.membership_type===3);
+ await ensureRules(env.DB);
+ const low="a1234567-0000-4000-8000-000000000005",high="a1234567-0000-4000-8000-000000000006";
+ const advanced="a1234567-0000-4000-8000-000000000007",expert="a1234567-0000-4000-8000-000000000008";
+ // An owner's low difficulty need not have the lowest reward multiplier.
+ sql.prepare("INSERT INTO d2_grouped_reward_rules VALUES(?,?,?,?,?,?,?,?,?)").run(low,"Simulation: Safeguard","Normal","showdown",null,6,3,1,"today");
+ sql.prepare("INSERT INTO d2_grouped_reward_rules VALUES(?,?,?,?,?,?,?,?,?)").run(high,"Simulation: Safeguard","Master","showdown",null,1,1,0,"today");
+ sql.prepare("INSERT INTO d2_grouped_reward_rules VALUES(?,?,?,?,?,?,?,?,?)").run(advanced,"Encore","Advanced","crawl",null,2,1,0,"today");
+ sql.prepare("INSERT INTO d2_grouped_reward_rules VALUES(?,?,?,?,?,?,?,?,?)").run(expert,"Encore","Expert","crawl",null,4,2,1,"today");
+ sql.exec(`INSERT INTO d2_grouped_reward_signatures VALUES
+ ('123','456',82,2,'${low}'),('123','456',82,3,'${high}'),
+ ('321','654',3,4,'${advanced}'),('321','654',3,7,'${expert}')`);
+ const e={membership:a.membership,version:a.version,instance:"60000",character:"55555",period:new Date(Date.now()+1000).toISOString(),
+ completed:true,fresh:true,reference_hash:"987",director_hash:"654",mode:82,tier:null,display_mode:82,outcome:null,name_hash:"987",activity_name:"Simulation: Safeguard"};
+ const portal={...e,mode:3,display_mode:3,reference_hash:"111",director_hash:"222",name_hash:"111",activity_name:"Encore: Customize"};
+ const reports=[e,{...e,instance:"60001",tier:3},{...e,instance:"60002",activity_name:"Simulation: Safeguard: Master"},
+  {...portal,instance:"60003"}, {...portal,instance:"60004",tier:7}, {...portal,instance:"60005",tier:4},
+  {...portal,instance:"60006",tier:99}, {...portal,instance:"60007",activity_name:"Encore"},
+  {...portal,instance:"60008",reference_hash:"321",director_hash:"654",name_hash:"321",tier:7},
+  {...portal,instance:"60009",activity_name:"Encore: Expert"}];
+ assert.ok(reports.every(parseEvidence));
+ assert.equal((await ingestTracker(env,reports,[])).accepted.length,reports.length);
+ const {updateTrackerPreviewLink}=await import("../src/worker/game/external-tracker.ts");
+ assert.equal((await updateTrackerPreviewLink(env,{action:"link",membership:e.membership,instance:"60003",ruleId:advanced})).status,409);
+ // A pre-existing manual association must not override Customize/default policy.
+ sql.prepare("INSERT INTO d2_external_tracker_preview_links VALUES(?,?,?,?,?,?)").run(e.reference_hash,e.director_hash,e.mode,high,e.instance,"today");
+ sql.prepare("INSERT INTO d2_external_tracker_preview_links VALUES(?,?,?,?,?,?)").run(portal.reference_hash,portal.director_hash,portal.mode,advanced,"60003","today");
+ const preview=await trackerStatus(env);
+ const byId=new Map(preview.recent.map(r=>[r.instance,r]));
+ assert.equal(byId.get("60000").match_status,"lowest_difficulty");
+ assert.equal(byId.get("60000").automatic_preview.rule_id,low);
+ assert.equal(byId.get("60000").automatic_preview.multiplier,6);
+ assert.equal(byId.get("60000").ignored_manual_preview.rule_id,high);
+ assert.equal(byId.get("60000").manual_preview,null);
+ assert.equal(byId.get("60001").match_status,"group_tier");
+ assert.equal(byId.get("60001").automatic_preview.rule_id,high);
+ assert.equal(byId.get("60002").automatic_preview.rule_id,high);
+ assert.equal(byId.get("60003").match_status,"customize_unknown");
+ assert.equal(byId.get("60003").automatic_preview,null);
+ assert.equal(byId.get("60003").manual_preview,null);
+ assert.equal(byId.get("60003").ignored_manual_preview.rule_id,advanced);
+ assert.equal(byId.get("60004").automatic_preview.rule_id,expert);
+ assert.equal(byId.get("60004").match_status,"group_tier");
+ assert.equal(byId.get("60004").review,"unmapped");
+ assert.equal(byId.get("60005").automatic_preview.rule_id,advanced);
+ assert.equal(byId.get("60006").match_status,"group_tier_unmapped");
+ assert.equal(byId.get("60006").automatic_preview,null);
+ assert.equal(byId.get("60007").automatic_preview.rule_id,advanced);
+ assert.equal(byId.get("60008").match_status,"exact");
+ assert.equal(byId.get("60008").rule_id,expert);
+ assert.equal(byId.get("60009").automatic_preview.rule_id,expert);
+ assert.equal(preview.payoutsEnabled,false);
+ // Distinct groups, or custom/duplicate lowest labels, must not be resolved arbitrarily.
+ sql.exec("INSERT INTO d2_grouped_reward_rules VALUES('duplicate','Simulation: Safeguard','Normal','showdown',NULL,2,1,1,'today')");
+ assert.equal((await trackerStatus(env,e.instance)).recent[0].match_status,"default_ambiguous");
+ sql.exec("DELETE FROM d2_grouped_reward_rules WHERE id='duplicate'");
+ sql.exec("INSERT INTO d2_grouped_reward_rules VALUES('othergroup','Simulation: Safeguard','Normal','raid','garden',2,1,1,'today')");
+ assert.equal((await trackerStatus(env,e.instance)).recent[0].match_status,"default_ambiguous");
  sql.close();access.close();
 });
