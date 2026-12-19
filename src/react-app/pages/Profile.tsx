@@ -1,3 +1,4 @@
+import { getCurrencyIcon, getUpgradeMaterialIcon } from "../lib/uiIcons";
 import { getWeaponImage } from "../lib/weaponIcons";
 import { getDestinationBanner as destinationImage } from "../lib/destinationBanners";
 import { groupFeedEvents } from "../lib/groupFeedEvents";
@@ -7,11 +8,6 @@ import { fetchGlobalActivityFeed, subscribeGlobalFeedRefresh } from "../lib/glob
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import TopBar from "../components/TopBar";
 import "./Profile.css";
-import glimmerIcon from "../assets/icons/currencies/glimmer.png";
-import lumiaLeavesIcon from "../assets/icons/currencies/lumia-leaves.png";
-import armorPlatingIcon from "../assets/icons/currencies/armor-plating.png";
-import synthweaveIcon from "../assets/icons/currencies/synthweave.png";
-import spoilsIcon from "../assets/icons/currencies/spoils-of-conquest.png";
 
 
 type ProfileResponse = {
@@ -31,22 +27,6 @@ const DESTINATIONS = [
   ["Moon","moon"],["Europa","europa"],["Throne World","throne_world"],["Neomuna","neomuna"],
   ["Pale Heart","pale_heart"],["Plaguelands","plaguelands"]
 ] as const;
-const CURRENCY_ICONS: Record<string,string> = {"Glimmer":glimmerIcon,"Lumia Leaves":lumiaLeavesIcon,"Armor Plating":armorPlatingIcon,"Synthweave":synthweaveIcon,"Spoils of Conquest":spoilsIcon};
-const currencyIconFiles = import.meta.glob("../assets/icons/currencies/*.{png,jpg,jpeg,webp,svg}", { eager: true, query: "?url", import: "default" }) as Record<string, string>;
-const pinnacleCipherIcon = Object.entries(currencyIconFiles).find(([path]) =>
-  path.toLowerCase().replace(/[^a-z0-9]/g, "").includes("pinnaclecipher")
-)?.[1];
-if (pinnacleCipherIcon) CURRENCY_ICONS["Pinnacle Cipher"] = pinnacleCipherIcon;
-
-// Discover existing upgrade-material icons at build time; no extra assets required.
-const upgradeMaterialIconFiles = import.meta.glob("../assets/icons/upgrade-materials/*.{png,jpg,jpeg,webp,svg}", { eager: true, query: "?url", import: "default" }) as Record<string, string>;
-const normalizeMaterialName = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
-const upgradeMaterialIcons = Object.fromEntries(
-  Object.entries(upgradeMaterialIconFiles).map(([path, url]) => [
-    normalizeMaterialName(path.split("/").pop()?.replace(/\.[^.]+$/, "") || ""), url,
-  ]),
-);
-const getUpgradeMaterialIcon = (name: string) => upgradeMaterialIcons[normalizeMaterialName(name)];
 function formatFeedTime(createdAt:string, now:number):string {
   const parsed=Date.parse(createdAt.includes("T")?createdAt:`${createdAt.replace(" ","T")}Z`);
   if(!Number.isFinite(parsed))return "";
@@ -169,7 +149,7 @@ function Profile(){
       <div className="travel-director-footer"><span>{traveling?"Traveling…":"Select a destination to travel immediately."}</span></div></div>}
     </section>
     <div className="profile-duo profile-resource-duo"><section className="profile-block"><div className="profile-block-header"><div><div className="profile-eyebrow">WALLET</div><h2>All Currencies</h2></div></div>
-      {currencies.length?<div className="currency-grid">{currencies.map(([name,amount])=><div className="currency-card" key={name}><div className="currency-card-label">{CURRENCY_ICONS[name]?<img className="currency-icon" src={CURRENCY_ICONS[name]} alt=""/>:<span className="currency-fallback">◆</span>}<span className="currency-name">{name}</span></div><strong>{fmt(amount)}</strong></div>)}</div>:<p className="profile-help">No currency balances recorded.</p>}
+      {currencies.length?<div className="currency-grid">{currencies.map(([name,amount])=><div className="currency-card" key={name}><div className="currency-card-label">{getCurrencyIcon(name)?<img className="currency-icon" src={getCurrencyIcon(name)} alt=""/>:<span className="currency-fallback">◆</span>}<span className="currency-name">{name}</span></div><strong>{fmt(amount)}</strong></div>)}</div>:<p className="profile-help">No currency balances recorded.</p>}
     </section>
     <section className="profile-block"><div className="profile-block-header"><div><div className="profile-eyebrow">RESOURCES</div><h2>Upgrade Materials</h2></div></div>
       {materials.length?<div className="currency-grid">{materials.map(([name,amount])=><div className="currency-card" key={name}><span className="currency-card-label">{getUpgradeMaterialIcon(name) && <img className="currency-icon" src={getUpgradeMaterialIcon(name)} alt="" loading="lazy" />}<span className="currency-name">{pretty(name)}</span></span><strong>{fmt(amount)}</strong></div>)}</div>:<p className="profile-help">No upgrade materials recorded.</p>}

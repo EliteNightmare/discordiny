@@ -1,3 +1,4 @@
+import { getMaterialIcon, getUiIcon } from "../lib/uiIcons";
 import { getWeaponImage } from "../lib/weaponIcons";
 import { getDestinationBanner as findDestinationImage } from "../lib/destinationBanners";
 import { getEndgameBanner } from "../lib/endgameBanners";
@@ -209,11 +210,9 @@ const DESTINATIONS = [
   "Plaguelands",
 ] as const;
 
-const cacheMaterialImages=import.meta.glob("../assets/icons/currencies/*.png",{eager:true,import:"default",query:"?url"}) as Record<string,string>;
 function CacheRewardIcon({name}:{name:string}){
- const normalize=(v:string)=>v.toLowerCase().replace(/[^a-z0-9]/g,"");
- const src=Object.entries(cacheMaterialImages).find(([path])=>normalize(path.split("/").pop()?.replace(/\.png$/i,"")??"")===normalize(name))?.[1];
- return <span className="cache-reward-icon" title={name} aria-label={name}>{src?<img src={src} alt={name}/>:<span aria-hidden="true">{name==="XP"?"✦":name==="Weapon"?"⚔":"◆"}</span>}</span>;
+ const src=name==="XP"?getUiIcon("progression/xp.png"):name==="Weapon"?getUiIcon("general/weapon.png"):getMaterialIcon(name);
+ return <span className="cache-reward-icon" title={name} aria-label={name}>{src?<img src={src} alt={name}/>:<span aria-hidden="true">◆</span>}</span>;
 }
 function getGeneralActivityBanner(
   activity: Activity | null,
@@ -1785,7 +1784,7 @@ export default function Activities() {
                       <div className="director-cache-segments" aria-label={`${Math.min(3,cache.completed.length)} of 3 completed`}>{[0,1,2].map(n=><i key={n} className={n<cache.completed.length?"filled":""}/>)}</div>
                       {cache.completed.slice(0,3).map(id=><small key={id}>✓ {data.endgameDirectory?.[kind].find(a=>a.id===id)?.name ?? id}</small>)}
                       {!ready && <small>Complete {3-cache.completed.length} different {kind}</small>}
-                      <div className="cache-reward-preview"><span className="cache-leaf-amount"><CacheRewardIcon name="Lumia Leaves"/><b>{cache.kind==="raid"?500:250}</b></span>{(cache.kind==="raid"?["Spoils of Conquest","Glimmer","XP","Weapon"]:["Armor Plating","Synthweave","Glimmer","Weapon"]).map(name=><CacheRewardIcon key={name} name={name}/>)}</div>
+                      <div className="cache-reward-preview"><CacheRewardIcon name="Lumia Leaves"/>{(cache.kind==="raid"?["Spoils of Conquest","Glimmer","XP","Weapon"]:["Armor Plating","Synthweave","Glimmer","Weapon"]).map(name=><CacheRewardIcon key={name} name={name}/>)}</div>
                       <button type="button" disabled={cache.claimed || cacheBusy} onClick={async()=>{if(!ready){setDirectoryKind(kind);return;}setCacheBusy(true);setOpeningCache(cache.kind+cache.day);setCacheMessage("");try{const response=await fetch("/api/game/pinnacle/claim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({day:cache.day,kind:cache.kind})});const result=await response.json() as {error?:string;leaves?:number;weapon?:string|null;materials?:Record<string,number>;xp?:number};if(!response.ok)throw new Error(result.error??"Claim failed");setCacheReveal({kind:cache.kind,leaves:result.leaves??0,weapon:result.weapon,materials:result.materials??{},xp:result.xp??0});invalidateProfileSnapshot();void loadActivities();}catch(e){setCacheMessage(e instanceof Error?e.message:"Claim failed");}finally{setCacheBusy(false);setOpeningCache("");}}}>{cache.claimed?"CLAIMED":openingCache===cache.kind+cache.day?"OPENING…":ready?"OPEN CACHE":"VIEW ACTIVITIES"}</button>
                     </div>;
                   })}

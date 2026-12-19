@@ -1,3 +1,4 @@
+import { getMaterialIcon, getUiIcon } from "../lib/uiIcons";
 import { getWeaponImage, fallbackWeaponIconOnError } from "../lib/weaponIcons";
 import { useEffect, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -7,9 +8,10 @@ export type ActivityLootPayload = { weapons: Weapon[]; materials: Record<string,
 export type LevelProgress = { current: number; currentXp: number; nextXp: number; percentage: number };
 type Props = { loot: ActivityLootPayload; before: LevelProgress | null; onDone: () => void; durationMs?: number };
 type Entry = Props & { id: number };
-const materialImages = import.meta.glob("../assets/icons/{currencies,upgrade-materials,destination-materials,dungeon-materials,raid-materials}/*.png", { eager:true, import:"default", query:"?url" }) as Record<string,string>;
+const materialImages = import.meta.glob("../assets/icons/{destination-materials,dungeon-materials,raid-materials}/*.png", { eager:true, import:"default", query:"?url" }) as Record<string,string>;
 const norm = (s:string) => s.toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"");
 const asset = (images:Record<string,string>,name:string) => Object.entries(images).find(([path])=>norm(path.split("/").pop()?.replace(/\.png$/i,"") ?? "")===norm(name))?.[1];
+const rewardIcon = (name:string) => getMaterialIcon(name) ?? asset(materialImages,name);
 const fmt = (n:number) => Math.max(0,Math.round(n)).toLocaleString();
 function CountingAmount({amount}:{amount:number}) {
   const [display,setDisplay]=useState(amount);
@@ -141,7 +143,7 @@ function LootBatch({entry,expire}:{entry:Entry;expire:()=>void}) {
       <div className="activity-loot-weapon-details"><span>{w.adept?"ADEPT WEAPON ACQUIRED":"WEAPON ACQUIRED"}</span><strong>{w.name}</strong><small>{w.rarity??"LEGENDARY"}</small></div>
     </div>)}
     {materials.map(([name,amount],i)=><div className="activity-loot-material" key={name} style={{animationDelay:`${(weapons.length+i)*90}ms`}}>
-      {asset(materialImages,name)&&<img src={asset(materialImages,name)} alt=""/>}<div><strong>{name}</strong><CountingAmount amount={amount}/></div>
+      {rewardIcon(name)&&<img src={rewardIcon(name)} alt=""/>}<div><strong>{name}</strong><CountingAmount amount={amount}/></div>
     </div>)}
   </div>;
 }
@@ -162,7 +164,7 @@ function XpNotice({entry}:{entry:Entry}) {
   const percent=fill?(gained>0&&elapsed<1?100:end):start;
   const level=elapsed>=1&&after?after.current:(before?.current??after?.current??0);
   return <div className="activity-loot-xp">
-    {gained>0&&elapsed>=1&&elapsed<2&&<div className="activity-loot-levelup" role="status"><span>LEVEL UP</span><strong>LEVEL {after?.current}</strong>{gained>1&&<small>+{gained} levels</small>}</div>}
+    {gained>0&&elapsed>=1&&elapsed<2&&<div className="activity-loot-levelup" role="status"><div className="activity-loot-levelup-title"><img src={getUiIcon("progression/level.png")} alt="" aria-hidden="true"/><span>LEVEL UP</span></div><strong>LEVEL {after?.current}</strong>{gained>1&&<small>+{gained} levels</small>}</div>}
     <div className="activity-loot-xp-head"><strong>LEVEL {level||"—"}</strong><span>+{fmt(entry.loot.xp)} XP</span></div>
     <div className="activity-loot-xp-track"><div className="activity-loot-xp-fill" style={{width:`${percent}%`}}/></div>
     <div className="activity-loot-xp-foot"><span>GUARDIAN PROGRESSION</span><span>{after&&elapsed>=1?`${fmt(after.currentXp)} / ${fmt(after.nextXp)} XP`:"XP ACQUIRED"}</span></div>

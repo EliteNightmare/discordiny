@@ -244,7 +244,7 @@ export const WEAPON_ICON_KEYS = [
   "dsc/Posterity.png",
   "dsc/Succession (Adept).png",
   "dsc/Succession.png",
-  "dsc/Trustee (Adept).jpg",
+  "dsc/Trustee (Adept).png",
   "dsc/Trustee.png",
   "dual/Fixed Odds (Adept).png",
   "dual/Fixed Odds.png",

@@ -1,3 +1,4 @@
+import ArsenalIcon from "../components/arsenal/ArsenalIcon";
 import { findWeaponIcon, fallbackWeaponIconOnError } from "../lib/weaponIcons";
 import { useEffect, useRef, useState } from "react";
 import TopBar from "../components/TopBar";
@@ -13,7 +14,7 @@ const SHORT_NAMES: Record<string, string> = {
   "Vow of the Disciple":"VotD", "Vault of Glass":"VoG", "Last Wish":"LW", "Leviathan":"Levi", "Cosmodrome":"Cosmo", "European Dead Zone":"EDZ",
   "Dreaming City":"DreamingC", "The Pale Heart":"PaleH", "Neomuna":"Neom", "Throne World":"ThroneW", "Warlord's Ruin":"WR",
   "Eater of Worlds":"EoW", "Crown of Sorrow":"CoS", "Spire of Stars":"SoS", "Grasp of Avarice":"GoA", "Spire of the Watcher":"SotW",
-  "King's Fall":"KF", "Crota's End":"CE", "Garden of Salvation":"GoS", "Deepstone Crypt":"DSC", "Root of Nightmares":"RoN",
+  "King's Fall":"KF", "Crota's End":"CE", "Garden of Salvation":"GoS", "Deep Stone Crypt":"DSC", "Root of Nightmares":"RoN",
   "Salvation's Edge":"SE", "Scourge of the Past":"SotP", "Ghosts of the Deep":"GotD", "Shattered Throne":"ST", "Pit of Heresy":"PoH",
   "Vesper's Host":"VH", "Sundered Doctrine":"SD", "Battlegrounds":"BGs", "Empire Hunt":"Empire", "Nightmare Hunt":"Nightmare",
   "Exo Challenge":"Exo", "Great Hunt":"Hunt", "Savathûn's Spire":"Spire", "Kells Contest":"Kells", "The Nether":"Nether",
@@ -258,7 +259,7 @@ function Vault() {
           <ArsenalLayout left={null}
             right={null}>
             <div className="collections-page">
-              <div className="collections-topline"><div className="collections-title-group"><span className="collections-emblem">✦</span><div><span className="vault-eyebrow">ARSENAL / COLLECTIONS</span><h1>WEAPON COLLECTIONS</h1><div className="collections-total-progress"><span><strong>{collectionTotals.owned}/{collectionTotals.possible}</strong> OBTAINED</span><span><strong>{collectionTotals.maxed}/{collectionTotals.possible}</strong> MASTERWORKED</span></div></div></div>{renderFavoriteSlots()}</div>
+              <div className="collections-topline"><div className="collections-title-group"><ArsenalIcon kind="weapon" className="collections-emblem"/><div><span className="vault-eyebrow">ARSENAL / COLLECTIONS</span><h1>WEAPON COLLECTIONS</h1><div className="collections-total-progress"><span><strong>{collectionTotals.owned}/{collectionTotals.possible}</strong> OBTAINED</span><span><strong>{collectionTotals.maxed}/{collectionTotals.possible}</strong> MASTERWORKED</span></div></div></div>{renderFavoriteSlots()}</div>
               {renderRecentStrip()}
               <div className="collections-layout">
                 <nav className="collections-main-nav" aria-label="Collection categories">

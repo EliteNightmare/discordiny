@@ -43,7 +43,12 @@ test("remote-only manifest keeps exact weapon icon URLs when all migrated reposi
   }
   assert.equal(index.find("pale heart","The Call"),"https://assets.discordiny.com/icons/weapons/Pale%20Heart/The%20Call.png");
   assert.equal(index.find("ce","Fang of Ir Yût (Adept)"),"https://assets.discordiny.com/icons/weapons/ce/Fang%20of%20Ir%20Y%C3%BBt%20%28Adept%29.png");
-  assert.equal(index.find("dsc","Trustee (Adept)"),"https://assets.discordiny.com/icons/weapons/dsc/Trustee%20%28Adept%29.jpg");
+  assert.equal(index.find("dsc","Trustee (Adept)"),"https://assets.discordiny.com/icons/weapons/dsc/Trustee%20%28Adept%29.png");
+  assert.equal(index.findByName("Trustee (Adept)"),"https://assets.discordiny.com/icons/weapons/dsc/Trustee%20%28Adept%29.png");
+  const withOldJpg=createWeaponIconIndex({"../assets/icons/weapons/dsc/Trustee (Adept).jpg":"/assets/old-trustee.jpg"},WEAPON_ICON_KEYS);
+  assert.equal(withOldJpg.find("dsc","Trustee (Adept)"),index.find("dsc","Trustee (Adept)"));
+  assert.equal(withOldJpg.findByName("Trustee (Adept)"),index.findByName("Trustee (Adept)"));
+
   assert.equal(index.find("elivagar","Die In Vain"),undefined);
   assert.equal(index.localFallback(index.find("pale heart","The Call")),undefined);
   const local=index.find("pale heart","The Call");

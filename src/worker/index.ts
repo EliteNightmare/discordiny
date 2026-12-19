@@ -2951,7 +2951,7 @@ const VAULT_ACHIEVEMENT_GROUPS: Record<string, string[]> = {
   Endgame: ["goa","wr","dual","st","poh","vh","sd","gotd","proph","sotw","eq","scourge","levi","lw","gos","dsc","vow","ron","se","vog","kf","ce","udp"],
   Fishing: ["fishing"],
 };
-const VAULT_LEGACY_NAMES: Record<string,string> = {"Savathûn's Spire":"Lucent Fireteam","Solo Ops":"Strikes","Fireteam Ops":"Nightfalls","Arena Ops":"Grandmasters"};
+const VAULT_LEGACY_NAMES: Record<string,string> = {"Deep Stone Crypt":"Deepstone Crypt","Savathûn's Spire":"Lucent Fireteam","Solo Ops":"Strikes","Fireteam Ops":"Nightfalls","Arena Ops":"Grandmasters"};
 const VAULT_SOURCE_NAMES: Record<string, string> = {
   "cosmodrome": "Cosmodrome",
   "edz": "European Dead Zone",
@@ -2997,7 +2997,7 @@ const VAULT_SOURCE_NAMES: Record<string, string> = {
   "levi": "Leviathan",
   "lw": "Last Wish",
   "gos": "Garden of Salvation",
-  "dsc": "Deepstone Crypt",
+  "dsc": "Deep Stone Crypt",
   "vow": "Vow of the Disciple",
   "ron": "Root of Nightmares",
   "se": "Salvation's Edge",

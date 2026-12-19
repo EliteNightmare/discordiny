@@ -71,7 +71,7 @@ export const ACTIVITIES = {
       ]
     },
     "deepstone": {
-      "name": "Deepstone Crypt",
+      "name": "Deep Stone Crypt",
       "type": "raid",
       "destination": "Europa",
       "weapon_source": "dsc",

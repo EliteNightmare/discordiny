@@ -1,12 +1,14 @@
-import glimmerIcon from "../../assets/icons/currencies/glimmer.png";
-import lumiaLeavesIcon from "../../assets/icons/currencies/lumia-leaves.png";
+import { getUiIcon } from "../../lib/uiIcons";
 
-import enhancementCoreIcon from "../../assets/icons/upgrade-materials/enhancement-core.png";
-import enhancementPrismIcon from "../../assets/icons/upgrade-materials/enhancement-prism.png";
-import ascendantShardIcon from "../../assets/icons/upgrade-materials/ascendant-shard.png";
-import ascendantAlloyIcon from "../../assets/icons/upgrade-materials/ascendant-alloy.png";
 
 import "./VaultMaterials.css";
+
+const glimmerIcon = getUiIcon("currencies/glimmer.png");
+const lumiaLeavesIcon = getUiIcon("currencies/lumia-leaves.png");
+const enhancementCoreIcon = getUiIcon("upgrade-materials/enhancement-core.png");
+const enhancementPrismIcon = getUiIcon("upgrade-materials/enhancement-prism.png");
+const ascendantShardIcon = getUiIcon("upgrade-materials/ascendant-shard.png");
+const ascendantAlloyIcon = getUiIcon("upgrade-materials/ascendant-alloy.png");
 
 type VaultMaterialsProps = {
   currencies: Record<string, number>;

@@ -43,3 +43,6 @@ The three main crawl banners and nine secret images use `https://assets.discordi
 
 ## Remaining general pinnacle banners
 The 13 migrated root-level general image files are served from `https://assets.discordiny.com/banners/pinnacle/<filename>.png` by `src/react-app/lib/pinnacleBanners.ts`. The old `lucentfireteam.png` is mapped to the renamed R2 key `savathunspire.png`. Home fishing, Director activity tiles/run artwork and Vanguard icons, and Vault collections use this shared mapping. After verifying the deployed R2 files, remove the 13 original PNGs from `src/react-app/assets/general/` (including the old `lucentfireteam.png`, not a renamed local file). The separate `strikes/`, `nightfalls/`, and `gms/` subfolders are not part of this migration.
+
+## UI icons
+The 16 migrated currency, upgrade-material, progression and general icons are served from `https://assets.discordiny.com/icons/<folder>/<filename>.png` by `src/react-app/lib/uiIcons.ts`. After checking the deployed images, the local `src/react-app/assets/icons/currencies/`, `progression/`, `upgrade-materials/` and `general/` directories can be removed. Other icon directories (including destination, dungeon and raid materials) remain separate. The R2 object for Trustee (Adept) is `icons/weapons/dsc/Trustee (Adept).png`, not the original repository JPG.

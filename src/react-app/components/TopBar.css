@@ -689,3 +689,5 @@
 .account-menu-logout:hover {
   background: rgba(255, 255, 255, 0.08);
 }
+
+.topbar-dropdown-menu .arsenal-nav-item,.mobile-submenu .arsenal-nav-item{display:flex;align-items:center;justify-content:space-between;gap:12px}

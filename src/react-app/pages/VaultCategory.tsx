@@ -1,3 +1,4 @@
+import ArsenalIcon from "../components/arsenal/ArsenalIcon";
 import {
   useEffect,
   useState,
@@ -203,7 +204,7 @@ function VaultCategory({
               </span>
 
               <h1>
-                {category.name}
+                {category.name}<ArsenalIcon kind="weapon" size="subpage"/>
               </h1>
 
               <p>

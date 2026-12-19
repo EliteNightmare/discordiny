@@ -1,3 +1,5 @@
+import ArsenalIcon from "../components/arsenal/ArsenalIcon";
+import { getUiIcon } from "../lib/uiIcons";
 import { findWeaponIcon, fallbackWeaponIconOnError } from "../lib/weaponIcons";
 import { getEndgameBanner } from "../lib/endgameBanners";
 import { getCrawlBanner } from "../lib/crawlBanners";
@@ -22,14 +24,15 @@ import {
   VAULT_CATEGORIES,
 } from "../data/vaultCategories";
 
-import glimmerIcon from "../assets/icons/currencies/glimmer.png";
-import lumiaLeavesIcon from "../assets/icons/currencies/lumia-leaves.png";
-import enhancementCoreIcon from "../assets/icons/upgrade-materials/enhancement-core.png";
-import enhancementPrismIcon from "../assets/icons/upgrade-materials/enhancement-prism.png";
-import ascendantShardIcon from "../assets/icons/upgrade-materials/ascendant-shard.png";
-import ascendantAlloyIcon from "../assets/icons/upgrade-materials/ascendant-alloy.png";
 
 import "./WeaponVault.css";
+
+const glimmerIcon = getUiIcon("currencies/glimmer.png");
+const lumiaLeavesIcon = getUiIcon("currencies/lumia-leaves.png");
+const enhancementCoreIcon = getUiIcon("upgrade-materials/enhancement-core.png");
+const enhancementPrismIcon = getUiIcon("upgrade-materials/enhancement-prism.png");
+const ascendantShardIcon = getUiIcon("upgrade-materials/ascendant-shard.png");
+const ascendantAlloyIcon = getUiIcon("upgrade-materials/ascendant-alloy.png");
 
 export type WeaponTier =
   | "normal"
@@ -610,7 +613,7 @@ function WeaponVault({
                     <h1>
                       {
                         collectionName
-                      }
+                      }<ArsenalIcon kind="weapon" size="subpage"/>
                     </h1>
 
                     <p>

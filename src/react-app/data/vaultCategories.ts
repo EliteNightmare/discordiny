@@ -50,7 +50,7 @@ export const VAULT_CATEGORIES: VaultCategory[] = [
     { name: "Leviathan", slug: "leviathan", weaponSource: "levi", group: "Raids" },
     { name: "Last Wish", slug: "last-wish", weaponSource: "lw", group: "Raids" },
     { name: "Garden of Salvation", slug: "garden-of-salvation", weaponSource: "gos", group: "Raids" },
-    { name: "Deepstone Crypt", slug: "deepstone-crypt", weaponSource: "dsc", group: "Raids" },
+    { name: "Deep Stone Crypt", slug: "deepstone-crypt", weaponSource: "dsc", group: "Raids" },
     { name: "Vow of the Disciple", slug: "vow-of-the-disciple", weaponSource: "vow", group: "Raids" },
     { name: "Root of Nightmares", slug: "root-of-nightmares", weaponSource: "ron", group: "Raids" },
     { name: "Salvation's Edge", slug: "salvations-edge", weaponSource: "se", group: "Raids" },

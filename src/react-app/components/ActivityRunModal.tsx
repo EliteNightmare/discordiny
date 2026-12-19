@@ -1,3 +1,4 @@
+import { getMaterialIcon as getMaterialImage } from "../lib/uiIcons";
 import {
   useEffect,
   useRef,
@@ -158,29 +159,6 @@ const ENCOUNTER_MS = 2400;
 /*                                ASSET IMPORTS                               */
 /* -------------------------------------------------------------------------- */
 
-const currencyImages = import.meta.glob(
-  "../assets/icons/currencies/*.png",
-  {
-    eager: true,
-    import: "default",
-    query: "?url",
-  },
-) as Record<string, string>;
-
-const upgradeMaterialImages = import.meta.glob(
-  "../assets/icons/upgrade-materials/*.png",
-  {
-    eager: true,
-    import: "default",
-    query: "?url",
-  },
-) as Record<string, string>;
-
-const materialImages = {
-  ...currencyImages,
-  ...upgradeMaterialImages,
-};
-
 const CRAWL_REWARD_PREVIEW = [
   "Glimmer",
   "Lumia Leaves",
@@ -193,39 +171,6 @@ const CRAWL_REWARD_PREVIEW = [
 /* -------------------------------------------------------------------------- */
 /*                                  HELPERS                                   */
 /* -------------------------------------------------------------------------- */
-
-function normalizeAssetName(
-  value: string,
-) {
-  return value
-    .toLowerCase()
-    .replace(/\s*\(adept\)\s*$/i, "")
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
-}
-
-function getMaterialImage(
-  materialName: string,
-): string | undefined {
-  const normalizedMaterial =
-    normalizeAssetName(materialName);
-
-  return Object.entries(
-    materialImages,
-  ).find(([path]) => {
-    const filename =
-      path.split("/").pop() ?? "";
-
-    const filenameWithoutExtension =
-      filename.replace(/\.png$/i, "");
-
-    return (
-      normalizeAssetName(
-        filenameWithoutExtension,
-      ) === normalizedMaterial
-    );
-  })?.[1];
-}
 
 function number(
   value: number,

@@ -1,0 +1,7 @@
+.vault-screen .artifacts-page{width:min(1260px,calc(100% - 32px));margin:0 auto;min-height:320px}
+.artifact-status{color:var(--collections-muted);font-size:.9rem;margin:16px 0}
+.artifact-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:18px 0}
+.artifact-entry{display:flex;align-items:center;gap:10px;min-width:0;padding:12px;border:1px solid var(--collections-line);border-radius:4px;background:var(--collections-surface)}
+.artifact-entry .arsenal-icon{margin:0}
+.artifact-entry strong{flex:1;min-width:0;overflow-wrap:anywhere;font-size:.9rem}
+.artifact-entry span{color:var(--collections-muted);font-size:.72rem;white-space:nowrap}

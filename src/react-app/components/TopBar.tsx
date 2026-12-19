@@ -1,3 +1,4 @@
+import ArsenalIcon from "./arsenal/ArsenalIcon";
 import {
   useEffect,
   useRef,
@@ -322,37 +323,40 @@ export default function TopBar() {
                 <button
                   type="button"
                   role="menuitem"
+                  className="arsenal-nav-item"
                   onClick={() =>
                     goTo(
                       "/vault",
                     )
                   }
                 >
-                  Vault
+                  Vault <ArsenalIcon kind="weapon" size="nav"/>
                 </button>
 
                 <button
                   type="button"
                   role="menuitem"
+                  className="arsenal-nav-item"
                   onClick={() =>
                     goTo(
                       "/armory",
                     )
                   }
                 >
-                  Armory
+                  Armory <ArsenalIcon kind="armor" size="nav"/>
                 </button>
 
                 <button
                   type="button"
                   role="menuitem"
+                  className="arsenal-nav-item"
                   onClick={() =>
                     goTo(
                       "/artifacts",
                     )
                   }
                 >
-                  Artifacts
+                  Artifacts <ArsenalIcon kind="artifact" size="nav"/>
                 </button>
               </div>
             )}
@@ -589,29 +593,32 @@ export default function TopBar() {
               <div className="mobile-submenu">
                 <a
                   href="/vault"
+                  className="arsenal-nav-item"
                   onClick={
                     closeMobileMenu
                   }
                 >
-                  Vault
+                  Vault <ArsenalIcon kind="weapon" size="nav"/>
                 </a>
 
                 <a
                   href="/armory"
+                  className="arsenal-nav-item"
                   onClick={
                     closeMobileMenu
                   }
                 >
-                  Armory
+                  Armory <ArsenalIcon kind="armor" size="nav"/>
                 </a>
 
                 <a
                   href="/artifacts"
+                  className="arsenal-nav-item"
                   onClick={
                     closeMobileMenu
                   }
                 >
-                  Artifacts
+                  Artifacts <ArsenalIcon kind="artifact" size="nav"/>
                 </a>
               </div>
             )}
