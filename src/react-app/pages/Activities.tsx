@@ -1,4 +1,4 @@
-import { CACHE_DEFINITIONS, CACHE_KINDS, cacheKindFromFeedType, cacheRewardNames, type CacheKind, type CacheProgress } from "../../shared/pinnacle-caches";
+import { CACHE_DEFINITIONS, CACHE_KINDS, cacheKindFromFeedType, cacheFeedIsWeekly, cacheRewardNames, type CacheKind, type CacheProgress } from "../../shared/pinnacle-caches";
 import { getMaterialIcon, getUiIcon } from "../lib/uiIcons";
 import { getWeaponImage } from "../lib/weaponIcons";
 import { getDestinationBanner as findDestinationImage } from "../lib/destinationBanners";
@@ -19,6 +19,7 @@ import {
 
 import TopBar from "../components/TopBar";
 import DestinyActivityManager from "../components/DestinyActivityManager";
+import WeeklyCaches from "../components/WeeklyCaches";
 import EndgameSlotRunner from "../components/EndgameSlotRunner";
 import ActivityRunModal from "../components/ActivityRunModal";
 import ActivityLootOverlay, { type ActivityLootPayload, type LevelProgress } from "../components/ActivityLootOverlay";
@@ -823,6 +824,7 @@ export default function Activities() {
   
   const [directoryKind, setDirectoryKind] = useState<'raids' | 'dungeons' | null>(null);
   const [cacheBusy,setCacheBusy] = useState(false);
+  const [weeklyOpen,setWeeklyOpen]=useState(false);
   const [cacheDays,setCacheDays] = useState<Partial<Record<CacheKind,number>>>({});
   const [openingCache,setOpeningCache] = useState("");
   const [cacheReveal,setCacheReveal] = useState<{kind:CacheKind;leaves:number;weapons:string[];materials:Record<string,number>;xp:number}|null>(null);
@@ -1796,7 +1798,8 @@ export default function Activities() {
                       <button type="button" disabled={cache.claimed || cacheBusy} onClick={async()=>{if(!ready){if(directoryKind)setDirectoryKind(directoryKind);else document.getElementById("director-"+kind)?.scrollIntoView({behavior:"smooth",block:"start"});return;}setCacheBusy(true);setOpeningCache(cache.kind+cache.day);setCacheMessage("");try{const response=await fetch("/api/game/pinnacle/claim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({day:cache.day,kind:cache.kind})});const result=await response.json() as {error?:string;leaves?:number;weapons?:string[];weapon?:string|null;materials?:Record<string,number>;xp?:number};if(!response.ok)throw new Error(result.error??"Claim failed");setCacheReveal({kind:cache.kind,leaves:result.leaves??0,weapons:result.weapons??(result.weapon?[result.weapon]:[]),materials:result.materials??{},xp:result.xp??0});invalidateProfileSnapshot();void loadActivities();void loadGlobalActivityFeed();}catch(e){setCacheMessage(e instanceof Error?e.message:"Claim failed");}finally{setCacheBusy(false);setOpeningCache("");}}}>{cache.claimed?"CLAIMED":openingCache===cache.kind+cache.day?"OPENING…":ready?"OPEN CACHE":"VIEW ACTIVITIES"}</button>
                     </div>;
                   })}
-                  <button type="button" className="director-weekly-caches" disabled title="Weekly caches are not available yet">Weekly caches</button>
+                  <button type="button" className="director-weekly-caches" onClick={()=>setWeeklyOpen(true)}>Weekly caches</button>
+                  {weeklyOpen&&<WeeklyCaches onClose={()=>setWeeklyOpen(false)} onReward={()=>{invalidateProfileSnapshot();void loadActivities();void loadGlobalActivityFeed();}}/>}
                   {cacheMessage && <small role="status" className="director-cache-message">{cacheMessage}</small>}
                   {cacheReveal && createPortal(<dialog className="director-cache-reveal-toplayer" ref={node=>{if(node&&!node.open)node.showModal();}} onCancel={e=>{e.preventDefault();setCacheReveal(null);}} onClick={e=>{if(e.target===e.currentTarget)setCacheReveal(null);}}><section role="dialog" aria-modal="true" aria-label="Cache rewards" className={`director-cache-reveal cache-${cacheReveal.kind}`} onClick={e=>e.stopPropagation()}><img className="director-cache-icon" src={`/api/game/cache/icon?kind=${cacheReveal.kind}`} alt=""/><h2>{CACHE_DEFINITIONS[cacheReveal.kind].name.toUpperCase()} OPENED</h2><strong>{cacheReveal.leaves.toLocaleString()} Lumia Leaves</strong>{cacheReveal.weapons.length>0&&<div className="director-cache-reveal-weapons">{cacheReveal.weapons.map(weapon=><div key={weapon} className="director-cache-reveal-weapon"><FeedWeaponIcon name={weapon} adept={false} image={getWeaponImage(weapon)}/><small>{weapon}</small></div>)}</div>}{cacheReveal.weapons.length>0&&<small>{cacheReveal.weapons.length===1?"New weapon acquired":cacheReveal.weapons.length+" new weapons acquired"}</small>}{cacheReveal.weapons.length<CACHE_DEFINITIONS[cacheReveal.kind].weaponCount&&<small>{cacheReveal.weapons.length===0?"No eligible unowned weapons":"Not enough eligible unowned weapons"} · bonus Lumia Leaves</small>}<div className="cache-reward-preview cache-reward-actual">{Object.entries({...cacheReveal.materials,...(cacheReveal.xp?{XP:cacheReveal.xp}:{})}).map(([name,amount])=><span key={name} className="cache-leaf-amount"><CacheRewardIcon name={name}/><b>{amount.toLocaleString()}</b></span>)}</div><button type="button" autoFocus onClick={()=>setCacheReveal(null)}>CONTINUE</button></section></dialog>,document.body)}
                 </section>}
@@ -2495,7 +2498,7 @@ export default function Activities() {
                   </div>
                   <div className="global-drop-message">
                     <div className="global-drop-icons">{event.drops.map((weapon, index) => <FeedWeaponIcon key={index} name={weapon.name} adept={weapon.adept} image={getWeaponImage(weapon.name)} />)}</div>
-                    <div className="global-drop-copy"><span className="global-drop-label">{cacheKindFromFeedType(event.activityType)?"CACHE WEAPON DROP":event.drops.length > 1 ? `WEAPON DROPS · ${event.drops.length}` : "WEAPON DROP"}</span><span className="global-drop-source">{cacheKindFromFeedType(event.activityType)?<><img className="global-cache-source-icon" src={`/api/game/cache/icon?kind=${cacheKindFromFeedType(event.activityType)}`} alt=""/>{event.activity}</>:event.activity}</span></div>
+                    <div className="global-drop-copy"><span className="global-drop-label">{cacheKindFromFeedType(event.activityType)?"CACHE WEAPON DROP":event.drops.length > 1 ? `WEAPON DROPS · ${event.drops.length}` : "WEAPON DROP"}</span><span className="global-drop-source">{cacheKindFromFeedType(event.activityType)?<><img className="global-cache-source-icon" src={`/api/game/cache/icon?kind=${cacheKindFromFeedType(event.activityType)}${cacheFeedIsWeekly(event.activityType)?"&weekly=1":""}`} alt=""/>{event.activity}</>:event.activity}</span></div>
                   </div>
                 </div>
               ) : (<>

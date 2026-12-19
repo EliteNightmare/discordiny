@@ -1,5 +1,6 @@
 import { CACHE_DEFINITIONS, CACHE_KINDS, isCacheKind, type CacheKind, type CacheObjectiveKey, type CacheProgress } from "../../shared/pinnacle-caches.ts";
 import { ACTIVITIES } from "./activities.ts";
+import { weeklyCacheStart } from "../../shared/weekly-caches.ts";
 
 const pools: Record<CacheObjectiveKey, Readonly<Record<string, {name:string;weapon_source:string}>>> = {
   raid:{...ACTIVITIES.raids,...ACTIVITIES.daily.raids},
@@ -27,14 +28,16 @@ export async function ensurePinnacleTables(db:D1Database) {
   await db.batch([
     db.prepare("CREATE TABLE IF NOT EXISTS pinnacle_clears_reset1 (user_id INTEGER NOT NULL, day INTEGER NOT NULL, kind TEXT NOT NULL, activity_id TEXT NOT NULL, PRIMARY KEY(user_id,day,kind,activity_id))"),
     db.prepare("CREATE TABLE IF NOT EXISTS pinnacle_claims_reset1 (user_id INTEGER NOT NULL, day INTEGER NOT NULL, kind TEXT NOT NULL, token TEXT NOT NULL, PRIMARY KEY(user_id,day,kind))"),
+    db.prepare("CREATE TABLE IF NOT EXISTS weekly_cache_clears (user_id INTEGER NOT NULL, week_start INTEGER NOT NULL, kind TEXT NOT NULL, objective TEXT NOT NULL, activity_id TEXT NOT NULL, day INTEGER NOT NULL, PRIMARY KEY(user_id,week_start,kind,objective,activity_id,day))"),
   ]);
 }
 // Called only when the server has established successful completion, never from tracker ingestion.
-export async function appendCacheClear(db:D1Database,writes:D1PreparedStatement[],user:number,day:number,objective:CacheObjectiveKey,id:string) {
+export async function appendCacheClear(db:D1Database,writes:D1PreparedStatement[],user:number,day:number,objective:CacheObjectiveKey,id:string,completedAt=Date.now()) {
   const clear=cacheClearForActivity(objective,id);
   if (!clear) return;
   await ensurePinnacleTables(db);
   writes.push(db.prepare("INSERT OR IGNORE INTO pinnacle_clears_reset1(user_id,day,kind,activity_id) VALUES(?,?,?,?)").bind(user,day,clear.kind,clear.activityId));
+  writes.push(db.prepare("INSERT OR IGNORE INTO weekly_cache_clears(user_id,week_start,kind,objective,activity_id,day) VALUES(?,?,?,?,?,?)").bind(user,weeklyCacheStart(completedAt),clear.kind,objective,id,Math.floor(completedAt/86400000)));
 }
 export type CacheClearRow={day:number;kind:string;activity_id:string;claimed:number};
 export function buildCacheProgress(rows:CacheClearRow[],day:number):CacheProgress[] {

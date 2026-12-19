@@ -1,4 +1,4 @@
-import { cacheKindFromFeedType } from "../../shared/pinnacle-caches";
+import { cacheKindFromFeedType, cacheFeedIsWeekly } from "../../shared/pinnacle-caches";
 import { getCurrencyIcon, getUpgradeMaterialIcon, getUiIcon } from "../lib/uiIcons";
 import { getWeaponImage } from "../lib/weaponIcons";
 import { getDestinationBanner as destinationImage } from "../lib/destinationBanners";
@@ -177,7 +177,7 @@ function Profile(){
                   </div>
                   <div className="global-drop-message">
                     <div className="global-drop-icons">{event.drops.map((weapon, index) => <FeedWeaponIcon key={index} name={weapon.name} adept={weapon.adept} image={getWeaponImage(weapon.name)} />)}</div>
-                    <div className="global-drop-copy"><span className="global-drop-label">{cacheKindFromFeedType(event.activityType)?"CACHE WEAPON DROP":event.drops.length > 1 ? `WEAPON DROPS · ${event.drops.length}` : "WEAPON DROP"}</span><span className="global-drop-source">{cacheKindFromFeedType(event.activityType)?<><img className="global-cache-source-icon" src={`/api/game/cache/icon?kind=${cacheKindFromFeedType(event.activityType)}`} alt=""/>{event.activity}</>:event.activity}</span></div>
+                    <div className="global-drop-copy"><span className="global-drop-label">{cacheKindFromFeedType(event.activityType)?"CACHE WEAPON DROP":event.drops.length > 1 ? `WEAPON DROPS · ${event.drops.length}` : "WEAPON DROP"}</span><span className="global-drop-source">{cacheKindFromFeedType(event.activityType)?<><img className="global-cache-source-icon" src={`/api/game/cache/icon?kind=${cacheKindFromFeedType(event.activityType)}${cacheFeedIsWeekly(event.activityType)?"&weekly=1":""}`} alt=""/>{event.activity}</>:event.activity}</span></div>
                   </div>
                 </div>
               ) : (<>

@@ -58,9 +58,10 @@ export function isCacheKind(value: unknown): value is CacheKind {
   return typeof value === "string" && (CACHE_KINDS as readonly string[]).includes(value);
 }
 export function cacheKindFromFeedType(value: string): CacheKind | undefined {
-  const kind = value.endsWith("_cache") ? value.slice(0,-6) : undefined;
+  const kind = value.endsWith("_cache") ? value.slice(0,-6).replace(/^weekly_/,"") : undefined;
   return isCacheKind(kind) ? kind : undefined;
 }
+export function cacheFeedIsWeekly(value:string):boolean {return value.startsWith("weekly_")&&!!cacheKindFromFeedType(value);}
 export function cacheRewardNames(kind: CacheKind): string[] {
   const def = CACHE_DEFINITIONS[kind];
   return ["Lumia Leaves", ...Object.keys(def.currencies), ...Object.keys(def.upgrades), ...(def.xp[1] ? ["XP"] : []), "Weapon"];

@@ -50,7 +50,7 @@ test("cache claims are in the Director header and the obsolete Exploration contr
   const header=source.slice(source.indexOf('<header className="activities-header director-header">'),source.indexOf("</header>",source.indexOf('<header className="activities-header director-header">')));
   assert.match(header,/\/api\/game\/pinnacle\/claim/);
   assert.match(header,/CACHE_KINDS\.map/);
-  assert.match(header,/className="director-weekly-caches" disabled/);
+  assert.match(header,/className="director-weekly-caches" onClick/);
   assert.doesNotMatch(source.slice(source.indexOf('<aside\n')),/className="director-pinnacle-caches"/);
   assert.doesNotMatch(source,/SET 24H|saveClaimTimer|explore\/set-max-timer/);
 });

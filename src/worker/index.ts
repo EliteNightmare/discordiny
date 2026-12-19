@@ -31,6 +31,8 @@ import {
 import { ACTIVITIES } from "./game/activities";
 import { CACHE_DEFINITIONS, isCacheKind } from "../shared/pinnacle-caches";
 import { appendCacheClear, claimPinnacleCache, getPinnacleProgress } from "./game/pinnacle-caches";
+import { WEEKLY_DEFINITIONS, weeklyCacheStart } from "../shared/weekly-caches";
+import { chooseWeeklyReward, isWeeklySelection, openWeeklyCache, readWeeklyStatus } from "./game/weekly-caches";
 import { rollBetaVanguardRewards, betaEndgameCompletionBudget } from "./game/beta-rewards";
 import { activityFeedRows } from "./game/activity-feed";
 import { readGroupedRules, parseRule, saveGroupedRule, saveGroupedRules, removeGroupedRule } from "./game/destiny-rules";
@@ -168,7 +170,7 @@ app.get("/api/game/armory/icon", async c => {
 app.get("/api/game/cache/icon", async c => {
   const kind=c.req.query("kind");
   if(!isCacheKind(kind)) return c.json({error:"Invalid cache"},400);
-  const object=await c.env.ASSETS_BUCKET.get("icons/caches/"+CACHE_DEFINITIONS[kind].icon);
+  const object=await c.env.ASSETS_BUCKET.get("icons/caches/"+(c.req.query("weekly")==="1"?WEEKLY_DEFINITIONS[kind].icon:CACHE_DEFINITIONS[kind].icon));
   if(!object)return c.json({error:"Icon not found"},404);
   return new Response(object.body,{headers:{"Content-Type":"image/png","Cache-Control":"public, max-age=3600","ETag":object.httpEtag}});
 });
@@ -10150,6 +10152,29 @@ app.post("/api/game/pinnacle/claim", async (c) => {
   const result=await claimPinnacleCache(db,user,day,kind,featured);
   if(!result) return c.json({error:"Cache already claimed or incomplete"},409);
   return c.json(result);
+});
+
+app.get("/api/game/weekly-cache/status", async c => {
+  if(c.env.DISCORDINY_ENV!=="beta")return c.json({error:"Unavailable"},404);
+  const sessionId=getCookie(c,SESSION_COOKIE,"host");
+  if(!sessionId)return c.json({error:"Not authenticated"},401);
+  const session=await c.env.DB.prepare("SELECT user_id FROM sessions WHERE id=? AND expires_at>?").bind(sessionId,new Date().toISOString()).first<{user_id:number}>();
+  if(!session)return c.json({error:"Not authenticated"},401);
+  c.header("Cache-Control","no-store");
+  return c.json(await readWeeklyStatus(c.env.DB,session.user_id));
+});
+app.post("/api/game/weekly-cache/claim", async c => {
+  if(c.env.DISCORDINY_ENV!=="beta")return c.json({error:"Unavailable"},404);
+  const sessionId=getCookie(c,SESSION_COOKIE,"host");
+  if(!sessionId)return c.json({error:"Not authenticated"},401);
+  const session=await c.env.DB.prepare("SELECT user_id FROM sessions WHERE id=? AND expires_at>?").bind(sessionId,new Date().toISOString()).first<{user_id:number}>();
+  if(!session)return c.json({error:"Not authenticated"},401);
+  const body=await c.req.json<{weekStart:number;kind:unknown;action:unknown;selection?:unknown}>().catch(()=>null);
+  if(!body||!Number.isSafeInteger(body.weekStart)||body.weekStart<0||body.weekStart!==weeklyCacheStart(body.weekStart)||body.weekStart>weeklyCacheStart(Date.now())||!isCacheKind(body.kind))return c.json({error:"Invalid cache"},400);
+  const result=body.action==="open"?await openWeeklyCache(c.env.DB,session.user_id,body.weekStart,body.kind)
+    :body.action==="choose"&&isWeeklySelection(body.selection)?await chooseWeeklyReward(c.env.DB,session.user_id,body.weekStart,body.kind,body.selection):null;
+  if(!result)return c.json({error:"Weekly cache or selection is no longer available. Refresh progress and try again."},409);
+  return c.json({success:true,result});
 });
 
 app.get("/api/game/activity/feed", async (c) => {
