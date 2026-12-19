@@ -103,3 +103,75 @@ test("Hono intake rejects unauthorized and malformed requests before database mu
  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM d2_external_tracker_evidence").get().n,0);
  sql.close();access.close();
 });
+
+test("historical reward preview and PGCR lookup never turn unknown tier into eligibility",async()=>{
+ const {env,sql,access}=fixture();
+ const a=(await eligibleTrackerAccounts(env)).find(a=>a.membership_type===3);
+ await ensureRules(env.DB);
+ sql.exec(`INSERT INTO d2_grouped_reward_rules VALUES
+ ('normal','Prophecy','Normal','dungeon','proph',1,1,1,'today'),
+ ('master','Prophecy','Master','dungeon','proph',2,3,1,'today'),
+ ('shared','Dungeon','Normal','dungeon',NULL,0.5,0,0,'today');
+ INSERT INTO d2_grouped_reward_signatures VALUES
+ ('123','456',82,0,'normal'),('123','456',82,1,'normal'),
+ ('333','444',82,0,'normal'),('333','444',82,3,'master'),
+ ('123','888',82,0,'shared'),('123','456',4,3,'master'),
+ ('0','987',82,1,'shared');`);
+ const evidence={membership:a.membership,version:a.version,instance:"20000",character:"55555",period:"2025-01-01T00:00:00.000Z",
+ completed:true,fresh:true,reference_hash:"123",director_hash:"456",mode:82,tier:null,display_mode:82,outcome:null,name_hash:"123",activity_name:"Prophecy"};
+ const reports=[
+  evidence,{...evidence,instance:"20001",tier:1},
+  {...evidence,instance:"20002",reference_hash:"333",director_hash:"444",name_hash:"333",period:new Date(Date.now()+2000).toISOString()},
+  {...evidence,instance:"20003",director_hash:"999"},
+  {...evidence,instance:"20004",reference_hash:"0",director_hash:"987",name_hash:null,activity_name:null},
+  {...evidence,instance:"20005",reference_hash:"555",director_hash:"666",name_hash:"555"},
+  {...evidence,instance:"20006",tier:9},
+  {...evidence,instance:"20007",reference_hash:"0",director_hash:"0",name_hash:null,activity_name:null},
+  {...evidence,instance:"20008",director_hash:"888",tier:0,period:new Date(Date.now()+1000).toISOString()},
+ ];
+ assert.ok(reports.every(parseEvidence));
+ assert.equal((await ingestTracker(env,reports,[])).accepted.length,reports.length);
+ const preview=await trackerStatus(env);
+ assert.equal(preview.recent[0].instance,"20002");
+ assert.equal(preview.recent[1].instance,"20008");
+ const byId=new Map(preview.recent.map(r=>[r.instance,r]));
+ const historical=byId.get("20001");
+ assert.equal(historical.review,"history_only");
+ assert.equal(historical.historical,1);
+ assert.equal(historical.match_status,"exact");
+ assert.equal(historical.rule_id,"normal");
+ assert.equal(historical.multiplier,1);
+ assert.equal(historical.rolls,1);
+ assert.equal(historical.requires_fresh,1);
+ assert.equal(historical.target_name,"Prophecy");
+ const possible=byId.get("20000");
+ assert.equal(possible.review,"history_only");
+ assert.equal(possible.match_status,"possible");
+ assert.equal(possible.rule_id,null);
+ assert.equal(possible.candidates.length,1);
+ assert.deepEqual(possible.candidates[0].tiers,[0,1]);
+ assert.equal(possible.candidates[0].target_name,"Prophecy");
+ const ambiguous=byId.get("20002");
+ assert.equal(ambiguous.review,"unknown_difficulty");
+ assert.equal(ambiguous.match_status,"ambiguous");
+ assert.deepEqual(new Set(ambiguous.candidates.map(c=>c.rule_id)),new Set(["normal","master"]));
+ assert.equal(ambiguous.candidates.find(c=>c.rule_id==="master").rolls,3);
+ assert.equal(byId.get("20003").match_status,"related");
+ assert.deepEqual(new Set(byId.get("20003").candidates.map(c=>c.rule_id)),new Set(["normal","shared"]));
+ assert.equal(byId.get("20004").match_status,"possible");
+ assert.equal(byId.get("20004").candidates[0].target_name,null);
+ for(const id of ["20005","20006","20007"]){
+  assert.equal(byId.get(id).match_status,"unmapped");assert.deepEqual(byId.get(id).candidates,[]);
+ }
+ assert.equal(byId.get("20008").review,"eligible_preview");
+ assert.equal(preview.payoutsEnabled,false);
+ const newer=Array.from({length:31},(_,i)=>({...evidence,instance:String(30000+i),period:new Date(Date.now()+10000+i).toISOString(),tier:0}));
+ for(let i=0;i<newer.length;i+=20)await ingestTracker(env,newer.slice(i,i+20),[]);
+ assert.ok(!(await trackerStatus(env)).recent.some(r=>r.instance==="20000"));
+ const lookup=await trackerStatus(env,"20000");
+ assert.equal(lookup.recent.length,1);
+ assert.equal(lookup.recent[0].match_status,"possible");
+ assert.equal(lookup.recent[0].review,"history_only");
+ assert.deepEqual((await trackerStatus(env,"99999")).recent,[]);
+ sql.close();access.close();
+});

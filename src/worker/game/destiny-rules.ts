@@ -33,7 +33,8 @@ export async function ensureRules(db:D1Database){
       reference_hash TEXT NOT NULL,director_hash TEXT NOT NULL,mode INTEGER NOT NULL,tier INTEGER NOT NULL,rule_id TEXT NOT NULL,
       PRIMARY KEY(reference_hash,director_hash,mode,tier)
     ) WITHOUT ROWID`),
-    db.prepare("CREATE INDEX IF NOT EXISTS d2_grouped_reward_signature_rule ON d2_grouped_reward_signatures(rule_id)")
+    db.prepare("CREATE INDEX IF NOT EXISTS d2_grouped_reward_signature_rule ON d2_grouped_reward_signatures(rule_id)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS d2_grouped_reward_signature_director ON d2_grouped_reward_signatures(director_hash,mode)")
   ]);
   ready.add(db);
 }

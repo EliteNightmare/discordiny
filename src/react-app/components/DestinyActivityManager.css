@@ -60,3 +60,13 @@
 .destiny-saved-actions{display:flex;justify-content:flex-end;margin-bottom:4px}
 .destiny-saved-activity .destiny-link-row:last-child{border-bottom:0}
 @media(max-width:600px){.destiny-saved-activity .destiny-saved-heading{gap:8px;padding:10px}.destiny-saved-count{max-width:76px}}
+
+.destiny-tracker-search{margin:12px 0}
+.destiny-tracker-evidence{border:1px solid #35485b;background:#15202c;border-radius:8px;margin:10px 0;padding:0 12px 10px}
+.destiny-tracker-evidence .destiny-link-row{padding:10px 0}
+.destiny-tracker-match-label{font-size:13px;font-weight:600;margin:10px 0 6px}
+.destiny-tracker-rule{background:#1d2938;border:1px solid #3c5269;border-radius:6px;padding:10px 12px;margin:8px 0;font-size:13px}
+.destiny-tracker-rule>div{color:#bacbdb;margin-top:5px}
+.destiny-tracker-reward-values{display:flex;flex-wrap:wrap;gap:6px 16px}
+.destiny-tracker-reward-values b{color:#e5edf8}
+.destiny-tracker-evidence .destiny-advanced{margin-top:8px}

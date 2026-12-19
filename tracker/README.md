@@ -73,6 +73,13 @@ Open /activities → owner-only Destiny 2 Activity Linking → **Python tracker*
 Refresh to see each enrolled membership's last attempt / successful sync and
 recent received PGCR evidence. The preview evaluates the actual four-part
 reference/director/mode/tier signature against the current saved rules.
+Recent evidence is ordered by activity time. Enter a PGCR ID to find an older
+indexed report. Exact matches show the saved reward multiplier, weapon roll
+attempts, target and fresh-run requirement, even on historical reports. When
+the tier is missing, the preview lists possible rules sharing both hashes and
+mode, or related rules sharing only one hash and mode. These suggestions are
+not verified matches and never authorize payouts.
+
 A fresh-required rule refuses false **and unknown** start-from-beginning
 evidence. The Bungie flag describes the activity's starting state; this is
 not proof that an individual player participated in every encounter.

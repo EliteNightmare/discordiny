@@ -1,4 +1,5 @@
 import { ensureRules } from "./destiny-rules";
+import { isLinkCategory, LINK_TARGETS } from "./destiny-links";
 
 type TrackerEnv = {
   DB: D1Database; ACCESS_DB?: D1Database; DISCORDINY_ENV?: string;
@@ -43,6 +44,8 @@ export async function ensureTrackerTables(db:D1Database){
       display_mode INTEGER NOT NULL, outcome TEXT, name_hash TEXT, activity_name TEXT, received_at TEXT NOT NULL,
       PRIMARY KEY(membership,instance)) WITHOUT ROWID`),
     db.prepare("CREATE INDEX IF NOT EXISTS d2_external_tracker_latest ON d2_external_tracker_evidence(received_at DESC)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS d2_external_tracker_played ON d2_external_tracker_evidence(period DESC,received_at DESC,instance DESC)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS d2_external_tracker_instance ON d2_external_tracker_evidence(instance)"),
     db.prepare(`CREATE TRIGGER IF NOT EXISTS d2_external_tracker_history AFTER INSERT ON d2_external_tracker_evidence BEGIN
       INSERT INTO d2_tracker_reports(membership,instance,character,mode,period,completed)
         VALUES(NEW.membership,NEW.instance,NEW.character,NEW.display_mode,NEW.period,NEW.completed)
@@ -163,12 +166,64 @@ export async function ingestTracker(env:TrackerEnv,reports:Evidence[],statuses:S
   return {accepted:keys,rejected,payoutsEnabled:false};
 }
 
-export async function trackerStatus(env:TrackerEnv){
+type ActivityKey={reference_hash:string;director_hash:string;mode:number};
+type RuleFields={rule_id:string;rule_name:string;difficulty:string;category:string;activity_id:string|null;multiplier:number;rolls:number;requires_fresh:number};
+type CandidateHit=RuleFields & {wanted_reference:string;wanted_director:string;wanted_mode:number;reference_hash:string;director_hash:string;tier:number};
+type Candidate=RuleFields & {target_name:string|null;tiers:number[]};
+type RecentEvidence=ActivityKey & {
+  membership:string;instance:string;period:string;activity_name:string|null;tier:number|null;completed:number;fresh:number|null;
+  received_at:string;historical:number;rule_id:string|null;rule_name:string|null;difficulty:string|null;category:string|null;
+  activity_id:string|null;multiplier:number|null;rolls:number|null;requires_fresh:number|null;review:string;
+};
+const activityKey=(r:ActivityKey)=>JSON.stringify([r.reference_hash,r.director_hash,r.mode]);
+const targetName=(category:string|null,activityId:string|null)=>
+  activityId&&isLinkCategory(category)?LINK_TARGETS[category].find(t=>t.id===activityId)?.name??activityId:null;
+
+// Only compare actual PGCR identifiers. A matching name is never evidence of
+// the same activity. Tier-less results are suggestions for owner review only.
+async function candidateRules(db:D1Database,recent:RecentEvidence[]){
+  const wanted=[...new Map(recent.filter(r=>r.tier===null)
+    .map(r=>[activityKey(r),{reference_hash:r.reference_hash,director_hash:r.director_hash,mode:r.mode}])).values()];
+  const matches=new Map<string,{pair:Map<string,Candidate>;related:Map<string,Candidate>}>();
+  if(!wanted.length)return matches;
+  // 30 visible reports => at most 90 bound values (below D1's 100 limit).
+  const values=wanted.map(()=>"(?,?,?)").join(",");
+  const {results}=await db.prepare(`WITH wanted(ref,dir,mode) AS (VALUES ${values}), hits AS (
+    SELECT w.ref AS wanted_reference,w.dir AS wanted_director,w.mode AS wanted_mode,
+      s.reference_hash,s.director_hash,s.tier,s.rule_id
+    FROM wanted w JOIN d2_grouped_reward_signatures s ON s.reference_hash=w.ref AND s.mode=w.mode
+    WHERE w.ref NOT IN ('','0')
+    UNION
+    SELECT w.ref,w.dir,w.mode,s.reference_hash,s.director_hash,s.tier,s.rule_id
+    FROM wanted w JOIN d2_grouped_reward_signatures s ON s.director_hash=w.dir AND s.mode=w.mode
+    WHERE w.dir NOT IN ('','0')
+  )
+  SELECT h.*,r.name AS rule_name,r.difficulty,r.category,r.activity_id,r.multiplier,r.rolls,r.fresh AS requires_fresh
+  FROM hits h JOIN d2_grouped_reward_rules r ON r.id=h.rule_id
+  ORDER BY r.name,r.difficulty,h.tier,h.rule_id`).bind(...wanted.flatMap(r=>[r.reference_hash,r.director_hash,r.mode])).all<CandidateHit>();
+  for(const hit of results){
+    const key=activityKey({reference_hash:hit.wanted_reference,director_hash:hit.wanted_director,mode:hit.wanted_mode});
+    const group=matches.get(key)??{pair:new Map<string,Candidate>(),related:new Map<string,Candidate>()};
+    const target=hit.reference_hash===hit.wanted_reference&&hit.director_hash===hit.wanted_director?group.pair:group.related;
+    const candidate=target.get(hit.rule_id)??{
+      rule_id:hit.rule_id,rule_name:hit.rule_name,difficulty:hit.difficulty,category:hit.category,activity_id:hit.activity_id,
+      multiplier:hit.multiplier,rolls:hit.rolls,requires_fresh:hit.requires_fresh,target_name:targetName(hit.category,hit.activity_id),tiers:[],
+    };
+    if(!candidate.tiers.includes(hit.tier))candidate.tiers.push(hit.tier);
+    target.set(hit.rule_id,candidate);matches.set(key,group);
+  }
+  return matches;
+}
+
+export async function trackerStatus(env:TrackerEnv,instance?:string){
   await ensureTrackerTables(env.DB);
   await ensureRules(env.DB);
   const accounts=await env.DB.prepare("SELECT membership,eligible_from,attempted,synced,characters,error FROM d2_external_tracker_accounts ORDER BY attempted DESC LIMIT 100").all();
-  const recent=await env.DB.prepare(`SELECT e.membership,e.instance,e.period,e.activity_name,e.mode,e.tier,e.completed,e.fresh,e.received_at,
-    r.name AS rule_name,r.difficulty,r.category,r.activity_id,r.multiplier,r.rolls,
+  // Sort by actual activity time so newly played reports stay visible during
+  // a historical backfill. Owner can inspect any indexed PGCR by its ID.
+  const recentQuery=env.DB.prepare(`SELECT e.membership,e.instance,e.period,e.activity_name,e.mode,e.tier,e.completed,e.fresh,e.received_at,
+    e.reference_hash,e.director_hash,(e.period<e.eligible_from) AS historical,
+    r.id AS rule_id,r.name AS rule_name,r.difficulty,r.category,r.activity_id,r.multiplier,r.rolls,r.fresh AS requires_fresh,
     CASE WHEN e.period<e.eligible_from THEN 'history_only'
       WHEN e.completed<>1 THEN 'incomplete'
       WHEN e.tier IS NULL THEN 'unknown_difficulty'
@@ -179,7 +234,18 @@ export async function trackerStatus(env:TrackerEnv){
     FROM d2_external_tracker_evidence e
     LEFT JOIN d2_grouped_reward_signatures s ON s.reference_hash=e.reference_hash AND s.director_hash=e.director_hash AND s.mode=e.mode AND s.tier=e.tier
     LEFT JOIN d2_grouped_reward_rules r ON r.id=s.rule_id
-    ORDER BY e.received_at DESC,e.instance DESC LIMIT 30`).all();
+    ${instance?"WHERE e.instance=?":""}
+    ORDER BY e.period DESC,e.received_at DESC,e.instance DESC LIMIT 30`);
+  const recent=await (instance?recentQuery.bind(instance):recentQuery).all<RecentEvidence>();
+  const possible=await candidateRules(env.DB,recent.results);
+  const evidence=recent.results.map(r=>{
+    const group=possible.get(activityKey(r));
+    const exact=r.rule_id!==null;
+    const pair=r.tier===null?[...(group?.pair.values()??[])]:[];
+    const related=r.tier===null&&!pair.length?[...(group?.related.values()??[])]:[];
+    const match_status=exact?"exact":pair.length===1?"possible":pair.length>1?"ambiguous":related.length?"related":"unmapped";
+    return {...r,match_status,candidates:pair.length?pair:related,target_name:targetName(r.category,r.activity_id)};
+  });
   return {configured:!!env.DESTINY_TRACKER_TOKEN&&env.DESTINY_TRACKER_TOKEN.length>=32,
-    externalOnly:env.DESTINY_TRACKER_EXTERNAL==="1",payoutsEnabled:false,accounts:accounts.results,recent:recent.results};
+    externalOnly:env.DESTINY_TRACKER_EXTERNAL==="1",payoutsEnabled:false,accounts:accounts.results,recent:evidence};
 }
