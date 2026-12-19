@@ -4,10 +4,10 @@ This is the standalone local-Python replacement for the old Beta Discord bot's
 tracking role. It uses only Python 3.10+ standard-library modules; no Discord
 token, pip packages, OAuth access token or D1 credentials are required.
 
-**This release is tracking and reward-rule preview only.** It cannot pay XP,
-currencies, weapons or Armory progression. Real reward processing will be a
-separate reviewed change. The production website, Cybrancee service and global
-PGCR cron are unchanged.
+**The local collector remains evidence-only.** The Beta Worker can independently
+verify and grant rewards through a separate owner-controlled payout ledger.
+All payout controls are off by default. The production website, Cybrancee
+service and global PGCR cron are unchanged.
 
 ## 1. Configure the Beta Worker
 
@@ -129,7 +129,8 @@ Old manual links are ignored when the automatic difficulty policy applies.
 
 For PGCRs without numeric tiers, an unambiguous Manifest difficulty (for
 example, `Nightmare Hunt: Insanity: Advanced`) or the unique lowest saved
-difficulty of a plain activity name can now qualify for **simulation only**.
+difficulty of a plain activity name can qualify for simulation. The separate
+payout service must independently verify the Manifest and PGCR before credit.
 Use **Register tierless signature** to store the actual reference/director/
 mode, the name's source hash and title, the chosen rule and the matching
 basis. This is also recorded automatically when a tierless reward simulation
@@ -146,14 +147,14 @@ not proof that an individual player participated in every encounter.
 
 Initial recent history can appear in the Account page, but reports before
 the first enrollment/re-link are labeled historical and are not prospective
-reward candidates. A repeat submission is keyed by membership and PGCR ID,
+simulation candidates. The separate real payout service has its own fixed date cutoff. A repeat submission is keyed by membership and PGCR ID,
 even after a tracker restart. The server verifies current Beta access and
 link version before accepting submissions. Missing completion, difficulty,
 or fresh evidence is never guessed.
 
 Check a genuine new completion and (where practical) a checkpoint
 completion. The owner panel should show the matching difficulty, rule and
-dry-run reason. No reward should be granted.
+dry-run reason. No reward is granted by the simulation.
 
 ## 4. Reward simulation ledger (Beta only)
 
@@ -202,7 +203,37 @@ Simulation policy v1 (numeric signatures) and v2 (tierless matches):
   progression or activity-feed tables are changed.
 
 The simulation is advisory, never a transaction to be paid automatically later.
-No new environment variables, manual migrations, or Python updates are needed.
+
+## Actual Beta payouts (owner-controlled)
+
+In **Beta payouts**, select one or more enrolled accounts and allowed
+activity categories, confirm backfill and enable the master switch. All
+switches initially default to OFF. The immutable cutoff is midnight
+**December 18, 2026 in Europe/Brussels** (December 17 at 23:00 UTC).
+Eligible historical PGCRs on or after the cutoff can be paid; older reports
+never qualify. A re-linked account must be explicitly re-enabled.
+
+The Worker uses its existing secret `BUNGIE_API_KEY` to re-fetch the real
+PGCR, check membership, character, completion, timestamp, hashes, tier and
+fresh status, and confirm any name-based difficulty through Bungie's
+Manifest. Only verified exact signatures or independently verified unique
+tierless rules qualify; manual preview links never qualify. Real rewards
+are rolled separately using current inventory and the current saved rule,
+not by applying a previous simulation. XP, currencies, upgrade materials
+and weapon drops plus the payout ledger entry commit in a single transaction.
+One payout per Discordiny player/PGCR and per membership/PGCR is enforced.
+No Lumia Leaves, daily charges, cooldowns or in-site secret/rotation bonuses
+are processed.
+
+Automatic processing runs in small batches on tracker syncs. Use **Process
+next 3 reports** or enter a specific PGCR ID for a manual check. Deferred
+reports retry after 15 minutes; the owner can recheck one immediately. The
+master switch blocks future transactions but does not reverse paid rewards.
+
+No new environment variables, manual migrations, or Python updates are
+needed. The old collector's dry-run log and `payoutsEnabled:false` machine
+response indicate that the local collector cannot authorize payouts. Check
+the new owner ledger to see real rewards.
 
 ## 5. Cutover after verification (not enabled yet)
 

@@ -8,7 +8,7 @@ export const OWNED_NAME_SQL = "lower(trim(weapon_name, char(9,10,11,12,13,32,160
 
 // SQLite lower() is ASCII-only. Include both Unicode cases of catalogue
 // characters such as û/Û in Ir Yût; ASCII casing is handled by SQLite itself.
-function sqliteNameKeys(name: string): string[] {
+export function sqliteNameKeys(name: string): string[] {
   let keys = [""];
   for (const char of name.trim().toLowerCase()) {
     const upper = char.toUpperCase();

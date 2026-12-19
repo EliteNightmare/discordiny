@@ -1,0 +1,237 @@
+import {DESTINY_LINK_CATEGORIES,isLinkCategory} from "./destiny-links.ts";
+import {ensureRules} from "./destiny-rules.ts";
+import {eligibleTrackerAccounts,ensureTrackerTables,resolveTierlessMatches,tierlessBasis,tierlessMatchFor} from "./external-tracker.ts";
+import {currentPower,currentUserId,rejection,rewardPlan,selectRule,simulateCompletion,type SimulationEnv,type Report,type Result} from "./tracker-simulation.ts";
+import {difficultyForTier} from "../../shared/destiny-tier.ts";
+import {readPoolOwnership,OWNED_NAME_SQL,sqliteNameKeys} from "./weapon-ownership.ts";
+import type {WeaponCatalogEntry} from "./endgame.ts";
+
+// Midnight December 18 in Europe/Brussels. The server verifies the PGCR's
+// own period, never the upload or simulation date. No override exists.
+export const PAYOUT_CUTOFF="2026-12-17T23:00:00.000Z";
+type PayoutEnv=SimulationEnv&{BUNGIE_API_KEY?:string};
+type Settings={enabled:number;updated_at:string};
+type Entry={membership:string;instance:string;period:string;category:string;payload:string;paid_at:string};
+const initialized=new WeakSet<D1Database>();
+async function ensurePayouts(db:D1Database){
+  if(initialized.has(db))return;
+  await ensureRules(db);await ensureTrackerTables(db);
+  const writes=[
+    db.prepare("CREATE TABLE IF NOT EXISTS d2_tracker_payout_settings(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL)"),
+    db.prepare("INSERT OR IGNORE INTO d2_tracker_payout_settings VALUES(1,0,CURRENT_TIMESTAMP)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS d2_tracker_payout_categories(category TEXT PRIMARY KEY,enabled INTEGER NOT NULL)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS d2_tracker_payout_accounts(membership TEXT PRIMARY KEY,version TEXT NOT NULL,enabled INTEGER NOT NULL)"),
+    db.prepare(`CREATE TABLE IF NOT EXISTS d2_tracker_payouts(
+      membership TEXT NOT NULL,instance TEXT NOT NULL,user_id INTEGER NOT NULL,period TEXT NOT NULL,
+      category TEXT NOT NULL,payload TEXT NOT NULL,paid_at TEXT NOT NULL,claim_id TEXT NOT NULL UNIQUE,
+      PRIMARY KEY(membership,instance),UNIQUE(user_id,instance)) WITHOUT ROWID`),
+    db.prepare("CREATE INDEX IF NOT EXISTS d2_tracker_payouts_recent ON d2_tracker_payouts(paid_at DESC)"),
+    db.prepare(`CREATE TABLE IF NOT EXISTS d2_tracker_payout_attempts(membership TEXT NOT NULL,instance TEXT NOT NULL,
+      reason TEXT NOT NULL,attempted_at TEXT NOT NULL,retry_after TEXT NOT NULL,PRIMARY KEY(membership,instance)) WITHOUT ROWID`),
+    db.prepare("CREATE TABLE IF NOT EXISTS d2_tracker_payout_rule_revision(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL)"),
+    db.prepare("INSERT OR IGNORE INTO d2_tracker_payout_rule_revision VALUES(1,0)"),
+  ];
+  // Any rule/signature change invalidates a prepared claim, including edits
+  // affecting which tierless rule is the unique lowest difficulty.
+  for(const table of ["d2_grouped_reward_rules","d2_grouped_reward_signatures"])for(const action of ["INSERT","UPDATE","DELETE"]){
+    writes.push(db.prepare(`CREATE TRIGGER IF NOT EXISTS payout_revision_${table}_${action.toLowerCase()} AFTER ${action} ON ${table} BEGIN
+      UPDATE d2_tracker_payout_rule_revision SET revision=revision+1 WHERE id=1; END`));
+  }
+  await db.batch(writes);initialized.add(db);
+}
+async function settings(db:D1Database){return db.prepare("SELECT enabled,updated_at FROM d2_tracker_payout_settings WHERE id=1").first<Settings>();}
+export async function readPayoutStatus(env:PayoutEnv){
+  if(env.DISCORDINY_ENV!=="beta")return null;
+  const roster=await eligibleTrackerAccounts(env).catch(()=>null);
+  const db=env.DB;await ensurePayouts(db);
+  const [master,categories,accounts,count,entries,attempts]=await Promise.all([
+    settings(db),
+    db.prepare("SELECT category FROM d2_tracker_payout_categories WHERE enabled=1").all<{category:string}>(),
+    db.prepare("SELECT membership,version FROM d2_tracker_payout_accounts WHERE enabled=1").all<{membership:string;version:string}>(),
+    db.prepare("SELECT COUNT(*) AS n FROM d2_tracker_payouts").first<{n:number}>(),
+    db.prepare("SELECT membership,instance,period,category,payload,paid_at FROM d2_tracker_payouts ORDER BY paid_at DESC LIMIT 30").all<Entry>(),
+    db.prepare(`SELECT a.membership,a.instance,a.reason,a.attempted_at,e.period,e.activity_name
+      FROM d2_tracker_payout_attempts a JOIN d2_external_tracker_evidence e USING(membership,instance)
+      WHERE NOT EXISTS(SELECT 1 FROM d2_tracker_payouts p WHERE p.membership=a.membership AND p.instance=a.instance)
+      ORDER BY a.attempted_at DESC LIMIT 30`).all(),
+  ]);
+  return {enabled:master?.enabled===1,cutoff:PAYOUT_CUTOFF,verifiedKeyConfigured:!!env.BUNGIE_API_KEY,
+    categories:DESTINY_LINK_CATEGORIES.map(category=>({category,enabled:categories.results.some(c=>c.category===category)})),
+    rosterAvailable:roster!==null,accounts:(roster??[]).map(a=>({membership:a.membership,enabled:accounts.results.some(b=>b.membership===a.membership&&b.version===a.version)})),
+    paid:count?.n??0,entries:entries.results.map(({payload,...e})=>({...e,result:JSON.parse(payload) as Result})),attempts:attempts.results};
+}
+export async function updatePayoutSettings(env:PayoutEnv,body:unknown){
+  if(env.DISCORDINY_ENV!=="beta"||!body||typeof body!=="object"||Array.isArray(body))return false;
+  const b=body as Record<string,unknown>;if(typeof b.enabled!=="boolean")return false;
+  const db=env.DB;await ensurePayouts(db);
+  // The kill switch remains available even if the invitation registry is down.
+  if(b.action==="master"&&!b.enabled){await db.prepare("UPDATE d2_tracker_payout_settings SET enabled=0,updated_at=? WHERE id=1").bind(new Date().toISOString()).run();return true;}
+  const roster=await eligibleTrackerAccounts(env);if(!roster)return false;
+  if(b.action==="master"){
+    if(b.confirmBackfill!==true||!env.BUNGIE_API_KEY)return false;
+    await db.prepare("UPDATE d2_tracker_payout_settings SET enabled=1,updated_at=? WHERE id=1").bind(new Date().toISOString()).run();return true;
+  }
+  if(b.action==="category"&&isLinkCategory(b.category)){
+    await db.prepare("INSERT INTO d2_tracker_payout_categories VALUES(?,?) ON CONFLICT(category) DO UPDATE SET enabled=excluded.enabled").bind(b.category,b.enabled?1:0).run();return true;
+  }
+  if(b.action==="account"){
+    const a=roster.find(a=>a.membership===b.membership);if(!a)return false;
+    await db.prepare("INSERT INTO d2_tracker_payout_accounts VALUES(?,?,?) ON CONFLICT(membership) DO UPDATE SET version=excluded.version,enabled=excluded.enabled").bind(a.membership,a.version,b.enabled?1:0).run();return true;
+  }
+  return false;
+}
+const uint=(v:unknown,max=2147483647)=>typeof v==="number"&&Number.isInteger(v)&&v>=0&&v<=max?v:null;
+const hash=(v:unknown)=>uint(v,4294967295)===null?"":String(v);
+const object=(v:unknown):Record<string,unknown>=>v&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:{};
+const normalized=(v:string)=>v.trim().toLowerCase().replace(/\s+/g," ");
+const genericNames=new Set(["strike","raid","dungeon","story","activity","nightfall","patrol","all pve"]);
+async function bungie(env:PayoutEnv,path:string,pgcr=false){
+  if(!env.BUNGIE_API_KEY)throw Error("verification_unavailable");
+  const res=await fetch((pgcr?"https://stats.bungie.net/Platform/":"https://www.bungie.net/Platform/")+path,
+    {headers:{"X-API-Key":env.BUNGIE_API_KEY},redirect:"error",signal:AbortSignal.timeout(5000)});
+  const data=object(await res.json());
+  if(!res.ok||data.ErrorCode!==1||!data.Response)throw Error("verification_unavailable");
+  return object(data.Response);
+}
+// Never trust the machine token or locally submitted fields as proof of
+// entitlement. The Worker independently reads Bungie's actual PGCR.
+export async function verifyPayoutEvidence(env:PayoutEnv,r:Report){
+  if(!/^[1-9]\d{0,19}$/.test(r.instance)||r.period<PAYOUT_CUTOFF||r.completed!==1)return false;
+  const p=await bungie(env,"Destiny2/Stats/PostGameCarnageReport/"+r.instance+"/",true);
+  const d=object(p.activityDetails),period=typeof p.period==="string"?Date.parse(p.period):NaN;
+  if(String(d.instanceId)!==r.instance||!Number.isFinite(period)||period<Date.parse(PAYOUT_CUTOFF)||
+    new Date(period).toISOString()!==r.period||hash(d.referenceId)!==r.reference_hash||hash(d.directorActivityHash)!==r.director_hash||
+    (uint(d.mode)??0)!==r.mode||uint(p.activityDifficultyTier)!==r.tier||
+    (typeof p.activityWasStartedFromBeginning==="boolean"?Number(p.activityWasStartedFromBeginning):null)!==r.fresh)return false;
+  const entries=Array.isArray(p.entries)?p.entries:[];
+  if(!entries.some(raw=>{
+    const e=object(raw),info=object(object(e.player).destinyUserInfo),completed=object(object(object(e.values).completed).basic).value;
+    return typeof info.membershipId==="string"&&`${info.membershipType}:${info.membershipId}`===r.membership&&
+      String(e.characterId)===r.character&&completed===1;
+  }))return false;
+  // Known numeric tiers are authoritative. All other difficulties depend on
+  // real Manifest names, never a tracker-supplied label or manual preview.
+  if(r.tier===null||!difficultyForTier(r.tier)){
+    if(!r.name_hash||!r.activity_name)return false;
+    for(const h of new Set([r.reference_hash,r.director_hash])){
+      if(!/^[1-9]\d{0,9}$/.test(h))continue;
+      const def=await bungie(env,"Destiny2/Manifest/DestinyActivityDefinition/"+h+"/");
+      if(String(def.hash)!==h)return false;
+      const name=object(def.displayProperties).name;
+      if(typeof name!=="string"||!name.trim()||genericNames.has(normalized(name)))continue;
+      return h===r.name_hash&&normalized(name)===normalized(r.activity_name);
+    }
+    return false;
+  }
+  return true;
+}
+const currency=new Set(["Glimmer","Armor Plating","Synthweave","Spoils of Conquest","Pinnacle Cipher"]);
+const material=new Set(["Enhancement Core","Enhancement Prism","Ascendant Alloy","Ascendant Shard"]);
+async function credit(db:D1Database,r:Report,user:number,result:Result,revision:number){
+  const claim=crypto.randomUUID(),rule=result.rule;
+  // The ledger and every balance change are part of a single D1 transaction.
+  // A concurrent claim does nothing, and a failed balance write rolls back
+  // the claim as well. Revision and switches are checked again at commit.
+  const ownership=[...new Set(result.drops.flatMap(d=>sqliteNameKeys(d.name)))];
+  const claimStmt=db.prepare(`INSERT OR IGNORE INTO d2_tracker_payouts(membership,instance,user_id,period,category,payload,paid_at,claim_id)
+    SELECT ?,?,?,?,?,?,?,? WHERE ?>=? AND EXISTS(SELECT 1 FROM d2_tracker_payout_settings WHERE id=1 AND enabled=1)
+    AND EXISTS(SELECT 1 FROM d2_tracker_payout_categories WHERE category=? AND enabled=1)
+    AND EXISTS(SELECT 1 FROM d2_tracker_payout_accounts w JOIN d2_external_tracker_accounts a USING(membership)
+      WHERE w.membership=? AND w.version=? AND w.enabled=1 AND a.version=w.version)
+    AND EXISTS(SELECT 1 FROM d2_tracker_payout_rule_revision WHERE id=1 AND revision=?)
+    AND EXISTS(SELECT 1 FROM player_profiles WHERE user_id=?)
+    AND NOT EXISTS(SELECT 1 FROM player_weapons WHERE user_id=? AND ${OWNED_NAME_SQL} IN (SELECT value FROM json_each(?)))`)
+    .bind(r.membership,r.instance,user,r.period,rule.category,JSON.stringify(result),new Date().toISOString(),claim,
+      r.period,PAYOUT_CUTOFF,rule.category,r.membership,r.version,revision,user,user,JSON.stringify(ownership));
+  const guard="EXISTS(SELECT 1 FROM d2_tracker_payouts WHERE claim_id=?)";
+  if(!Number.isSafeInteger(result.xp)||result.xp<0)throw Error("invalid_reward");
+  const writes=[claimStmt,db.prepare("UPDATE player_profiles SET exp=exp+?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND "+guard).bind(result.xp,user,claim)];
+  for(const [name,amount] of Object.entries(result.rewards)){
+    if(!Number.isSafeInteger(amount)||amount<=0||(!currency.has(name)&&!material.has(name)))throw Error("invalid_reward");
+    const table=currency.has(name)?"player_currencies":"player_upgrade_materials",column=currency.has(name)?"currency_name":"material_name";
+    writes.push(db.prepare(`INSERT INTO ${table}(user_id,${column},amount) SELECT ?,?,? WHERE ${guard}
+      ON CONFLICT(user_id,${column}) DO UPDATE SET amount=amount+excluded.amount`).bind(user,name,amount,claim));
+  }
+  for(const drop of result.drops)writes.push(db.prepare("INSERT INTO player_weapons(user_id,weapon_name,masterwork) SELECT ?,?,0 WHERE "+guard).bind(user,drop.name,claim));
+  await db.batch(writes);
+  return !!await db.prepare("SELECT 1 FROM d2_tracker_payouts WHERE claim_id=?").bind(claim).first();
+}
+async function defer(db:D1Database,r:Report,reason:string){
+  const now=new Date(),retry=new Date(now.getTime()+15*60*1000);
+  await db.prepare(`INSERT INTO d2_tracker_payout_attempts VALUES(?,?,?,?,?)
+    ON CONFLICT(membership,instance) DO UPDATE SET reason=excluded.reason,attempted_at=excluded.attempted_at,retry_after=excluded.retry_after`)
+    .bind(r.membership,r.instance,reason,now.toISOString(),retry.toISOString()).run();
+}
+export async function processTrackerPayouts(env:PayoutEnv,instance?:string,limit=3){
+  if(env.DISCORDINY_ENV!=="beta")return null;
+  const db=env.DB;await ensurePayouts(db);
+  if((await settings(db))?.enabled!==1||!env.BUNGIE_API_KEY)return {processed:0,paid:0,enabled:false};
+  const roster=await eligibleTrackerAccounts(env);if(!roster)return null;
+  const versions=new Map(roster.map(a=>[a.membership,a.version]));
+  const categories=await db.prepare("SELECT category FROM d2_tracker_payout_categories WHERE enabled=1").all<{category:string}>();
+  const enabled=new Set(categories.results.map(c=>c.category));
+  if(!enabled.size||!versions.size)return {processed:0,paid:0,enabled:true};
+  const rows=await db.prepare(`SELECT e.*,r.id AS rule_id,r.name AS rule_name,r.difficulty,r.category,r.activity_id,
+    r.multiplier,r.rolls,r.fresh AS requires_fresh FROM d2_external_tracker_evidence e
+    JOIN d2_tracker_payout_accounts w ON w.membership=e.membership AND w.version=e.version AND w.enabled=1
+    JOIN d2_external_tracker_accounts a ON a.membership=e.membership AND a.version=e.version
+    LEFT JOIN d2_grouped_reward_signatures s ON s.reference_hash=e.reference_hash AND s.director_hash=e.director_hash AND s.mode=e.mode AND s.tier=e.tier
+    LEFT JOIN d2_grouped_reward_rules r ON r.id=s.rule_id
+    LEFT JOIN d2_tracker_payout_attempts t ON t.membership=e.membership AND t.instance=e.instance
+    WHERE e.period>=? AND e.completed=1
+      AND NOT EXISTS(SELECT 1 FROM d2_tracker_payouts p WHERE p.membership=e.membership AND p.instance=e.instance)
+      AND (r.category IS NULL OR r.category IN (SELECT category FROM d2_tracker_payout_categories WHERE enabled=1))
+      AND ${instance?"e.instance=?":"(t.retry_after IS NULL OR t.retry_after<=?)"}
+      ORDER BY e.period ASC,e.instance ASC LIMIT ?`)
+    .bind(PAYOUT_CUTOFF,instance??new Date().toISOString(),Math.min(5,Math.max(1,limit))).all<Report>();
+  let paid=0;
+  for(const r of rows.results){
+    let reason:string|null=null;
+    try{
+      if(versions.get(r.membership)!==r.version)reason="inactive_enrollment";
+      else{
+        const rev=await db.prepare("SELECT revision FROM d2_tracker_payout_rule_revision WHERE id=1").first<{revision:number}>();
+        if(!rev)throw Error("revision_unavailable");
+        // Reread the exact rule after taking the revision snapshot.
+        const current=await db.prepare(`SELECT e.*,r.id AS rule_id,r.name AS rule_name,r.difficulty,r.category,r.activity_id,
+           r.multiplier,r.rolls,r.fresh AS requires_fresh FROM d2_external_tracker_evidence e
+           LEFT JOIN d2_grouped_reward_signatures s ON s.reference_hash=e.reference_hash AND s.director_hash=e.director_hash AND s.mode=e.mode AND s.tier=e.tier
+           LEFT JOIN d2_grouped_reward_rules r ON r.id=s.rule_id WHERE e.membership=? AND e.instance=?`).bind(r.membership,r.instance).first<Report>();
+        if(!current||current.version!==r.version||current.period<PAYOUT_CUTOFF)throw Error("evidence_changed");
+        const matches=await resolveTierlessMatches(db,[current]),match=tierlessMatchFor(matches,current);
+        const rule=selectRule(match?.automatic_preview??current);
+        reason=rejection(current,rule,match,true);
+        if(!reason&&rule){
+          if(!enabled.has(rule.category))reason="category_disabled";
+          else if(!await verifyPayoutEvidence(env,current))reason="bungie_evidence_mismatch";
+          else{
+            const user=await currentUserId(env,current.membership);
+            if(user===null)reason="account_unresolved";
+            else if(await db.prepare("SELECT 1 FROM d2_tracker_payouts WHERE user_id=? AND instance=?").bind(user,current.instance).first())reason="duplicate_player_pgcr";
+            else{
+              const sources=rewardPlan(rule).sources;
+              const catalog=rule.rolls?(await db.prepare("SELECT name,rarity,emoji_id FROM weapons WHERE source IN ("+sources.map(()=>"?").join(",")+") ORDER BY name").bind(...sources).all<WeaponCatalogEntry>()).results:[];
+              const unique=[...new Map(catalog.map(w=>[w.name.trim().toLowerCase(),w])).values()];
+              const power=rule.category==="showdown"||rule.category==="daily_showdown"?await currentPower(db,user):0;
+              if(rule.rolls&&!unique.some(w=>!/\s*\(adept\)\s*$/i.test(w.name)))reason="weapon_pool_empty";
+              else if(power===null)reason="profile_unavailable";
+              else{
+                const owned=await readPoolOwnership(db,user,unique);
+                const result=simulateCompletion(rule,unique,owned.results.map(w=>w.weapon_name),power);
+                result.matchBasis=tierlessBasis(match)??"exact_signature";result.policyVersion=tierlessBasis(match)?2:1;
+                result.evidence={reference_hash:current.reference_hash,director_hash:current.director_hash,mode:current.mode,tier:current.tier,fresh:current.fresh,eligible_from:current.eligible_from};
+                // Recheck the live invitation/account registry after network IO.
+                const freshRoster=await eligibleTrackerAccounts(env);
+                if(!freshRoster?.some(a=>a.membership===current.membership&&a.version===current.version)||await currentUserId(env,current.membership)!==user)reason="inactive_enrollment";
+                else if(await credit(db,current,user,result,rev.revision))paid++;
+                else reason="claim_changed_or_already_paid";
+              }
+            }
+          }
+        }
+      }
+    }catch{reason="verification_or_transaction_unavailable";}
+    if(reason)await defer(db,r,reason);
+  }
+  return {processed:rows.results.length,paid,enabled:true};
+}

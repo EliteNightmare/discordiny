@@ -19,8 +19,8 @@ type Status = {
   recent:Evidence[];
 };
 const labels:Record<string,string> = {
-  history_only:"Historical · no payout", incomplete:"Incomplete", unknown_difficulty:"Unknown difficulty · review required",unmapped:"No matching rule",
-  difficulty_conflict:"Difficulty conflict · review required",fresh_unknown:"Fresh start unverified",checkpoint:"Checkpoint · rejected",eligible_preview:"Eligible preview · no payout",
+  history_only:"Historical · preview only", incomplete:"Incomplete", unknown_difficulty:"Unknown difficulty · review required",unmapped:"No matching rule",
+  difficulty_conflict:"Difficulty conflict · review required",fresh_unknown:"Fresh start unverified",checkpoint:"Checkpoint · rejected",eligible_preview:"Eligible preview",
 };
 const categories:Record<string,string>=DESTINY_LINK_LABELS;
 const timestamp=(value:number|string|null)=>value?new Date(value).toLocaleString():"Pending";
@@ -58,11 +58,11 @@ function EvidenceRow({r,onReviewRule,previewRules,previewLinksEnabled,signatureA
         <small>{timestamp(r.period)} · {r.completed?"Completed":"Incomplete"} · {r.fresh===1?"Fresh":r.fresh===0?"Checkpoint":"Fresh unknown"} · {detected&&<>Difficulty: {detected} · </>}Tier {r.tier??"unknown"}</small>
         <small>{r.membership} · <a href={"https://www.bungie.net/en/PGCR/"+r.instance} target="_blank" rel="noreferrer">View PGCR</a></small>
       </div>
-      <span className={r.review==="eligible_preview"?"destiny-link-notice":"destiny-link-muted"}>{(r.review==="unknown_difficulty"||r.review==="unmapped")&&automatic?(r.match_status==="lowest_difficulty"?"Default difficulty · no payout":"Difficulty matched · no payout"):labels[r.review]??r.review}</span>
+      <span className={r.review==="eligible_preview"?"destiny-link-notice":"destiny-link-muted"}>{(r.review==="unknown_difficulty"||r.review==="unmapped")&&automatic?(r.match_status==="lowest_difficulty"?"Default difficulty · preview":"Difficulty matched · preview"):labels[r.review]??r.review}</span>
     </div>
     {automatic?<><p className="destiny-tracker-match-label destiny-link-notice">{r.match_status==="lowest_difficulty"?"Lowest configured difficulty · simulation match":r.match_status==="mapped_tier"?"PGCR tier "+r.tier+" → "+detected+" · preview only":r.match_status==="group_tier"?"PGCR tier matched to saved difficulty · preview only":tierlessMatch?"Manifest difficulty · simulation match":"Automatically matched difficulty · preview only"}</p>
       <RewardPreview rule={automatic}/>
-      <small className="destiny-link-muted">{r.match_status==="lowest_difficulty"?"Bungie did not report a difficulty. Your policy selects the lowest saved difficulty in this activity group.":r.match_status==="mapped_tier"?"Your tier mapping identifies Tier "+r.tier+" as "+detected+". The corresponding saved reward rule is shown automatically. This exact signature is not assigned.":r.match_status==="group_tier"?"Bungie reported tier "+r.tier+"; it corresponds to "+automatic.difficulty+" in this group's saved assignments. This exact signature is not assigned.":"Bungie activity definition identifies "+detected+"; only the corresponding saved difficulty is shown. "+(r.tier===null?"Numeric PGCR tier was not supplied.":"The exact numeric-tier signature is not assigned.")} {tierlessMatch?"This is a tierless reward simulation match, not a verified payout signature.":"No payout can be authorized."}</small>
+      <small className="destiny-link-muted">{r.match_status==="lowest_difficulty"?"Bungie did not report a difficulty. Your policy selects the lowest saved difficulty in this activity group.":r.match_status==="mapped_tier"?"Your tier mapping identifies Tier "+r.tier+" as "+detected+". The corresponding saved reward rule is shown automatically. This exact signature is not assigned.":r.match_status==="group_tier"?"Bungie reported tier "+r.tier+"; it corresponds to "+automatic.difficulty+" in this group's saved assignments. This exact signature is not assigned.":"Bungie activity definition identifies "+detected+"; only the corresponding saved difficulty is shown. "+(r.tier===null?"Numeric PGCR tier was not supplied.":"The exact numeric-tier signature is not assigned.")} {tierlessMatch?"Actual payouts require independent Bungie verification and enabled payout controls.":"No payout can be authorized."}</small>
       <div className="destiny-link-controls"><button type="button" onClick={()=>onReviewRule(automatic.rule_name)}>Review saved activity</button>
         {tierlessMatch&&(r.tierless_registered?<small className="destiny-link-notice">Tierless signature registered</small>:<button type="button" disabled={busy} onClick={()=>void onAssign(r,automatic.rule_id)}>Register tierless signature</button>)}
       </div>
@@ -172,7 +172,7 @@ export default function DestinyTrackerStatus({onReviewRule,onConfigureActivity,o
     <div className="destiny-link-controls"><h3>Python tracker</h3><button type="button" disabled={busy} onClick={()=>void refresh(selected)}>{busy?"Refreshing…":"Refresh"}</button></div>
     {error&&<p className="destiny-link-error" role="alert">{error}</p>}
     {!data?<p>Loading tracker status…</p>:<>
-      <p className="destiny-link-muted">{data.configured?"Authentication configured":"Tracker secret not configured"} · {data.externalOnly?"Account page reads tracker data":"Legacy scanner remains available"} · Dry run: no rewards granted</p>
+      <p className="destiny-link-muted">{data.configured?"Authentication configured":"Tracker secret not configured"} · {data.externalOnly?"Account page reads tracker data":"Legacy scanner remains available"} · Evidence only · actual rewards managed in Beta payouts</p>
       {data.previewLinksEnabled?<p className="destiny-link-muted">{data.previewRules?.length??0} saved difficulty rules available for PGCR preview linking.</p>:<p className="destiny-link-error">The new PGCR preview linking API is not deployed yet. Refresh after Beta deployment completes.</p>}
       {data.signatureAssignmentEnabled!==true&&<p className="destiny-link-error">The new tier assignment API is not active yet. Refresh once the latest Beta deployment completes.</p>}
       <h3>Enrolled accounts</h3>

@@ -1,5 +1,6 @@
 import type { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { readPayoutStatus,updatePayoutSettings,processTrackerPayouts } from "./game/tracker-payouts.ts";
 import { readTrackerSimulations,simulateTrackerBatch } from "./game/tracker-simulation.ts";
 import { eligibleTrackerAccounts, ingestTracker, parseEvidence, parseSync, trackerAuthorized, trackerStatus, updateTrackerPreviewLink, assignTrackerSignature, TRACKER_BATCH_LIMIT } from "./game/external-tracker";
 
@@ -26,10 +27,13 @@ export function registerTrackerRoutes(app:Hono<{Bindings:Env}>){
     // The local service always gets its normal ingestion acknowledgement.
     // Small background batches simulate newly accepted evidence without
     // affecting tracking if the simulation database or catalogue is unavailable.
-    if(result.accepted.length){
+    if(result.accepted.length||c.env.BUNGIE_API_KEY){
       try{
-        const ctx=c.executionCtx;
-        ctx.waitUntil(simulateTrackerBatch(c.env,undefined,4).catch(()=>{console.warn("Tracker simulation deferred; retry from owner ledger");}));
+        const ctx=c.executionCtx,env=c.env;
+        ctx.waitUntil((async()=>{
+          if(result.accepted.length)await simulateTrackerBatch(env,undefined,4).catch(()=>console.warn("Tracker simulation deferred; retry from owner ledger"));
+          if(env.BUNGIE_API_KEY)await processTrackerPayouts(env,undefined,2).catch(()=>console.warn("Tracker payout batch deferred"));
+        })());
       }catch{/* no execution context: owner ledger can process pending reports */}
     }
     return c.json(result);
@@ -42,6 +46,19 @@ export function registerTrackerOwnerRoutes(app:Hono<{Bindings:Env}>,isOwner:(req
     c.header("Cache-Control","no-store");
     if(c.env.DISCORDINY_ENV!=="beta"||!isOwner(c.req.raw))return c.json({error:"Developer access required"},403);
     return next();
+  });
+  app.get("/api/dev/destiny-tracker/payouts",async c=>{
+    const status=await readPayoutStatus(c.env);return status?c.json(status):c.json({error:"Beta access disabled or unavailable"},403);
+  });
+  app.post("/api/dev/destiny-tracker/payout-settings",bodyLimit({maxSize:1024,onError:c=>c.json({error:"Request too large"},413)}),async c=>{
+    const ok=await updatePayoutSettings(c.env,await c.req.json().catch(()=>null));
+    return ok?c.json({ok:true}):c.json({error:"Invalid payout setting or access unavailable"},400);
+  });
+  app.post("/api/dev/destiny-tracker/payouts",bodyLimit({maxSize:1024,onError:c=>c.json({error:"Request too large"},413)}),async c=>{
+    const body=await c.req.json<{instance?:string}>().catch(()=>null);
+    if(!body||typeof body!=="object"||Array.isArray(body)||(body.instance!==undefined&&(typeof body.instance!=="string"||!/^[1-9]\d{0,19}$/.test(body.instance))))return c.json({error:"Invalid PGCR ID"},400);
+    const result=await processTrackerPayouts(c.env,body.instance,3);
+    return result?c.json(result):c.json({error:"Beta access disabled or unavailable"},403);
   });
   app.get("/api/dev/destiny-tracker/status",async c=>{
     const instance=c.req.query("instance");

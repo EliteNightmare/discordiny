@@ -13,15 +13,15 @@ import { readWeaponSummary } from "./weapon-summary.ts";
 import { calculateArmorPower,calculateArtifactPower,calculateLevelPower } from "./power.ts";
 import { calculateLevel } from "./level.ts";
 
-type SimulationEnv={DB:D1Database;ACCESS_DB?:D1Database;DISCORDINY_ENV?:string;DESTINY_TRACKER_TOKEN?:string;DESTINY_TRACKER_EXTERNAL?:string};
-type Report={
-  membership:string;instance:string;version:string;period:string;eligible_from:string;completed:number;fresh:number|null;
+export type SimulationEnv={DB:D1Database;ACCESS_DB?:D1Database;DISCORDINY_ENV?:string;DESTINY_TRACKER_TOKEN?:string;DESTINY_TRACKER_EXTERNAL?:string};
+export type Report={
+  membership:string;instance:string;character:string;version:string;period:string;eligible_from:string;completed:number;fresh:number|null;
   reference_hash:string;director_hash:string;mode:number;tier:number|null;name_hash:string|null;activity_name:string|null;
   rule_id:string|null;rule_name:string|null;difficulty:string|null;category:string|null;activity_id:string|null;
   multiplier:number|null;rolls:number|null;requires_fresh:number|null;
 };
-type Rule={id:string;name:string;difficulty:string;category:LinkCategory;activityId:string|null;multiplier:number;rolls:number;fresh:boolean};
-type Result={
+export type Rule={id:string;name:string;difficulty:string;category:LinkCategory;activityId:string|null;multiplier:number;rolls:number;fresh:boolean};
+export type Result={
   policyVersion:1|2;matchBasis?:"exact_signature"|"manifest"|"lowest";rule:Rule;xp:number;rewards:Record<string,number>;rollAttempts:number;
   drops:{name:string;rarity:string|null;adept:boolean}[];weaponSources:string[];
   encounters:number;showdownPower:number|null;targetName:string|null;
@@ -45,15 +45,15 @@ async function ensureLedger(db:D1Database){
   initialized.add(db);
 }
 
-function selectRule(r:Pick<Report,"rule_id"|"rule_name"|"difficulty"|"category"|"activity_id"|"multiplier"|"rolls"|"requires_fresh">):Rule|null{
+export function selectRule(r:Pick<Report,"rule_id"|"rule_name"|"difficulty"|"category"|"activity_id"|"multiplier"|"rolls"|"requires_fresh">):Rule|null{
   if(!r.rule_id||!r.rule_name||!r.difficulty||!isLinkCategory(r.category)||!validTarget(r.category,r.activity_id)||
     (r.requires_fresh!==0&&r.requires_fresh!==1)||
     !validRewards({category:r.category,multiplier:r.multiplier,rolls:r.rolls,fresh:r.requires_fresh===1}))return null;
   return {id:r.rule_id,name:r.rule_name,difficulty:r.difficulty,category:r.category,activityId:r.activity_id,
     multiplier:r.multiplier!,rolls:r.rolls!,fresh:r.requires_fresh===1};
 }
-function rejection(r:Report,rule:Rule|null,match:TierlessMatch|null){
-  if(r.period<r.eligible_from)return "historical";
+export function rejection(r:Report,rule:Rule|null,match:TierlessMatch|null,backfill=false){
+  if(!backfill&&r.period<r.eligible_from)return "historical";
   if(r.completed!==1)return "incomplete";
   if(r.tier===null){
     if(!tierlessBasis(match)){
@@ -79,7 +79,7 @@ const pools:Record<LinkCategory,Readonly<Record<string,Definition>>>={
   raid:{...ACTIVITIES.raids,...ACTIVITIES.daily.raids},dungeon:{...ACTIVITIES.dungeons,...ACTIVITIES.daily.dungeons},
   daily_showdown:ACTIVITIES.daily.showdowns,solo_ops:ACTIVITIES.solo_ops,fireteam_ops:ACTIVITIES.fireteam_ops,arena_ops:ACTIVITIES.arena_ops,
 };
-function rewardPlan(rule:Rule){
+export function rewardPlan(rule:Rule){
   const targets=LINK_TARGETS[rule.category].filter(t=>rule.activityId===null||rule.activityId===t.id);
   if(!targets.length)throw Error("No matching activity target");
   // Fixed-budget endgame rewards are independent of encounter count. Generic
@@ -120,7 +120,7 @@ export function simulateCompletion(rule:Rule,catalog:WeaponCatalogEntry[],owned:
     encounters,targetName,showdownPower:rule.category==="showdown"||rule.category==="daily_showdown"?power:null};
 }
 
-async function currentUserId(env:SimulationEnv,membership:string){
+export async function currentUserId(env:SimulationEnv,membership:string){
   const [type,id]=membership.split(":");
   const linked=await env.ACCESS_DB!.prepare(`SELECT DISTINCT u.discord_id FROM bungie_accounts b JOIN users u ON u.id=b.user_id
     WHERE b.membership_type=? AND CAST(b.membership_id AS TEXT)=?`).bind(Number(type),id).all<{discord_id:string}>();
@@ -128,7 +128,7 @@ async function currentUserId(env:SimulationEnv,membership:string){
   const local=await env.DB.prepare("SELECT id FROM users WHERE discord_id=?").bind(linked.results[0].discord_id).all<{id:number}>();
   return local.results.length===1?local.results[0].id:null;
 }
-async function currentPower(db:D1Database,userId:number){
+export async function currentPower(db:D1Database,userId:number){
   const [profile,summary,armor,artifacts]=await Promise.all([
     db.prepare("SELECT exp FROM player_profiles WHERE user_id=?").bind(userId).first<{exp:number}>(),
     readWeaponSummary(db,userId,77),
