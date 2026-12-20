@@ -56,8 +56,8 @@
 @media(max-width:380px){.weekly-bundles{grid-template-columns:1fr}}
 
 /* Weekly launcher above the announcements, sized to the daily cards. */
-.activities-sidebar .director-weekly-caches:not(:disabled){display:grid;grid-template-rows:minmax(0,1fr) auto auto auto;align-items:center;justify-items:center;gap:6px;min-width:0;padding:10px;cursor:pointer;border:1px solid #8794c0;background:radial-gradient(ellipse at 25% 0%,#dc5ba82c,transparent 65%),radial-gradient(ellipse at 85% 65%,#277dc53b,transparent 75%),radial-gradient(ellipse at 50% 80%,#eeb34921,transparent 65%),#1b2230;box-shadow:inset 0 0 14px #9ca8d71c,0 0 13px #8aa6df3b;color:#edf2ff;transition:box-shadow .16s,border-color .16s}
-.activities-sidebar .director-weekly-caches:hover,.activities-sidebar .director-weekly-caches:focus-visible{border-color:#dce7ff;box-shadow:0 0 23px #9fbaff75,inset 0 0 15px #8da7e02e}
+.director-header .director-weekly-caches:not(:disabled){display:grid;grid-template-rows:minmax(0,1fr) auto auto auto;align-items:center;justify-items:center;gap:6px;min-width:0;padding:10px;cursor:pointer;border:1px solid #8794c0;background:radial-gradient(ellipse at 25% 0%,#dc5ba82c,transparent 65%),radial-gradient(ellipse at 85% 65%,#277dc53b,transparent 75%),radial-gradient(ellipse at 50% 80%,#eeb34921,transparent 65%),#1b2230;box-shadow:inset 0 0 14px #9ca8d71c,0 0 13px #8aa6df3b;color:#edf2ff;transition:box-shadow .16s,border-color .16s}
+.director-header .director-weekly-caches:hover,.director-header .director-weekly-caches:focus-visible{border-color:#dce7ff;box-shadow:0 0 23px #9fbaff75,inset 0 0 15px #8da7e02e}
 .director-weekly-pile{display:block;width:100%;max-width:230px;height:100%;min-height:0;max-height:100%;object-fit:contain;filter:drop-shadow(0 0 7px #42a2e8a6) drop-shadow(0 0 5px #f1ae3773)}
 .director-weekly-caches strong{font-size:.9rem;line-height:1.15;text-align:center}.director-weekly-caches small{font-size:.66rem;color:#c5d6ef}
 .director-weekly-open-label{display:block;width:100%;border:1px solid #7d8fb46b;background:#94a9e31a;border-radius:4px;padding:4px 2px;box-sizing:border-box;font-size:.68rem;letter-spacing:.04em;font-weight:700}

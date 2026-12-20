@@ -33,16 +33,6 @@
   min-width: 0;
 }
 
-.activities-sidebar {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-  align-items: stretch;
-}
-.activities-sidebar > .global-activity-feed { width: 100%; }
-
-
 /* =========================================================
    HEADER
 ========================================================= */
@@ -2328,7 +2318,7 @@
 
 /* Activities 2.0: compact director tiles, retaining original banner artwork. */
 .activities-screen .activities-page{padding-top:84px;padding-bottom:24px;padding-inline:18px}
-.activities-screen .activities-container{max-width:1800px}
+.activities-screen .activities-container{max-width:1800px;--director-sidebar-width:260px;--director-column-gap:14px}
 .activities-screen .activities-header{margin-bottom:14px}
 .activities-screen .activities-header h1{font-size:clamp(1.65rem,3vw,2.4rem)}
 .activities-screen .activities-header p{margin-top:5px;font-size:.78rem}
@@ -2353,7 +2343,7 @@
 .activities-screen .fishing-activity-card-content>strong{font-size:1.1rem}
 .activities-screen .fishing-activity-status{bottom:8px;right:10px}
 @media(min-width:1100px){
- .activities-screen .activities-layout{grid-template-columns:minmax(0,1fr) 260px;gap:14px}
+ .activities-screen .activities-layout{grid-template-columns:minmax(0,1fr) var(--director-sidebar-width);gap:var(--director-column-gap)}
  .activities-screen .activities-grid-three,.activities-screen .activities-grid-two{grid-template-columns:repeat(auto-fit,minmax(145px,1fr))}
 }
 @media(max-width:700px){
@@ -2471,12 +2461,11 @@
 
 .director-cache-reveal .director-cache-reveal-weapon{display:flex;flex-direction:column;align-items:center;gap:8px}.director-cache-reveal .director-cache-reveal-weapon .feed-weapon-trigger{width:96px;height:96px;min-width:96px;max-width:none;padding:0;cursor:help}.director-cache-reveal .director-cache-reveal-weapon .feed-weapon-trigger img{width:100%;height:100%;max-width:none;object-fit:contain}.director-cache-reveal .director-cache-reveal-weapon .feed-weapon-preview{width:auto;height:auto;overflow:visible}
 
-/* Director header: four narrow daily cache slots. */
-.activities-screen .director-header{display:grid;grid-template-columns:minmax(160px,1fr) minmax(0,4.7fr);align-items:center;gap:20px;width:100%}
+/* The weekly launcher shares the daily cards' grid row and the announcements' column. */
+.activities-screen .director-header{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:7px;width:100%}
 .director-title-block{min-width:0}
-/* Preserve the narrower desktop card widths; the weekly launcher now lives in the sidebar. */
-.director-header .director-pinnacle-caches{grid-template-columns:repeat(4,minmax(0,.7fr)) minmax(0,1.82fr);align-items:stretch;min-width:0;gap:7px;grid-auto-flow:row}
-.director-header .director-cache-heading{grid-column:1/-1;justify-content:flex-start;gap:12px}
+.director-header .director-pinnacle-caches{grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch;min-width:0;gap:7px;grid-auto-flow:row}
+.director-header .director-cache-heading{justify-content:flex-start;gap:12px}
 .director-header .director-cache-heading h2{font-size:.84rem}
 .director-header .director-cache-card{display:flex;flex-direction:column;padding:7px;min-width:0;gap:5px}
 .director-header .director-cache-hero{gap:4px;flex-wrap:wrap}
@@ -2492,15 +2481,23 @@
 .director-header .director-cache-message{grid-column:1/-1;color:#ffb1a8}
 .director-weekly-caches{width:100%;height:var(--daily-cache-card-height,180px);box-sizing:border-box;min-width:0;min-height:0;padding:8px 5px;border:1px solid #485363;border-radius:5px;background:#1b2029;color:#b5c3d2;font-size:.74rem;line-height:1.3}
 .director-weekly-caches:disabled{opacity:.65;cursor:not-allowed}
-@media(max-width:1050px){
-  .activities-screen .director-header{grid-template-columns:1fr;gap:12px}
+@media(min-width:1100px){
+  .activities-screen .director-header:has(.director-pinnacle-caches){
+    grid-template-columns:minmax(160px,1fr) minmax(0,4.7fr) var(--director-sidebar-width);
+    column-gap:var(--director-column-gap);
+    grid-template-rows:auto auto;
+  }
+  .director-header:has(.director-pinnacle-caches) .director-title-block{grid-column:1;grid-row:1/3;align-self:center}
+  .director-header .director-cache-heading{grid-column:2;grid-row:1}
+  .director-header .director-pinnacle-caches{grid-column:2;grid-row:2;grid-template-columns:repeat(4,minmax(0,.7fr)) minmax(0,.8fr);align-self:stretch}
+  .director-header .director-weekly-caches{grid-column:3;grid-row:2;align-self:stretch;height:auto;contain:size}
 }
-@media(max-width:900px){
-  /* Restore the full-width tracks when narrower cards would wrap excessively. */
-  .director-header .director-pinnacle-caches{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:1099px){
+  .director-header .director-weekly-caches{max-width:var(--director-sidebar-width);justify-self:end}
 }
 @media(max-width:740px){
-  .director-header .director-pinnacle-caches{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto repeat(2,1fr)}
+  .director-header .director-pinnacle-caches{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr}
+  .director-header .director-weekly-caches{max-width:none;justify-self:stretch}
 }
 
 .cache-vanguard{--cache-rgb:66,158,232}

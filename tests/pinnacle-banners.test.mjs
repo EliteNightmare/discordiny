@@ -39,10 +39,10 @@ test("Director restores full-height cache content while reducing desktop slot wi
   assert.match(header,/Complete \{objective\.required-objective\.completed\.length\} different/);
   assert.match(header,/director-cache-segments/);
   assert.match(header,/\/api\/game\/pinnacle\/claim/);
-  assert.doesNotMatch(header,/director-weekly-caches/);
+  assert.match(header,/director-weekly-caches/);
   assert.doesNotMatch(header,/director-cache-progress-details/);
   const css=readFileSync(new URL("../src/react-app/pages/Activities.css",import.meta.url),"utf8");
-  assert.match(css,/grid-template-columns:repeat\(4,minmax\(0,\.7fr\)\) minmax\(0,1\.82fr\)/);
+  assert.match(css,/grid-template-columns:repeat\(4,minmax\(0,\.7fr\)\) minmax\(0,\.8fr\)/);
   assert.match(css,/\.director-header \.director-cache-icon\{width:52px;height:52px;flex-shrink:0\}/);
   assert.match(css,/\.director-header \.director-cache-card\{display:flex;flex-direction:column;padding:7px;min-width:0;gap:5px\}/);
 });
