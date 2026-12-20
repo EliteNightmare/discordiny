@@ -1,9 +1,10 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
-import {BETA_TRACKER_NOTICE,WEEKLY_BUNDLES,WEEKLY_DEFINITIONS,WEEKLY_ADEPT_CHANCE,WEEKLY_WEAPON_COUNT,weeklyRewardRanges,type WeeklyChoice,type WeeklyChoiceReceipt,type WeeklyReward,type WeeklyStatus,type WeeklyWeapon} from "../../shared/weekly-caches";
+import {WEEKLY_BUNDLES,WEEKLY_DEFINITIONS,WEEKLY_ADEPT_CHANCE,WEEKLY_WEAPON_COUNT,weeklyRewardRanges,type WeeklyChoice,type WeeklyChoiceReceipt,type WeeklyReward,type WeeklyStatus,type WeeklyWeapon} from "../../shared/weekly-caches";
 import type {CacheKind} from "../../shared/pinnacle-caches";
 import {getUiIcon,getMaterialIcon} from "../lib/uiIcons";
 import {findWeaponIcon,getWeaponImage,fallbackWeaponIconOnError} from "../lib/weaponIcons";
+import TrackerHealthNotice from "./TrackerHealthNotice";
 import "./WeeklyCaches.css";
 
 type Selection={type:"weapon";name:string}|{type:"bundle";bundle:keyof typeof WEEKLY_BUNDLES}|{type:"random"};
@@ -110,7 +111,7 @@ export default function WeeklyCaches({onClose,onReward}:{onClose:()=>void;onRewa
       {error&&<p role="alert" className="weekly-cache-error">{error}</p>}
       {initial&&!status&&<p>Loading weekly cache progress…</p>}
       {status&&<>
-        <p className="weekly-tracker-warning" role="note">{BETA_TRACKER_NOTICE}</p>
+        <TrackerHealthNotice className="weekly-tracker-warning"/>
         <p className="weekly-cache-note">Complete both website objectives and Destiny 2 activities verified by the tracker. {status.trackerAvailable?"In-game credit appears after a verified activity payout.":"In-game tracker payouts have not been initialized yet."}</p>
         <div className="weekly-caches-grid">{status.caches.map(cache=><article className={`weekly-cache-card cache-${cache.kind}`} key={cache.kind}>
           <div className="weekly-cache-card-title"><img src={image(cache.kind)} alt=""/><div><h3>{WEEKLY_DEFINITIONS[cache.kind].name}</h3><small>{cache.receipt?cache.choiceReceipt?"REDEEMED":"WEAPON CHOICE AVAILABLE":cache.ready?"READY TO OPEN":"IN PROGRESS"}</small></div></div>

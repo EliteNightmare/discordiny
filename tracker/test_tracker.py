@@ -2,8 +2,10 @@ import os
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
+import threading
 
-from tracker import Store, scan, compact_report, process_pending, flush, discover_account, ApiError, iso, PAGE_SIZE
+from tracker import Discordiny, collector_heartbeat, Store, scan, compact_report, process_pending, flush, discover_account, ApiError, iso, PAGE_SIZE
 
 
 def account(mid="1001", version="a"*64):
@@ -67,6 +69,26 @@ class FakeWebsite:
             raise ApiError("Lost acknowledgement")
         self.statuses.extend(statuses)
         return {"accepted":[r["membership"]+":"+r["instance"] for r in reports],"rejected":[],"payoutsEnabled":False}
+
+
+class HeartbeatTests(unittest.TestCase):
+    def test_heartbeat_uses_beta_endpoint_without_secrets_in_body(self):
+        class FakeHttp:
+            def json(self, url, headers, payload):
+                assert url == "https://beta.discordiny.com/api/tracker/v1/heartbeat"
+                assert headers == {"Authorization": "Bearer " + "x"*64}
+                assert payload == {"version":1}
+                return {"ok":True}
+        Discordiny(FakeHttp(), "https://beta.discordiny.com", "x"*64).heartbeat()
+
+    def test_background_heartbeat_failure_does_not_stop_collector(self):
+        attempted = threading.Event()
+        def fail(_self):
+            attempted.set()
+            raise ApiError("HTTP 503")
+        with patch.object(Discordiny, "heartbeat", fail):
+            with collector_heartbeat("https://beta.discordiny.com", "x"*64, interval=60):
+                self.assertTrue(attempted.wait(2))
 
 
 class TrackerTests(unittest.TestCase):

@@ -4,7 +4,7 @@ const RESET_ANCHOR=Date.UTC(1970,0,6,17);
 export function weeklyCacheStart(now:number) {
   return RESET_ANCHOR+Math.floor((now-RESET_ANCHOR)/WEEK_MS)*WEEK_MS;
 }
-export const BETA_TRACKER_NOTICE="Beta: Destiny 2 tracking only runs when the owner activates it. Weekly caches may not be fully completable while tracking is unavailable.";
+export const BETA_TRACKER_NOTICE="Beta: Destiny 2 tracker availability is not confirmed. Weekly caches may not be fully completable while tracking is unavailable.";
 export const WEEKLY_ADEPT_CHANCE=.25;
 export const WEEKLY_WEAPON_COUNT=3;
 export const WEEKLY_REWARD_MULTIPLIER=5;

@@ -14,7 +14,7 @@ declare global {
 import { Hono } from "hono";
 import { registerTrackerRoutes, registerTrackerOwnerRoutes, registerTrackerLootRoutes } from "./tracker.routes";
 import { processTrackerPayouts } from "./game/tracker-payouts";
-import { ensureTrackerTables } from "./game/external-tracker";
+import { ensureTrackerTables, readTrackerContact } from "./game/external-tracker";
 import { globalChecklistTables, readGlobalDetections, findGlobalDetection, commitGlobalScan, readGlobalVariants, pgcrDifficulty, type GlobalDetection } from "./bungie-detections";
 import { readWeaponSummary } from "./game/weapon-summary";
 import { sourceWeaponCatalog, allWeaponCatalog } from "./game/weapon-catalog";
@@ -111,8 +111,8 @@ const betaPlayerRequests = new WeakMap<Request,number>();
 app.use("/api/*", async (c, next) => {
   if (c.env.DISCORDINY_ENV !== "beta") return next();
   const path = c.req.path;
-  // The two service endpoints have their own secret authentication.
-  if ((path === "/api/tracker/v1/accounts" && c.req.method==="GET") || (path === "/api/tracker/v1/ingest" && c.req.method==="POST")) return next();
+  // The machine endpoints have their own secret authentication.
+  if ((path === "/api/tracker/v1/accounts" && c.req.method==="GET") || (["/api/tracker/v1/ingest","/api/tracker/v1/heartbeat"].includes(path) && c.req.method==="POST")) return next();
   if (path.startsWith("/api/bungie/") && !["/api/bungie/tracker","/api/bungie/me"].includes(path)) return c.json({ error: "Bungie linking is not yet supported on beta" }, 403);
   if (path === "/api/auth/login" || path === "/api/auth/callback" ||
       path === "/api/auth/logout" || path === "/api/auth/me" ||
@@ -146,6 +146,12 @@ app.use("/api/*", async (c, next) => {
 registerTrackerRoutes(app);
 registerTrackerOwnerRoutes(app,request=>betaOwnerRequests.has(request));
 registerTrackerLootRoutes(app,async c=>betaPlayerRequests.get(c.req.raw)??null);
+app.get("/api/game/tracker-health",async c=>{
+  if(c.env.DISCORDINY_ENV!=="beta")return c.json({error:"Unavailable"},404);
+  if(!betaPlayerRequests.has(c.req.raw))return c.json({error:"Beta login required"},401);
+  c.header("Cache-Control","no-store");
+  return c.json(await readTrackerContact(c.env.DB));
+});
 
 /* Read-only Armory assets from the shared R2 binding. */
 app.get("/api/game/armory/icons", async c => {

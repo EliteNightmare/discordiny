@@ -298,3 +298,90 @@ Bungie's official API reference for the fields and pagination:
 - https://bungie-net.github.io/multi/operation_get_Destiny2-GetActivityHistory.html
 - https://bungie-net.github.io/multi/operation_get_Destiny2-GetPostGameCarnageReport.html
 - https://bungie-net.github.io/multi/schema_Destiny-HistoricalStats-DestinyPostGameCarnageReportData.html
+
+## 6. Always-on deployment (Beta)
+
+The collector does not need a Discord bot token. Run it as a dedicated Python
+service on the bot host, or as the included standalone Docker Compose service
+on a server that supports Docker. The Beta Worker remains the sole payout
+authority; production is unchanged. The collector sends an independent
+heartbeat every minute even during a long scan; the Director and Weekly Caches
+show recent connection status and the owner panel shows last contact. A green
+connection means the collector contacted the Worker, not that every Bungie
+request has succeeded. After five minutes without contact, the UI warns that
+tracking may be unavailable. The older collector can still report contact when
+it requests the account roster.
+
+### Cybrancee Python bot hosting (recommended for Discordiny)
+
+If the existing server is unused or already dedicated to the tracker, use the
+[Cybrancee hosting guide](https://cybrancee.com/learn/knowledge-base/how-to-host-a-discord-bot/).
+Open the server's Files or SFTP area and upload the new `tracker.py`, private
+`tracker.env`, and the stopped local SQLite database. Keep them together in
+the persistent server directory. In Startup, choose Python 3.10+ under
+Docker Image and set Bot PY File to `tracker.py` (or its actual relative path
+if you put it in a subdirectory). No pip dependencies are required. The
+default config/database paths are relative to the Python script, so no custom
+startup arguments are necessary. Then start the server from its console.
+
+**Do not change the startup file or stop the server if it is running a bot you
+still need.** A single bot hosting slot may run only its configured startup
+program; integrating the tracker alongside a live bot requires inspecting
+that bot's entrypoint and arranging a supervised separate process. Keep the
+existing bot and its files intact until that is confirmed.
+
+### Existing Python bot host (no Docker required)
+
+1. Deploy the updated Beta Worker first. On the host, upload **tracker.py**
+   from `game-updates`, not the complete website or any repository assets.
+2. Choose Python 3.10+ and a persistent writable directory for the tracker.
+   Configure `BUNGIE_API_KEY` and `DISCORDINY_TRACKER_TOKEN` as private
+   environment variables, or upload a private `tracker.env` next to the file.
+   Use the same keys as your working local collector. Keep the Beta URL.
+3. Stop the local tracker with Ctrl+C before copying its SQLite database.
+   Back up the entire local tracker folder privately; if SQLite sidecar files
+   remain after shutdown, copy them with the database, never while it is open.
+   Place the database in the host's persistent writable directory. If you have
+   no database copy, the collector can rebuild from available activity history,
+   but that may require extra Bungie requests and cannot recover reports no
+   longer available in history. Existing Worker payout keys prevent duplicates.
+4. Configure the host's startup command, using a path relative to the actual
+   persistent working directory (example):
+
+   ```sh
+   python3 -u tracker.py --db ./state/tracker.sqlite3
+   ```
+
+   Use the actual path where you placed the database. Start with `--once` if
+   the panel permits one-off commands; check the logs, then remove `--once`.
+   Enable the host's normal automatic restart / keep-online setting. Do not
+   run a second collector in the same or another hosting slot unnecessarily.
+5. Check Activities → Destiny 2 Activity Linking → Python tracker. Verify
+   recent collector contact, account syncs, new PGCR evidence and a single
+   eligible payout. The public connection notice should remain green after
+   the local PC is shut down. Keep the old local database/config as a private
+   rollback backup. Do not switch on external-only mode until verified.
+
+### Docker-capable server (alternative)
+
+In the `tracker/` directory, create private `tracker.env` from the example;
+use host environment/secrets management if available. Build and start:
+
+```sh
+docker compose build
+docker compose up -d
+docker compose logs -f tracker
+```
+
+The service runs as a non-root user and uses a named persistent volume for
+SQLite. The build context excludes local config, database and all other files.
+Compose restarts the service after failure or host reboot. Do not run
+`docker compose down -v` unless intentionally deleting local tracker state.
+If migrating an existing database, stop both the old and new processes first
+and arrange for the complete database/sidecars to be placed into the persistent
+volume with ownership writable by UID 10001. Back up before migration.
+Stop with `docker compose stop`; preserve the volume for updates and restarts.
+
+Do not expose a tracker HTTP port or add any secrets to GitHub. No new
+Cloudflare secrets or paid service are required if an existing compatible
+host already has capacity.

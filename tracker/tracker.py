@@ -11,6 +11,8 @@ import os
 import pathlib
 import re
 import sqlite3
+import threading
+import signal
 import time
 import urllib.error
 import urllib.request
@@ -158,6 +160,11 @@ class Discordiny:
             raise ValueError("This release is restricted to https://beta.discordiny.com")
         self.http, self.base, self.headers = http, BETA + "/api/tracker/v1/", {"Authorization": "Bearer " + token}
 
+    def heartbeat(self):
+        data = self.http.json(self.base + "heartbeat", self.headers, {"version":1})
+        if not isinstance(data, dict) or data.get("ok") is not True:
+            raise ApiError("Unexpected heartbeat acknowledgement")
+
     def accounts(self):
         data = self.http.json(self.base + "accounts", self.headers)
         accounts = data.get("accounts")
@@ -174,6 +181,39 @@ class Discordiny:
         if data.get("payoutsEnabled") is not False or not isinstance(data.get("accepted"), list) or not isinstance(data.get("rejected"), list):
             raise ApiError("Unexpected ingest acknowledgement")
         return data
+
+
+@contextlib.contextmanager
+def collector_heartbeat(base, token, interval=60):
+    """Report collector connectivity independently of potentially long scans.
+
+    A heartbeat failure never blocks or authorizes evidence collection.
+    The client is separate so network retries cannot stall the scanner.
+    """
+    stopped = threading.Event()
+    client = Discordiny(Http(), base, token)
+
+    def publish():
+        previously_failed = False
+        while not stopped.is_set():
+            try:
+                client.heartbeat()
+                if previously_failed:
+                    LOG.info("Tracker heartbeat restored")
+                previously_failed = False
+            except (ApiError, ValueError, OSError):
+                if not previously_failed:
+                    LOG.warning("Tracker heartbeat unavailable; scanning continues")
+                previously_failed = True
+            stopped.wait(interval)
+
+    thread = threading.Thread(target=publish, name="tracker-heartbeat", daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stopped.set()
+        thread.join(timeout=1)
 
 
 def compact_report(instance, report):
@@ -436,6 +476,9 @@ def main():
     parser.add_argument("--config",type=pathlib.Path,default=pathlib.Path(__file__).with_name("tracker.env"))
     parser.add_argument("--db",type=pathlib.Path,default=pathlib.Path(__file__).with_name("tracker.sqlite3"))
     args=parser.parse_args()
+    def stop_tracker(_signum, _frame):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, stop_tracker)
     logging.basicConfig(level=logging.INFO,format="%(asctime)s %(levelname)s %(message)s")
     try:
         config=load_config(args.config)
@@ -451,7 +494,7 @@ def main():
         bungie=Bungie(http,key)
         website=Discordiny(http,config.get("DISCORDINY_API_URL",BETA),token)
         args.db.parent.mkdir(parents=True,exist_ok=True)
-        with process_lock(args.db):
+        with process_lock(args.db), (contextlib.nullcontext() if args.once else collector_heartbeat(config.get("DISCORDINY_API_URL",BETA),token)):
             store=Store(args.db)
             try:
                 LOG.info("Beta-only evidence collector started; server controls payouts")

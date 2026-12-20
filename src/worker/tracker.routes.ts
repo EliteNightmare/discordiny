@@ -2,7 +2,7 @@ import type { Context,Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { readPayoutStatus,updatePayoutSettings,processTrackerPayouts,claimTrackerLoot,acknowledgeTrackerLoot } from "./game/tracker-payouts.ts";
 import { readTrackerSimulations,simulateTrackerBatch } from "./game/tracker-simulation.ts";
-import { eligibleTrackerAccounts, ingestTracker, parseEvidence, parseSync, trackerAuthorized, trackerStatus, updateTrackerPreviewLink, assignTrackerSignature, TRACKER_BATCH_LIMIT } from "./game/external-tracker";
+import { eligibleTrackerAccounts, ingestTracker, parseEvidence, parseSync, trackerAuthorized, trackerStatus, recordTrackerContact, trackerHeartbeat, updateTrackerPreviewLink, assignTrackerSignature, TRACKER_BATCH_LIMIT } from "./game/external-tracker";
 
 export function registerTrackerRoutes(app:Hono<{Bindings:Env}>){
   app.use("/api/tracker/v1/*",async(c,next)=>{
@@ -14,7 +14,14 @@ export function registerTrackerRoutes(app:Hono<{Bindings:Env}>){
   app.get("/api/tracker/v1/accounts",async c=>{
     const accounts=await eligibleTrackerAccounts(c.env);
     if(accounts===null)return c.json({error:"Beta access disabled or unavailable"},403);
+    await recordTrackerContact(c.env.DB).catch(()=>console.warn("Tracker contact write deferred"));
     return c.json({accounts,payoutsEnabled:false});
+  });
+  app.post("/api/tracker/v1/heartbeat",bodyLimit({maxSize:128,onError:c=>c.json({error:"Request too large"},413)}),async c=>{
+    const body=await c.req.json<{version?:unknown}>().catch(()=>null);
+    if(!body||body.version!==1||Object.keys(body).length!==1)return c.json({error:"Invalid heartbeat"},400);
+    if(!await trackerHeartbeat(c.env))return c.json({error:"Beta access disabled or unavailable"},403);
+    return c.json({ok:true});
   });
   app.post("/api/tracker/v1/ingest",bodyLimit({maxSize:65536,onError:c=>c.json({error:"Request too large"},413)}),async c=>{
     const body=await c.req.json<Record<string,unknown>>().catch(()=>null);

@@ -14,6 +14,7 @@ type Evidence={
   review:string;match_status:"exact"|"possible"|"ambiguous"|"related"|"tier_mismatch"|"unmapped"|"mapped_tier"|"named_difficulty"|"difficulty_ambiguous"|"difficulty_unmapped"|"difficulty_conflict"|"lowest_difficulty"|"default_ambiguous"|"group_tier"|"group_tier_unmapped"|"group_tier_ambiguous"|"customize_unknown";candidates:RulePreview[];saved_settings?:SavedSetting[];manual_preview?:ConfiguredRule|null;detected_difficulty?:string|null;difficulty_source?:"tier"|"manifest"|null;automatic_preview?:ConfiguredRule|null;difficulty_options?:ConfiguredRule[];ignored_manual_preview?:ConfiguredRule|null;
 };
 type Status = {
+  health?:{lastContact:number|null};
   configured:boolean; externalOnly:boolean; payoutsEnabled:boolean;previewLinksEnabled?:boolean;signatureAssignmentEnabled?:boolean;previewRules?:ConfiguredRule[];
   accounts:{membership:string;eligible_from:string;attempted:number|null;synced:number|null;characters:number;error:string|null}[];
   recent:Evidence[];
@@ -173,10 +174,11 @@ export default function DestinyTrackerStatus({onReviewRule,onConfigureActivity,o
     {error&&<p className="destiny-link-error" role="alert">{error}</p>}
     {!data?<p>Loading tracker status…</p>:<>
       <p className="destiny-link-muted">{data.configured?"Authentication configured":"Tracker secret not configured"} · {data.externalOnly?"Account page reads tracker data":"Legacy scanner remains available"} · Evidence only · actual rewards managed in Beta payouts</p>
+      <p className={data.health?.lastContact&&Date.now()-data.health.lastContact<300000?"destiny-link-notice":"destiny-link-muted"}>{data.health?.lastContact&&Date.now()-data.health.lastContact<300000?"Collector connected":"No recent collector contact"} · Last contact: {timestamp(data.health?.lastContact??null)}. Individual account syncs below indicate actual verification progress.</p>
       {data.previewLinksEnabled?<p className="destiny-link-muted">{data.previewRules?.length??0} saved difficulty rules available for PGCR preview linking.</p>:<p className="destiny-link-error">The new PGCR preview linking API is not deployed yet. Refresh after Beta deployment completes.</p>}
       {data.signatureAssignmentEnabled!==true&&<p className="destiny-link-error">The new tier assignment API is not active yet. Refresh once the latest Beta deployment completes.</p>}
       <h3>Enrolled accounts</h3>
-      {!data.accounts.length&&<p>No accounts enrolled yet. Start the local tracker to enroll eligible linked Beta accounts.</p>}
+      {!data.accounts.length&&<p>No accounts enrolled yet. Start the tracker to enroll eligible linked Beta accounts.</p>}
       {data.accounts.map(a=><div className="destiny-link-row" key={a.membership}>
         <div><strong>Membership {a.membership}</strong><small>{a.characters} characters · Last successful sync: {timestamp(a.synced)}</small><small>Last attempt: {timestamp(a.attempted)} · Prospective eligibility: {timestamp(a.eligible_from)}</small>{a.error&&<small className="destiny-link-error">{a.error}</small>}</div>
         <span>{a.attempted&&Date.now()-a.attempted<300000?"Recently seen":a.attempted?"Offline / waiting":"Pending"}</span>

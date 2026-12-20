@@ -6,7 +6,7 @@ const hooks=registerHooks({resolve(specifier,context,next){
   if(["./activities","./destiny-links","./destiny-rules","../bungie-detections"].includes(specifier)&&context.parentURL?.includes("/worker/game/"))return next(specifier+".ts",context);
   return next(specifier,context);
 }});
-const {trackerAuthorized,eligibleTrackerAccounts,parseEvidence,parseSync,ingestTracker,trackerStatus}=await import("../src/worker/game/external-tracker.ts");
+const {trackerAuthorized,eligibleTrackerAccounts,parseEvidence,parseSync,ingestTracker,trackerStatus,recordTrackerContact,readTrackerContact,trackerHeartbeat}=await import("../src/worker/game/external-tracker.ts");
 const {ensureRules}=await import("../src/worker/game/destiny-rules.ts");
 hooks.deregister();
 function adapter(sql){
@@ -92,14 +92,21 @@ test("Hono intake rejects unauthorized and malformed requests before database mu
  const {env,sql,access}=fixture();
  const url="https://beta.discordiny.com/api/tracker/v1/";
  assert.equal((await app.request(url+"accounts",{},env)).status,401);
+ assert.equal((await app.request(url+"heartbeat",{method:"POST",body:'{"version":1}'},env)).status,401);
  const headers={Authorization:"Bearer "+env.DESTINY_TRACKER_TOKEN,"Content-Type":"application/json"};
  assert.equal((await app.request(url+"accounts",{headers},{...env,DISCORDINY_ENV:"production"})).status,404);
  assert.equal((await app.request(url+"ingest",{method:"POST",headers,body:JSON.stringify({reports:[{}],statuses:[]})},env)).status,400);
  assert.equal((await app.request(url+"accounts",{headers},env)).status,200);
+ assert.ok((await readTrackerContact(env.DB)).lastContact);
+ const heartbeat={method:"POST",headers,body:'{"version":1}'};
+ assert.equal((await app.request(url+"heartbeat",heartbeat,{...env,DISCORDINY_ENV:"production"})).status,404);
+ assert.equal((await app.request(url+"heartbeat",{...heartbeat,body:'{"version":2}'},env)).status,400);
+ assert.equal((await app.request(url+"heartbeat",heartbeat,env)).status,200);
  const over={reports:Array(21).fill({}),statuses:[]};
  assert.equal((await app.request(url+"ingest",{method:"POST",headers,body:JSON.stringify(over)},env)).status,400);
  access.exec("UPDATE beta_settings SET enabled=0");
  assert.equal((await app.request(url+"accounts",{headers},env)).status,403);
+ assert.equal((await app.request(url+"heartbeat",heartbeat,env)).status,403);
  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM d2_external_tracker_evidence").get().n,0);
  sql.close();access.close();
 });
@@ -616,5 +623,22 @@ test("Solo, Fireteam and Arena Ops can save and preview difficulty rewards from 
   assert.equal(other.automatic_preview.multiplier,e.multiplier);
   assert.equal(other.review,"unmapped");
  }
+ sql.close();access.close();
+});
+
+test("tracker connectivity uses aggregate server timestamps and cannot change payout or account state",async()=>{
+ const {env,sql,access}=fixture();
+ assert.deepEqual(await readTrackerContact(env.DB),{lastContact:null});
+ await recordTrackerContact(env.DB,1000);
+ await recordTrackerContact(env.DB,500);
+ assert.deepEqual(await readTrackerContact(env.DB),{lastContact:1000});
+ assert.equal(await trackerHeartbeat({...env,DISCORDINY_ENV:"production"}),false);
+ assert.equal(await trackerHeartbeat(env),true);
+ assert.ok((await readTrackerContact(env.DB)).lastContact>=1000);
+ assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name='d2_external_tracker_evidence'").get().n,0);
+ access.exec("UPDATE beta_settings SET enabled=0");
+ const previous=await readTrackerContact(env.DB);
+ assert.equal(await trackerHeartbeat(env),false);
+ assert.deepEqual(await readTrackerContact(env.DB),previous);
  sql.close();access.close();
 });

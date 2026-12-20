@@ -79,3 +79,9 @@
 .weekly-caches-dialog::-webkit-scrollbar-thumb,.weekly-choice select::-webkit-scrollbar-thumb{background:#58677c;border:2px solid #1b2230;border-radius:6px}
 .weekly-caches-dialog::-webkit-scrollbar-thumb:hover,.weekly-choice select::-webkit-scrollbar-thumb:hover{background:#8596ad}
 @media(max-width:380px){.weekly-weapon-rewards,.weekly-reward-amounts.weekly-reward-ranges{grid-template-columns:1fr}}
+
+.weekly-tracker-warning{display:flex;align-items:center;flex-wrap:wrap;gap:7px 12px}
+.weekly-tracker-warning strong{color:#ffce80;font-size:.72rem;letter-spacing:.05em}
+.weekly-tracker-warning span{flex:1;min-width:190px}
+.director-tracker-warning.tracker-connected,.weekly-tracker-warning.tracker-connected{border-color:#5cbb9a80;background:#306d541a;color:#a1e3cc}
+.director-tracker-warning.tracker-connected strong,.weekly-tracker-warning.tracker-connected strong{color:#9fe0c8}

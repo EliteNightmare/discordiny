@@ -25,6 +25,31 @@ export async function trackerAuthorized(env:TrackerEnv,authorization:string|unde
   return difference===0;
 }
 
+// Only an authenticated collector can update this aggregate signal. Do not
+// equate a heartbeat with a successful Bungie sync or an authorized payout.
+const healthInitialized=new WeakSet<D1Database>();
+async function ensureTrackerHealth(db:D1Database){
+  if(healthInitialized.has(db))return;
+  await db.prepare("CREATE TABLE IF NOT EXISTS d2_external_tracker_health (id INTEGER PRIMARY KEY CHECK(id=1), last_contact INTEGER NOT NULL)").run();
+  healthInitialized.add(db);
+}
+export async function recordTrackerContact(db:D1Database,now=Date.now()){
+  await ensureTrackerHealth(db);
+  await db.prepare("INSERT INTO d2_external_tracker_health(id,last_contact) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET last_contact=MAX(last_contact,excluded.last_contact)").bind(now).run();
+}
+export async function readTrackerContact(db:D1Database){
+  await ensureTrackerHealth(db);
+  const row=await db.prepare("SELECT last_contact FROM d2_external_tracker_health WHERE id=1").first<{last_contact:number}>();
+  return {lastContact:row?.last_contact??null};
+}
+export async function trackerHeartbeat(env:TrackerEnv){
+  if(env.DISCORDINY_ENV!=="beta"||!env.ACCESS_DB)return false;
+  const setting=await env.ACCESS_DB.prepare("SELECT enabled FROM beta_settings WHERE id=1").first<{enabled:number}>();
+  if(setting?.enabled!==1)return false;
+  await recordTrackerContact(env.DB);
+  return true;
+}
+
 const initialized=new WeakSet<D1Database>();
 export async function ensureTrackerTables(db:D1Database){
   if(initialized.has(db))return;
@@ -643,5 +668,5 @@ export async function trackerStatus(env:TrackerEnv,instance?:string){
     return {...r,can_assign,assignment_options,difficulty_source:difficultyForTier(r.tier)?"tier":r.detected_difficulty?"manifest":null,activity_group_name:hasNameEvidence(r)?baseActivityName(r.activity_name):null};
   });
   return {configured:!!env.DESTINY_TRACKER_TOKEN&&env.DESTINY_TRACKER_TOKEN.length>=32,
-    externalOnly:env.DESTINY_TRACKER_EXTERNAL==="1",payoutsEnabled:false,previewLinksEnabled:true,signatureAssignmentEnabled:true,previewRules:configuredRules,accounts:accounts.results,recent:evidence};
+    externalOnly:env.DESTINY_TRACKER_EXTERNAL==="1",payoutsEnabled:false,health:await readTrackerContact(env.DB).catch(()=>({lastContact:null})),previewLinksEnabled:true,signatureAssignmentEnabled:true,previewRules:configuredRules,accounts:accounts.results,recent:evidence};
 }
