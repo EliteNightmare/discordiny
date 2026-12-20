@@ -281,3 +281,11 @@ test("weekly reward previews are always visible and the popup uses dark themed s
   assert.match(preview,/weeklyRewardRanges\(kind\)/);
   assert.match(css,/weekly-caches-dialog,\.weekly-choice select\{color-scheme:dark;scrollbar-width:thin;scrollbar-color:/);
 });
+
+test("weekly cache popup displays four equal-width columns on desktop and wraps on narrow screens",()=>{
+  const css=readFileSync(new URL("../src/react-app/components/WeeklyCaches.css",import.meta.url),"utf8");
+  assert.match(css,/\.weekly-caches-dialog\{width:min\(1720px,calc\(100vw - 28px\)\)/);
+  assert.match(css,/\.weekly-caches-grid\{display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
+  assert.match(css,/@media\(max-width:1099px\)[^\n]*weekly-caches-grid\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+  assert.match(css,/@media\(max-width:680px\)\{\.weekly-caches-grid\{grid-template-columns:1fr/);
+});
