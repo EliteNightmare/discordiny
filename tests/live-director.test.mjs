@@ -166,3 +166,11 @@ test("each material waits five idle seconds; new loot revives a fading counter a
   assert.equal(fresh[0].goldRevision,null);
   assert.deepEqual(expireMaterialNotice(fresh,fresh[0].id,fresh[0].revision),[]);
 });
+
+test("completed endgame slots show one compact result with the actual failed encounter",()=>{
+  const runner=readFileSync(new URL("../src/react-app/components/EndgameSlotRunner.tsx",import.meta.url),"utf8");
+  assert.match(runner,/result\?\.encounters\.find\(encounter=>!encounter.cleared\)/);
+  assert.match(runner,/result.fullClear\?"ACTIVITY CLEARED":failedEncounter\?`Wiped at \$\{failedEncounter.name\}`/);
+  assert.match(runner,/endgame-slot-result" role="status"/);
+  assert.doesNotMatch(runner,/endgame-slot-history|result\.encounters\.slice\(0,visible\)/);
+});

@@ -11,7 +11,6 @@ export default function EndgameSlotRunner(props:Props){
  const [remaining,setRemaining]=useState(0);
  const [visible,setVisible]=useState(0);
  const [error,setError]=useState("");
- const [done,setDone]=useState(false);
  const startRequest=useRef<Promise<{remainingSeconds:number;durationSeconds:number;encounters:string[]}>|null>(null);
  const finishRequest=useRef<Promise<Result>|null>(null);
  useEffect(()=>{
@@ -35,7 +34,7 @@ export default function EndgameSlotRunner(props:Props){
     if(!finishRequest.current)finishRequest.current=post("finish").then(data=>{if(!data.result)throw new Error("Missing activity result");return data.result as Result;});
     finishRequest.current.then(run=>{
      if(!live)return;
-     setResult(run);setVisible(run.encounters.length);setDone(true);
+     setResult(run);setVisible(run.encounters.length);
      run.encounters.forEach(encounter=>{if(Object.values(encounter.rewards??{}).some(n=>n>0))latest.current.onEncounterLoot(encounter.rewards);});
      const weapons=(run.weapons?.length?run.weapons:run.weapon?[run.weapon]:[]).filter(w=>w.dropped&&w.name);
      latest.current.onFinished({weapons,materials:run.encounters.length?{}:run.rewards??{},xp:run.xp??0});
@@ -46,15 +45,14 @@ export default function EndgameSlotRunner(props:Props){
   }).catch(fail);
   return()=>{live=false;if(timer!==undefined)window.clearTimeout(timer);};
  },[props.activity.id]);
- const current=result?.encounters[visible-1];
+ const failedEncounter=result?.encounters.find(encounter=>!encounter.cleared);
  const total=result?.totalEncounters??result?.encounters.length??0;
  return <section className="endgame-slot-runner" style={props.backgroundImage?{backgroundImage:`linear-gradient(180deg,rgba(10,15,23,.82),#101620 85%),url("${props.backgroundImage}")`}:undefined}>
  <header><small>{props.featured?"FEATURED · 2× MATERIALS":props.activity.type.toUpperCase()}</small><h3>{props.activity.name}</h3></header>
  {error?<div className="endgame-slot-error"><p>{error}</p><button onClick={props.onClose}>Dismiss</button></div>:!result?<>{encounterNames.length?<><div className="endgame-slot-progress" aria-label="Encounter progress">{encounterNames.map((name,i)=><i key={i} style={i<visible?{background:"#93a9c5"}:undefined} title={name}/>)}</div><small>ENCOUNTER {Math.min(visible+1,encounterNames.length)}/{encounterNames.length}</small><div className="endgame-slot-current"><strong>{encounterNames[visible]??"Resolving activity"}</strong><span>{Math.floor(remaining/60)}:{String(remaining%60).padStart(2,"0")} REMAINING</span></div></>:<div className="endgame-slot-status">Launching activity…</div>}</>:<>
- <div className="endgame-slot-progress" aria-label="Encounter progress">{Array.from({length:total},(_,i)=><i key={i} className={i<visible?(result.encounters[i]?.cleared?"clear":"wipe"):""}/>)}</div>
+ <div className="endgame-slot-progress" aria-label="Encounter progress">{Array.from({length:total},(_,i)=><i key={i} className={i<visible?(result.encounters[i]?.cleared?"clear":"wipe"):""} title={result.encounters[i]?.name??encounterNames[i]}/>)}</div>
  <small>ENCOUNTER {visible}/{total}</small>
- <div className="endgame-slot-current"><strong>{done?(result.fullClear?"ACTIVITY CLEARED":"FIRETEAM WIPED"):current?.name??"Preparing encounter"}</strong><span className={current?.cleared?"clear":"wipe"}>{current?(current.cleared?"CHECKPOINT CLEARED":"WIPE"):""}</span></div>
- <div className="endgame-slot-history">{result.encounters.slice(0,visible).map((e,i)=><div key={i}><span>{e.name}</span><b className={e.cleared?"clear":"wipe"}>{e.cleared?"✓":"×"}</b></div>)}</div>
+ <div className="endgame-slot-current endgame-slot-result" role="status"><strong className={result.fullClear?"clear":"wipe"}>{result.fullClear?"ACTIVITY CLEARED":failedEncounter?`Wiped at ${failedEncounter.name}`:"Fireteam wiped"}</strong></div>
  </>}
  </section>;
 }
