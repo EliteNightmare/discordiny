@@ -1,0 +1,34 @@
+.beta-patch-page{min-height:100vh;background:radial-gradient(ellipse at 50% 0,#2235483b,transparent 55%),#0b1015;color:#edf2f8}
+.beta-patch-shell{max-width:880px;margin:0 auto;padding:94px 24px 80px}
+.beta-patch-heading{padding:10px 0 24px;border-bottom:1px solid #293847}
+.beta-patch-heading h1{font-size:clamp(1.9rem,5vw,3rem);margin:0 0 7px;font-weight:650;letter-spacing:-.02em}
+.beta-patch-heading p{margin:0;color:#9eafbf;font-size:.95rem}
+.beta-patch-composer,.beta-patch-message{border:1px solid #354555;background:#141d27;border-radius:8px;padding:17px}
+.beta-patch-composer{margin:22px 0;display:grid;gap:12px}
+.beta-patch-composer label{font-size:.92rem;font-weight:700;color:#e3edf6}
+.beta-patch-composer textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:100px;border:1px solid #415267;border-radius:5px;padding:12px;background:#0d141d;color:#eef3f8;line-height:1.55;font:inherit}
+.beta-patch-composer textarea:focus{outline:2px solid #7db8e6;outline-offset:1px}
+.beta-patch-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.beta-patch-actions small{color:#93a6b8;font-size:.75rem}
+.beta-patch-page button{font:inherit;font-size:.83rem;color:#dce7f1;border:1px solid #465b70;border-radius:4px;padding:8px 13px;background:#263648;cursor:pointer}
+.beta-patch-page button:hover,.beta-patch-page button:focus-visible{color:#fff;border-color:#9bbfdf}
+.beta-patch-page button:disabled{opacity:.5;cursor:default}
+.beta-patch-actions .beta-patch-send{background:#a7d2f3;color:#0b1520;border-color:#a7d2f3;font-weight:750;margin-left:auto}
+.beta-patch-attachments{display:flex;gap:8px;flex-wrap:wrap}
+.beta-patch-attachment{position:relative;width:90px;height:76px;border:1px solid #53677c;border-radius:5px;overflow:hidden;background:#0a1119}
+.beta-patch-attachment img{width:100%;height:100%;object-fit:contain}
+.beta-patch-attachment button{position:absolute;top:3px;right:3px;padding:2px 6px;background:#111b26ed;line-height:1.1}
+.beta-patch-error{color:#ffbcb4;margin:12px 0;font-size:.86rem}
+.beta-patch-feed{display:grid;gap:12px;margin:20px 0}
+.beta-patch-message header{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.beta-patch-author{color:#a7d2f3;font-weight:750;font-size:.9rem}
+.beta-patch-message time{color:#8f9eae;font-size:.76rem}
+.beta-patch-message header button{margin-left:auto;background:transparent;padding:4px 8px;font-size:.71rem}
+.beta-patch-message p{margin:13px 0 0;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.95rem}
+.beta-patch-images{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.beta-patch-images.beta-patch-single{grid-template-columns:minmax(0,1fr)}
+.beta-patch-images a{display:block;border:1px solid #354555;border-radius:5px;overflow:hidden;background:#0b1119}
+.beta-patch-images a:hover{border-color:#9bbfdf}
+.beta-patch-images img{display:block;width:100%;height:auto;max-height:420px;object-fit:contain}
+.beta-patch-older{display:block;margin:auto}
+@media(max-width:600px){.beta-patch-shell{padding:82px 14px 40px}.beta-patch-composer,.beta-patch-message{padding:12px}.beta-patch-images{grid-template-columns:minmax(0,1fr)}.beta-patch-actions .beta-patch-send{margin-left:0}.beta-patch-actions small{flex:1}}

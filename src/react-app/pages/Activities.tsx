@@ -24,6 +24,8 @@ import {
 import TopBar from "../components/TopBar";
 import DestinyActivityManager from "../components/DestinyActivityManager";
 import WeeklyCaches from "../components/WeeklyCaches";
+import PinnedCache,{CachePinButton,pinnedDailyProgress,readCachePin,sameCachePin,saveCachePin,toPinnedWeekly,type CachePin} from "../components/PinnedCache";
+import type {WeeklyPinnedProgress,WeeklyProgress,WeeklyStatus} from "../../shared/weekly-caches";
 import EndgameSlotRunner from "../components/EndgameSlotRunner";
 import ActivityRunModal from "../components/ActivityRunModal";
 import ActivityLootOverlay, { type ActivityLootPayload, type LevelProgress } from "../components/ActivityLootOverlay";
@@ -184,6 +186,7 @@ type GlobalActivityFeedResponse = {
 
 type ActivityCardProps = {
   label: string;
+  mobileLabel?: string;
   activity: Activity | null;
   rewardType?: string;
   featured?: boolean;
@@ -547,6 +550,7 @@ function DirectorDrawerRail({active,available,onToggle}:{active:DirectorPane|nul
 
 function ActivityCard({
   label,
+  mobileLabel,
   activity,
   rewardType,
   timer,
@@ -586,6 +590,8 @@ function ActivityCard({
   const card = (
     <button
       type="button"
+      title={activity?.name??unavailableText}
+      aria-label={mobileLabel?[label,activity?.name??unavailableText,status].filter(Boolean).join(" · "):undefined}
       className={
         className
       }
@@ -643,7 +649,7 @@ function ActivityCard({
             </span>
           )}
 
-          {label}
+          {mobileLabel?<><span className="activity-label-desktop">{label}</span><span className="activity-label-mobile">{mobileLabel}</span></>:label}
         </span>
 
         {timer && (
@@ -861,6 +867,50 @@ export default function Activities() {
   const [directoryKind, setDirectoryKind] = useState<'raids' | 'dungeons' | null>(null);
   const [cacheBusy,setCacheBusy] = useState(false);
   const [weeklyOpen,setWeeklyOpen]=useState(false);
+  const [cachePin,setCachePin]=useState<CachePin|null>(readCachePin);
+  const [pinnedWeekly,setPinnedWeekly]=useState<WeeklyPinnedProgress|null>(null);
+  const [pinError,setPinError]=useState("");
+  useEffect(()=>saveCachePin(cachePin),[cachePin]);
+  useEffect(()=>{
+    // Finished historical dailies disappear from the server response.
+    // Keep tracking the same cache category at its new current reset.
+    if(cachePin?.period==="daily"&&cachePin.day!==undefined&&data?.pinnacleCaches&&!data.pinnacleCaches.some(c=>c.kind===cachePin.kind&&c.day===cachePin.day)){
+      setCachePin({period:"daily",kind:cachePin.kind});
+    }
+  },[cachePin,data]);
+  const togglePin=(pin:CachePin)=>setCachePin(current=>sameCachePin(current,pin)?null:pin);
+  const weeklyPinKind=cachePin?.period==="weekly"?cachePin.kind:null;
+  // The modal already owns its refresh while open. Outside it, request only
+  // the lightweight objective snapshot, never the reward/weapon collection.
+  const receiveWeeklyStatus=useCallback((status:WeeklyStatus)=>{
+    const selected=status.caches.find(c=>c.kind===weeklyPinKind);
+    if(selected){setPinnedWeekly(toPinnedWeekly(selected));setPinError("");}
+  },[weeklyPinKind]);
+  const pinWeekly=(cache:WeeklyProgress)=>{
+    setPinnedWeekly(toPinnedWeekly(cache));setPinError("");
+    togglePin({period:"weekly",kind:cache.kind});
+  };
+  useEffect(()=>{
+    if(!weeklyPinKind||weeklyOpen||!data?.pinnacleCaches)return;
+    const controller=new AbortController();
+    let pending=false;
+    const refresh=async()=>{
+      if(pending||controller.signal.aborted||document.visibilityState!=="visible")return;
+      pending=true;
+      try{
+        const res=await fetch("/api/game/weekly-cache/status?pin="+weeklyPinKind,{cache:"no-store",signal:controller.signal});
+        if(!res.ok)throw Error("Unable to refresh pinned cache.");
+        const next=await res.json() as WeeklyPinnedProgress;
+        if(!controller.signal.aborted){setPinnedWeekly(next);setPinError("");}
+      }catch{if(!controller.signal.aborted)setPinError("Progress refresh unavailable.");}
+      finally{pending=false;}
+    };
+    void refresh();
+    // Activity state refreshes on clears and tracker loot. This interval is
+    // a fallback for idle pages, and is reset whenever state is refreshed.
+    const timer=window.setInterval(()=>void refresh(),60000);
+    return()=>{controller.abort();window.clearInterval(timer);};
+  },[weeklyPinKind,weeklyOpen,data]);
   const [cacheDays,setCacheDays] = useState<Partial<Record<CacheKind,number>>>({});
   const [openingCache,setOpeningCache] = useState("");
   const [cacheReveal,setCacheReveal] = useState<{kind:CacheKind;leaves:number;weapons:string[];materials:Record<string,number>;xp:number}|null>(null);
@@ -1203,7 +1253,7 @@ export default function Activities() {
     }
 
     const syncLayout = () => {
-      // Daily Showdown is in the header, so announcements get the full activity-column height.
+      // The pinned panel and announcements share the activity-column height.
       const height = Math.max(0, Math.floor(main.getBoundingClientRect().height));
       feed.style.setProperty("--global-feed-max-height", `${height}px`);
     };
@@ -1882,9 +1932,10 @@ export default function Activities() {
                     const cache=available.find(cache=>cache.day===cacheDays[kind])??available[0];
                     if(!cache)return null;
                     const ready=cache.ready;
+                    const pin:CachePin={period:"daily",kind,...(cache.day!==available[0].day?{day:cache.day}:{})};
                     const directoryKind=kind==="raid"?"raids":kind==="dungeon"?"dungeons":null;
                     return <div className={`director-cache-card cache-${kind}${cache.claimed?" cache-claimed":ready?" cache-ready":""}${openingCache===kind+cache.day?" cache-opening":""}`} key={kind}>
-                      <div className="director-cache-hero"><img className="director-cache-icon" src={`/api/game/cache/icon?kind=${kind}`} alt="" /><div><strong>{CACHE_DEFINITIONS[kind].name}</strong><small>{cache.claimed?"REDEEMED":ready?"READY TO OPEN":"DAILY PINNACLE"}</small></div><b>{cache.completedCount}/{cache.requiredCount}</b></div>
+                      <div className="director-cache-hero"><img className="director-cache-icon" src={`/api/game/cache/icon?kind=${kind}`} alt="" /><div><strong>{CACHE_DEFINITIONS[kind].name}</strong><small>{cache.claimed?"REDEEMED":ready?"READY TO OPEN":"DAILY PINNACLE"}</small></div><b>{cache.completedCount}/{cache.requiredCount}</b><CachePinButton active={sameCachePin(cachePin,pin)} label={CACHE_DEFINITIONS[kind].name} onClick={()=>togglePin(pin)}/></div>
                       {available.length>1&&<select className="director-cache-day" aria-label={CACHE_DEFINITIONS[kind].name+" reset day"} value={cache.day} onChange={event=>setCacheDays(previous=>({...previous,[kind]:Number(event.target.value)}))}>{available.map((entry,index)=><option key={entry.day} value={entry.day}>{index===0?"Current reset":new Date(entry.day*86400000).toISOString().slice(0,10)+" reset · Ready"}</option>)}</select>}
                       {cache.objectives.map(objective=><CompletedActivitiesHint key={objective.key} names={objective.completed.map(activity=>activity.name)}><div className="director-cache-objective">
                         <small className="director-cache-objective-label"><span>{objective.label} <span className="director-info-symbol" aria-hidden="true">i</span></span><b>{Math.min(objective.required,objective.completed.length)}/{objective.required}</b></small>
@@ -1902,7 +1953,7 @@ export default function Activities() {
                   {cacheMessage && <small role="status" className="director-cache-message">{cacheMessage}</small>}
                 </DirectorDrawer>}
                 {data.pinnacleCaches&&<>
-                  {weeklyOpen&&<WeeklyCaches onClose={()=>setWeeklyOpen(false)} onReward={()=>{invalidateProfileSnapshot();void loadActivities();void loadGlobalActivityFeed();}}/>}
+                  {weeklyOpen&&<WeeklyCaches onClose={()=>setWeeklyOpen(false)} pinnedKind={weeklyPinKind} onPin={pinWeekly} onStatus={receiveWeeklyStatus} onReward={()=>{invalidateProfileSnapshot();void loadActivities();void loadGlobalActivityFeed();}}/>}
                   {cacheReveal && createPortal(<dialog className="director-cache-reveal-toplayer" ref={node=>{if(node&&!node.open)node.showModal();}} onCancel={e=>{e.preventDefault();setCacheReveal(null);}} onClick={e=>{if(e.target===e.currentTarget)setCacheReveal(null);}}><section role="dialog" aria-modal="true" aria-label="Cache rewards" className={`director-cache-reveal cache-${cacheReveal.kind}`} onClick={e=>e.stopPropagation()}><img className="director-cache-icon" src={`/api/game/cache/icon?kind=${cacheReveal.kind}`} alt=""/><h2>{CACHE_DEFINITIONS[cacheReveal.kind].name.toUpperCase()} OPENED</h2><strong>{cacheReveal.leaves.toLocaleString()} Lumia Leaves</strong>{cacheReveal.weapons.length>0&&<div className="director-cache-reveal-weapons">{cacheReveal.weapons.map(weapon=><div key={weapon} className="director-cache-reveal-weapon"><FeedWeaponIcon name={weapon} adept={false} image={getWeaponImage(weapon)}/><small>{weapon}</small></div>)}</div>}{cacheReveal.weapons.length>0&&<small>{cacheReveal.weapons.length===1?"New weapon acquired":cacheReveal.weapons.length+" new weapons acquired"}</small>}{cacheReveal.weapons.length<CACHE_DEFINITIONS[cacheReveal.kind].weaponCount&&<small>{cacheReveal.weapons.length===0?"No eligible unowned weapons":"Not enough eligible unowned weapons"} · bonus Lumia Leaves</small>}<div className="cache-reward-preview cache-reward-actual">{Object.entries({...cacheReveal.materials,...(cacheReveal.xp?{XP:cacheReveal.xp}:{})}).map(([name,amount])=><span key={name} className="cache-leaf-amount"><CacheRewardIcon name={name}/><b>{amount.toLocaleString()}</b></span>)}</div><button type="button" autoFocus onClick={()=>setCacheReveal(null)}>CONTINUE</button></section></dialog>,document.body)}
                 </>}
             {data.endgameDirectory&&<DirectorDrawer kind="endgame" id="director-endgame-drawer" label="Endgame" open={directorDrawer==="endgame"}><h2>Active Endgame</h2><div className="director-active-grid">{endgameSlots.map((activity,index)=><div className="director-active-slot" key={index}><small>{index<2?"RAID":"DUNGEON"} SLOT {index%2+1}</small>{activity?<EndgameSlotRunner key={activity.id} featured={!!data.featuredEndgame?.[index<2?"raids":"dungeons"].some(a=>a.id===activity.id)} activity={activity} backgroundImage={getActivityBanner(activity)} onClose={()=>setEndgameSlots(current=>current.map((a,i)=>i===index?null:a))} onEncounterLoot={materials=>setEncounterDrops(current=>[...current,{id:++lootDropCounter.current,loot:{weapons:[],materials,xp:0,source:activity.name}}])} onFinished={loot=>{const id=++lootDropCounter.current;setEncounterDrops(current=>[...current,{id,loot:{...loot,source:activity.name}}]);invalidateProfileSnapshot();void loadActivities();window.setTimeout(()=>void loadActivities(),1200);void loadGlobalActivityFeed();}}/>:<button type="button" className="director-empty-slot" aria-label={`Select ${index<2?"raid":"dungeon"} for slot ${index%2+1}`} onClick={()=>{directorySlot.current=index;setDirectoryKind(index<2?"raids":"dungeons");}}><span aria-hidden="true">+</span><strong>{index<2?"Select raid":"Select dungeon"}</strong></button>}</div>)}</div></DirectorDrawer>}
@@ -2211,7 +2262,7 @@ export default function Activities() {
 
                 <div className="activities-grid activities-grid-three">
                   <ActivityCard
-                    label="SOLO OPS"
+                    label="SOLO OPS" mobileLabel="Solo"
                     activity={data.rotation.solo_ops.activity}
                     backgroundImage={getVanguardBanner(data.rotation.solo_ops.activity)}
                     icon={getPinnacleImage("strike.png")}
@@ -2220,7 +2271,7 @@ export default function Activities() {
                     onClick={() => openEndgameActivity(data.rotation.solo_ops.activity)}
                   />
                   <ActivityCard
-                    label="FIRETEAM OPS"
+                    label="FIRETEAM OPS" mobileLabel="Fireteam"
                     activity={data.rotation.fireteam_ops.activity}
                     backgroundImage={getVanguardBanner(data.rotation.fireteam_ops.activity)}
                     icon={getPinnacleImage("nightfall.png")}
@@ -2229,7 +2280,7 @@ export default function Activities() {
                     onClick={() => openEndgameActivity(data.rotation.fireteam_ops.activity)}
                   />
                   <ActivityCard
-                    label="ARENA OPS"
+                    label="ARENA OPS" mobileLabel="Arena"
                     activity={data.rotation.arena_ops.activity}
                     backgroundImage={getVanguardBanner(data.rotation.arena_ops.activity)}
                     icon={getPinnacleImage("grandmaster.png")}
@@ -2248,7 +2299,7 @@ export default function Activities() {
 
                 <div className="activities-grid activities-grid-three">
                   <ActivityCard
-                    label="INFILTRATE" rewardType="infiltration"
+                    label="INFILTRATE" mobileLabel="Infil" rewardType="infiltration"
                     activity={
                       data.rotation
                         .infiltration
@@ -2283,7 +2334,7 @@ export default function Activities() {
                   />
 
                   <ActivityCard
-                    label="SHOWDOWN" rewardType="showdown"
+                    label="SHOWDOWN" mobileLabel="Showdown" rewardType="showdown"
                     activity={
                       data.rotation
                         .showdown
@@ -2318,7 +2369,7 @@ export default function Activities() {
                   />
 
                   <ActivityCard
-                    label="CRAWL" rewardType="crawl"
+                    label="CRAWL" mobileLabel="Crawl" rewardType="crawl"
                     activity={
                       data.rotation
                         .crawl
@@ -2363,7 +2414,7 @@ export default function Activities() {
                     <div key={kind} id={`director-featured-${kind}`} className="activities-endgame-group">
                     <div className="activities-section-heading"><h2>{kind === "raids" ? "Raids" : "Dungeons"}</h2><p className="activities-heading-timer"><AnimatedClock />{formatRotationTime(Math.max(0, (data.featuredEndgame?.remainingSeconds ?? 0) - clock))}</p></div>
                     <div className="activities-grid activities-grid-three">
-                      {data.featuredEndgame?.[kind].map(activity => <ActivityCard key={activity.id} label={endgameSlots.some(a=>a?.id===activity.id)?"IN SLOT":"FEATURED · 2× MATERIALS"} disabled={endgameSlots.some(a=>a?.id===activity.id)||endgameSlots.filter(a=>a?.type===activity.type).length>=2} activity={activity} featured backgroundImage={getActivityBanner(activity)} onClick={() => openEndgameActivity(activity)} />)}
+                      {data.featuredEndgame?.[kind].map((activity,index) => <ActivityCard key={activity.id} mobileLabel={endgameSlots.some(a=>a?.id===activity.id)?"In slot":`Featured ${index+1}`} label={endgameSlots.some(a=>a?.id===activity.id)?"IN SLOT":"FEATURED · 2× MATERIALS"} disabled={endgameSlots.some(a=>a?.id===activity.id)||endgameSlots.filter(a=>a?.type===activity.type).length>=2} activity={activity} featured backgroundImage={getActivityBanner(activity)} onClick={() => openEndgameActivity(activity)} />)}
                     </div>
 
                     </div>
@@ -2477,13 +2528,13 @@ export default function Activities() {
               )}
             </div>
 
-            <aside
-              ref={
-                globalFeedRef
-              }
-              className="global-activity-feed"
-              aria-label="Global announcements"
-            >
+            <aside ref={globalFeedRef} className="activities-sidebar" aria-label="Director sidebar">
+              {cachePin&&data.pinnacleCaches&&<PinnedCache pin={cachePin}
+                daily={cachePin.period==="daily"?pinnedDailyProgress(data.pinnacleCaches,cachePin):undefined}
+                weekly={pinnedWeekly?.kind===weeklyPinKind?pinnedWeekly:undefined}
+                error={pinError} onUnpin={()=>setCachePin(null)}
+                onOpen={()=>{setDirectorDrawer("caches");if(cachePin.period==="weekly")setWeeklyOpen(true);else{const cache=pinnedDailyProgress(data.pinnacleCaches!,cachePin);if(cache)setCacheDays(previous=>({...previous,[cache.kind]:cache.day}));}}}/>}
+              <section className="global-activity-feed" aria-label="Global announcements">
               <div className="global-activity-feed-inner">
                 <div className="global-activity-feed-heading">
                   <span>
@@ -2597,6 +2648,7 @@ export default function Activities() {
                   </div>
                 )}
               </div>
+              </section>
             </aside>
           </div>
           {data.pinnacleCaches&&<TrackerHealthNotice className="director-tracker-warning"/>}

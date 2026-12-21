@@ -14,7 +14,7 @@ const hook=registerHooks({resolve(specifier,context,next){
   return next(specifier,context);
 }});
 const {ensureRules}=await import("../src/worker/game/destiny-rules.ts");
-const {availableWeeklyWeapons,chooseWeeklyReward,getWeeklyChoice,isWeeklySelection,openWeeklyCache,readWeeklyStatus,rollWeeklyWeapons,weeklyWeaponPool}=await import("../src/worker/game/weekly-caches.ts");
+const {availableWeeklyWeapons,chooseWeeklyReward,getWeeklyChoice,isWeeklySelection,openWeeklyCache,readWeeklyStatus,readWeeklyPinnedProgress,rollWeeklyWeapons,weeklyWeaponPool}=await import("../src/worker/game/weekly-caches.ts");
 hook.deregister();
 
 function database(tracker=true) {
@@ -340,5 +340,25 @@ test("weekly requirements use one in-game raid and dungeon, distinct tooltips us
     {name:"K1 Logistics",category:"solo_ops",difficulties:["Master","Standard"]},
   ]);
   assert.deepEqual(get(s,"pinnacle").inGame[0].eligibleActivities,[{name:"The Warrior",category:"crawl",difficulties:["Master"]}]);
+  sqlite.close();
+});
+
+test("pinned weekly progress agrees with the full status, without reading weapon choices or old receipts",async()=>{
+  const {db,sqlite}=database();
+  await website(db,"raid");games(sqlite,"raid");
+  const full=get(await readWeeklyStatus(db,user,now),"raid");
+  const pin=await readWeeklyPinnedProgress(db,user,"raid",now);
+  assert.deepEqual(pin.website,full.website);assert.deepEqual(pin.inGame,full.inGame);
+  assert.equal(pin.ready,true);assert.equal(pin.opened,false);
+  const receipt=await openWeeklyCache(db,user,week,"raid",now);
+  assert.ok(receipt);
+  // A claimed cache normally needs the entire ownership/catalogue for its
+  // reserved choice. A pinned progress widget must not perform those reads.
+  const prepare=db.prepare;let collectionReads=0;
+  db.prepare=query=>{if(/FROM weapons|FROM player_weapons/.test(query))collectionReads++;return prepare(query);};
+  const opened=await readWeeklyPinnedProgress(db,user,"raid",now);
+  assert.equal(opened.opened,true);assert.equal(opened.choiceRedeemed,false);
+  assert.equal(collectionReads,0);
+  assert.equal("choice" in opened,false);assert.equal("receipt" in opened,false);
   sqlite.close();
 });

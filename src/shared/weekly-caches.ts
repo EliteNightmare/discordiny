@@ -51,6 +51,9 @@ export type WeeklyProgress={
   inGame:{key:string;label:string;required:number;completed:number;eligibleActivities:WeeklyEligibleActivity[]}[];ready:boolean;
   receipt:WeeklyReward|null;choice:WeeklyChoice|null;choiceReceipt:WeeklyChoiceReceipt|null;
 };
+// Lightweight current-week objective snapshot, without expensive reward
+// receipts, pending choices or weapon ownership/catalogue reads.
+export type WeeklyPinnedProgress=Pick<WeeklyProgress,"kind"|"weekStart"|"website"|"inGame"|"ready">&{opened:boolean;choiceRedeemed:boolean};
 export type WeeklyPending={kind:CacheKind;weekStart:number;receipt:WeeklyReward;choice:WeeklyChoice};
 export type WeeklyStatus={weekStart:number;resetAt:number;trackerAvailable:boolean;caches:WeeklyProgress[];pending:WeeklyPending[]};
 export function weeklyRewardRanges(kind:CacheKind) {

@@ -1,5 +1,5 @@
 import {CACHE_KINDS, isCacheKind, type CacheKind} from "../../shared/pinnacle-caches.ts";
-import {WEEK_MS,WEEKLY_ADEPT_CHANCE,WEEKLY_BUNDLES,WEEKLY_DEFINITIONS,WEEKLY_WEAPON_COUNT,WEEKLY_REWARD_MULTIPLIER,weeklyCacheStart,weeklyRewardRanges,type WeeklyBundleKey,type WeeklyChoice,type WeeklyEligibleActivity,type WeeklyChoiceReceipt,type WeeklyProgress,type WeeklyReward,type WeeklyStatus,type WeeklyWeapon} from "../../shared/weekly-caches.ts";
+import {WEEK_MS,WEEKLY_ADEPT_CHANCE,WEEKLY_BUNDLES,WEEKLY_DEFINITIONS,WEEKLY_WEAPON_COUNT,WEEKLY_REWARD_MULTIPLIER,weeklyCacheStart,weeklyRewardRanges,type WeeklyBundleKey,type WeeklyChoice,type WeeklyEligibleActivity,type WeeklyChoiceReceipt,type WeeklyProgress,type WeeklyPinnedProgress,type WeeklyReward,type WeeklyStatus,type WeeklyWeapon} from "../../shared/weekly-caches.ts";
 import {cacheWeaponSources,ensurePinnacleTables} from "./pinnacle-caches.ts";
 import {OWNED_NAME_SQL,sqliteNameKeys} from "./weapon-ownership.ts";
 import {readRuleCatalogue} from "./destiny-rules.ts";
@@ -123,6 +123,16 @@ async function readCollection(db:D1Database,user:number) {
   return {pool:weeklyWeaponPool(catalog.results??[]),owned:(owned.results??[]).map(r=>r.weapon_name)};
 }
 function readReceipt(row:ClaimRow):WeeklyReward {return JSON.parse(row.receipt) as WeeklyReward;}
+export async function readWeeklyPinnedProgress(db:D1Database,user:number,kind:CacheKind,now=Date.now()):Promise<WeeklyPinnedProgress> {
+  await ensureWeekly(db);
+  const weekStart=weeklyCacheStart(now),hasTracker=await trackerAvailable(db);
+  // Claim metadata only; never load weapon choice pools for a pinned widget.
+  const [counts,claim]=await Promise.all([
+    getWeekCounts(db,user,weekStart,hasTracker,true),
+    db.prepare("SELECT choice_token FROM weekly_cache_claims WHERE user_id=? AND week_start=? AND kind=?").bind(user,weekStart,kind).first<{choice_token:string|null}>()
+  ]);
+  return {...progressFromCounts(kind,weekStart,counts),opened:!!claim,choiceRedeemed:!!claim?.choice_token};
+}
 export async function readWeeklyStatus(db:D1Database,user:number,now=Date.now()):Promise<WeeklyStatus> {
   await ensureWeekly(db);
   const weekStart=weeklyCacheStart(now),hasTracker=await trackerAvailable(db);

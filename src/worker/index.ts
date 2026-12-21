@@ -22,6 +22,7 @@ import { readPoolOwnership } from "./game/weapon-ownership";
 import { registerArticleRoutes } from "./articles.routes";
 import { registerAdminAssetRoutes } from "./admin-assets.routes";
 import { registerBetaRoutes } from "./beta.routes";
+import { registerBetaPatchnoteRoutes } from "./beta-patchnotes.routes";
 import { registerAdminManagementRoutes } from "./admin-management.routes";
 import {
   deleteCookie,
@@ -33,7 +34,7 @@ import { CACHE_DEFINITIONS, isCacheKind } from "../shared/pinnacle-caches";
 import { appendCacheClear, claimPinnacleCache, getPinnacleProgress } from "./game/pinnacle-caches";
 import { WEEKLY_DEFINITIONS, weeklyCacheStart } from "../shared/weekly-caches";
 import { DAILY_RESET_SECONDS, dailyResetIndex, dailyResetStartSeconds, secondsUntilDailyReset } from "../shared/daily-reset";
-import { chooseWeeklyReward, isWeeklySelection, openWeeklyCache, readWeeklyStatus } from "./game/weekly-caches";
+import { chooseWeeklyReward, isWeeklySelection, openWeeklyCache, readWeeklyStatus, readWeeklyPinnedProgress } from "./game/weekly-caches";
 import { rollBetaVanguardRewards, betaEndgameCompletionBudget } from "./game/beta-rewards";
 import { activityFeedRows, describeFeedOrigin, recentPaidFeedOrigins } from "./game/activity-feed";
 import { readVaultRecentHistory, recentVaultWeapons, readVaultFavorites } from "./game/vault-recent";
@@ -144,6 +145,7 @@ app.use("/api/*", async (c, next) => {
 });
 
 
+registerBetaPatchnoteRoutes(app,request=>betaPlayerRequests.has(request),request=>betaOwnerRequests.has(request));
 registerTrackerRoutes(app);
 registerTrackerOwnerRoutes(app,request=>betaOwnerRequests.has(request));
 registerTrackerLootRoutes(app,async c=>betaPlayerRequests.get(c.req.raw)??null);
@@ -10176,6 +10178,11 @@ app.get("/api/game/weekly-cache/status", async c => {
   const session=await c.env.DB.prepare("SELECT user_id FROM sessions WHERE id=? AND expires_at>?").bind(sessionId,new Date().toISOString()).first<{user_id:number}>();
   if(!session)return c.json({error:"Not authenticated"},401);
   c.header("Cache-Control","no-store");
+  const pin=c.req.query("pin");
+  if(pin!==undefined){
+    if(!isCacheKind(pin))return c.json({error:"Invalid cache"},400);
+    return c.json(await readWeeklyPinnedProgress(c.env.DB,session.user_id,pin));
+  }
   return c.json(await readWeeklyStatus(c.env.DB,session.user_id));
 });
 app.post("/api/game/weekly-cache/claim", async c => {

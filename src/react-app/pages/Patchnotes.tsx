@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import TopBar from "../components/TopBar";
+import BetaPatchnotes from "./BetaPatchnotes";
 import { markdownToBlocks, parseBlocks, renderBlock, type Block } from "./ArticleBlocks";
 import "./Patchnotes.css";
 
@@ -7,6 +8,9 @@ type Patch = {id:number;slug:string;title:string;subtitle:string;category:string
 const displayDate=(raw:string|null)=>{if(!raw)return "DRAFT";const date=new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(raw)?raw:raw.replace(" ","T")+"Z");return Number.isNaN(date.getTime())?"DATE UNKNOWN":new Intl.DateTimeFormat("en-US",{month:"2-digit",day:"2-digit",year:"numeric",timeZone:"UTC"}).format(date)};
 const blocksOf=(body:string):Block[]=>parseBlocks(body)??markdownToBlocks(body);
 export default function Patchnotes(){
+ return window.location.hostname.startsWith("beta.")?<BetaPatchnotes/>:<PublishedPatchnotes/>;
+}
+function PublishedPatchnotes(){
  const slug=decodeURIComponent(window.location.pathname.match(/^\/patchnotes\/([^/]+)\/?$/)?.[1]??"");
  const [items,setItems]=useState<Patch[]>([]),[current,setCurrent]=useState<Patch|null>(null),[error,setError]=useState(""),[loading,setLoading]=useState(true),[page,setPage]=useState(1);
  const load=useCallback(async()=>{setLoading(true);setError("");try{

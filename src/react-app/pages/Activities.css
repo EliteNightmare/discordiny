@@ -2585,3 +2585,91 @@
 
 /* Deep links from the Guardian dashboard clear the fixed navigation bar. */
 #director-daily-showdown,#director-featured-endgame,#director-featured-raids,#director-featured-dungeons,#director-fishing{scroll-margin-top:100px}
+
+/* A single pinned cache occupies the top of the announcements column. */
+.activities-sidebar{min-width:0;display:flex;flex-direction:column;gap:12px}
+.activity-label-mobile{display:none}
+@media(min-width:1100px){
+  .activities-screen .activities-sidebar{height:var(--global-feed-max-height,auto);min-height:0}
+  .activities-screen .activities-sidebar>.director-pinned-cache{flex:0 0 auto}
+  .activities-screen .activities-sidebar>.global-activity-feed{flex:1 1 0;min-height:80px;height:auto;max-height:none}
+}
+@media(max-width:1099px){
+  .activities-screen .activities-sidebar{display:contents}
+  .activities-screen .director-pinned-cache{order:-1}
+}
+@media(max-width:700px){
+  /* Three compact operation tiles per line, then two featured tiles per
+     endgame category. The existing buttons still start the same activities. */
+  .activities-screen .activities-page{padding:82px 12px 30px 38px}
+  .activities-screen .activities-header{gap:9px;margin-bottom:12px}
+  .activities-screen .activities-header h1{font-size:clamp(1.65rem,6vw,2.4rem)}
+  .activities-screen .activities-header p{margin:4px 0 0;font-size:.73rem}
+  .activities-screen .activities-layout{gap:12px}
+  .activities-screen .director-operation-columns{grid-template-columns:minmax(0,1fr);gap:10px;margin-bottom:14px}
+  .activities-screen .activities-endgame-directory{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:12px}
+  .activities-screen .director-operation-columns .activities-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .activities-screen .activities-endgame-group>.activities-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+  .activities-screen .director-operation-columns .activity-dashboard-card,
+  .activities-screen .activities-endgame-group .activity-dashboard-card{aspect-ratio:1;min-height:0;height:auto;width:100%;padding:6px;gap:4px;box-sizing:border-box;border-radius:6px;grid-column:auto}
+  .activities-screen .director-operation-columns .activity-dashboard-card-top,
+  .activities-screen .activities-endgame-group .activity-dashboard-card-top{gap:2px;align-items:flex-start}
+  .activities-screen .director-operation-columns .activity-dashboard-card-content,
+  .activities-screen .activities-endgame-group .activity-dashboard-card-content{margin:0;min-width:0}
+  .activities-screen .director-operation-columns .activity-dashboard-card h3,
+  .activities-screen .activities-endgame-group .activity-dashboard-card h3{font-size:clamp(.65rem,2.65vw,.88rem);line-height:1.13;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow-wrap:anywhere}
+  .activities-screen .activities-endgame-group .activity-dashboard-card h3{font-size:clamp(.6rem,2.3vw,.78rem);-webkit-line-clamp:3}
+  .activities-screen .director-operation-columns .activity-dashboard-label,
+  .activities-screen .activities-endgame-group .activity-dashboard-label{font-size:.62rem;letter-spacing:0;line-height:1.12;gap:3px;color:#e1e9f2}
+  .activities-screen .activities-endgame-group .activity-dashboard-label{font-size:.56rem}
+  .activity-label-desktop{display:none}
+  .activity-label-mobile{display:inline}
+  .activities-screen .director-operation-columns .activity-dashboard-label-icon,
+  .activities-screen .director-operation-columns .activity-dashboard-destination,
+  .activities-screen .activities-endgame-group .activity-dashboard-destination,
+  .activities-screen .director-operation-columns .activity-card-reward-icons,
+  .activities-screen .activities-endgame-group .activity-card-reward-icons{display:none}
+  .activities-screen .director-operation-columns .activity-dashboard-status{font-size:.52rem;letter-spacing:0;line-height:1.1;margin-top:3px;overflow-wrap:anywhere}
+  .activities-screen .director-playlist-heading,.activities-screen .activities-endgame-group>.activities-section-heading{gap:3px;margin:0 0 4px;min-height:22px}
+  .activities-screen .director-playlist-heading h2{font-size:.92rem}
+  .activities-screen .activities-endgame-group>.activities-section-heading h2{font-size:.8rem}
+  .activities-screen .activities-endgame-group>.activities-section-heading{flex-wrap:wrap}
+  .activities-screen .director-playlist-heading .activities-heading-timer,.activities-screen .activities-endgame-group .activities-heading-timer{font-size:.63rem;gap:3px}
+  .activities-screen .activities-heading-timer .activity-clock{width:11px;height:11px;flex-basis:11px}
+  /* Daily Showdown stays in the header, but uses less vertical space. */
+  .activities-screen .director-header .director-daily-showdown{width:100%;max-width:none}
+  .activities-screen .director-header .director-daily-showdown .activity-dashboard-card{min-height:0;padding:8px;gap:5px;border-radius:6px}
+  .activities-screen .director-daily-showdown .activity-dashboard-card-top{align-items:center;gap:4px}
+  .activities-screen .director-daily-showdown .activity-dashboard-label{font-size:.63rem;letter-spacing:.02em;gap:4px}
+  .activities-screen .director-daily-showdown .activity-dashboard-timer{font-size:.63rem;padding:3px 4px;gap:3px}
+  .activities-screen .director-daily-showdown .activity-dashboard-card-content{margin:0}
+  .activities-screen .director-daily-showdown .activity-dashboard-card h3{font-size:.92rem}
+  .activities-screen .director-daily-showdown .activity-dashboard-destination{display:none}
+  .activities-screen .director-daily-showdown .activity-dashboard-charges{margin-top:4px;gap:4px;flex-wrap:wrap}
+  .activities-screen .director-daily-showdown .activity-dashboard-status{margin:3px 0 0;font-size:.53rem}
+  .activities-screen .director-daily-showdown .daily-rotation-icon{width:12px;height:12px;flex-basis:12px}
+  .activities-screen .director-daily-showdown .activity-card-reward-icons{margin:0;gap:4px}
+  .activities-screen .director-daily-showdown .activity-card-reward-icons .cache-reward-icon{width:15px;height:15px}
+  /* Exploration and Fishing share one compact row; travel/claim stay usable. */
+  .activities-screen .exploration-activity-row{grid-template-columns:minmax(0,1fr) minmax(75px,.37fr);margin:0 0 12px;gap:6px}
+  .activities-screen .exploration-activity-row .exploration-rewards{padding:8px;border-radius:6px}
+  .activities-screen .exploration-rewards-main{flex-direction:column;gap:4px}
+  .activities-screen .exploration-rewards-heading{min-width:0;width:100%}
+  .activities-screen .exploration-rewards-eyebrow{font-size:.56rem;letter-spacing:.06em;margin-bottom:3px}
+  .activities-screen .exploration-title-row{gap:4px;flex-wrap:wrap}
+  .activities-screen .exploration-activity-row .exploration-rewards-heading h2{font-size:.9rem;line-height:1.15}
+  .activities-screen .exploration-rewards-heading p{display:none}
+  .activities-screen .exploration-activity-row .exploration-rewards-time strong{font-size:.88rem}
+  .activities-screen .exploration-rewards-time>span:last-child{font-size:.6rem}
+  .activities-screen .activity-travel-button{font-size:.57rem;padding:5px 6px;min-height:26px;gap:2px}
+  .activities-screen .exploration-progress{margin:5px 0;height:5px}
+  .activities-screen .exploration-rewards-footer{flex-direction:row;align-items:center;gap:4px}
+  .activities-screen .exploration-rewards-status span{font-size:.54rem;letter-spacing:0}
+  .activities-screen .exploration-radar{display:none}
+  .activities-screen .exploration-claim-button{padding:7px 8px;min-height:29px;font-size:.62rem}
+  .activities-screen .fishing-activity-card{min-height:0;height:100%;padding:6px;border-radius:6px}
+  .activities-screen .fishing-activity-card-content{left:6px;right:6px;bottom:25px}
+  .activities-screen .fishing-activity-card-content>strong{font-size:.85rem;letter-spacing:0}
+  .activities-screen .fishing-activity-card-content>small,.activities-screen .fishing-activity-eyebrow{display:none}
+  .activities-screen .fishing-activity-status{right:6px;bottom:8px;font-size:.54rem;letter-spacing:0}
+}

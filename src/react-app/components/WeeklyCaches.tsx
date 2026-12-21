@@ -1,10 +1,11 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
-import {WEEKLY_BUNDLES,WEEKLY_DEFINITIONS,WEEKLY_ADEPT_CHANCE,WEEKLY_WEAPON_COUNT,WEEKLY_REWARD_MULTIPLIER,weeklyRewardRanges,type WeeklyChoice,type WeeklyChoiceReceipt,type WeeklyEligibleActivity,type WeeklyReward,type WeeklyStatus,type WeeklyWeapon} from "../../shared/weekly-caches";
+import {WEEKLY_BUNDLES,WEEKLY_DEFINITIONS,WEEKLY_ADEPT_CHANCE,WEEKLY_WEAPON_COUNT,WEEKLY_REWARD_MULTIPLIER,weeklyRewardRanges,type WeeklyChoice,type WeeklyChoiceReceipt,type WeeklyEligibleActivity,type WeeklyProgress,type WeeklyReward,type WeeklyStatus,type WeeklyWeapon} from "../../shared/weekly-caches";
 import type {CacheKind} from "../../shared/pinnacle-caches";
 import {getUiIcon,getMaterialIcon} from "../lib/uiIcons";
 import {findWeaponIcon,getWeaponImage,fallbackWeaponIconOnError} from "../lib/weaponIcons";
 import DirectorTooltip,{CompletedActivitiesHint,InfoHint} from "./DirectorTooltip";
+import {CachePinButton} from "./PinnedCache";
 import "./WeeklyCaches.css";
 
 type Selection={type:"weapon";name:string}|{type:"bundle";bundle:keyof typeof WEEKLY_BUNDLES}|{type:"random"};
@@ -74,7 +75,7 @@ function RewardPreview({kind}:{kind:CacheKind}){
     </div>
   </section>;
 }
-export default function WeeklyCaches({onClose,onReward}:{onClose:()=>void;onReward:()=>void}){
+export default function WeeklyCaches({onClose,onReward,pinnedKind,onPin,onStatus}:{onClose:()=>void;onReward:()=>void;pinnedKind:CacheKind|null;onPin:(cache:WeeklyProgress)=>void;onStatus:(status:WeeklyStatus)=>void}){
   const dialog=useRef<HTMLDialogElement>(null),refreshGeneration=useRef(0),mounted=useRef(true);
   const [status,setStatus]=useState<WeeklyStatus|null>(null);
   const [busy,setBusy]=useState("");
@@ -98,6 +99,7 @@ export default function WeeklyCaches({onClose,onReward}:{onClose:()=>void;onRewa
     window.addEventListener("discordiny-tracker-loot",onTracker);
     return()=>{mounted.current=false;window.clearInterval(timer);window.removeEventListener("discordiny-tracker-loot",onTracker);};
   },[refresh]);
+  useEffect(()=>{if(status)onStatus(status);},[status,onStatus]);
   async function submit(kind:CacheKind,weekStart:number,selection?:Selection){
     if(busy)return;
     setBusy(kind+weekStart);setError("");
@@ -118,7 +120,7 @@ export default function WeeklyCaches({onClose,onReward}:{onClose:()=>void;onRewa
       {status&&<>
 
         <div className="weekly-caches-grid">{status.caches.map(cache=><article className={`weekly-cache-card cache-${cache.kind}`} key={cache.kind}>
-          <div className="weekly-cache-card-title"><img src={image(cache.kind)} alt=""/><div><h3>{WEEKLY_DEFINITIONS[cache.kind].name}</h3><small>{cache.receipt?cache.choiceReceipt?"REDEEMED":"WEAPON CHOICE AVAILABLE":cache.ready?"READY TO OPEN":"IN PROGRESS"}</small></div></div>
+          <div className="weekly-cache-card-title"><img src={image(cache.kind)} alt=""/><div><h3>{WEEKLY_DEFINITIONS[cache.kind].name}</h3><small>{cache.receipt?cache.choiceReceipt?"REDEEMED":"WEAPON CHOICE AVAILABLE":cache.ready?"READY TO OPEN":"IN PROGRESS"}</small></div><CachePinButton active={pinnedKind===cache.kind} label={WEEKLY_DEFINITIONS[cache.kind].name} onClick={()=>onPin(cache)}/></div>
           {!cache.receipt?<><div className="weekly-objectives"><h4>Discordiny</h4>{cache.website.map(o=><ProgressLine key={o.key+":"+o.count} label={o.label} completed={o.completed} required={o.required} completedActivities={o.completedActivities}/>)}<h4>Destiny 2</h4>{cache.inGame.map(o=><ProgressLine key={o.key} label={o.label} completed={o.completed} required={o.required} eligibleActivities={o.eligibleActivities??[]}/>)}</div>
             <RewardPreview kind={cache.kind}/>
             <button type="button" disabled={!cache.ready||!!busy} onClick={()=>void submit(cache.kind,cache.weekStart)}>{busy===cache.kind+cache.weekStart?"OPENING…":cache.ready?"OPEN WEEKLY CACHE":"COMPLETE OBJECTIVES"}</button></>:

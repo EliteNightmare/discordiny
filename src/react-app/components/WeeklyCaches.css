@@ -115,3 +115,6 @@
 @media(min-width:1050px){.weekly-caches-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:1049px){.weekly-caches-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:680px){.weekly-caches-grid{grid-template-columns:1fr}}
+
+.weekly-cache-card-title{flex-wrap:wrap}
+.weekly-cache-card-title .cache-pin-button{margin-left:auto!important}
