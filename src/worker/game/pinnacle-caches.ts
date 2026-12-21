@@ -24,13 +24,59 @@ export function cacheClearForActivity(objective:CacheObjectiveKey,id:string) {
 export function cacheWeaponSources(kind:CacheKind):string[] {
   return [...new Set(CACHE_DEFINITIONS[kind].objectives.flatMap(o=>Object.values(pools[o.key]).map(a=>a.weapon_source)))];
 }
+// Keep only fully ready, unclaimed historical caches in a small index.
+// The SQL uses the same canonical activity IDs and thresholds as the UI
+// and claim guard, including the distinction between Pinnacle and daily showdowns.
+const sqlLiteral=(s:string)=>"'"+s.replaceAll("'","''")+"'";
+const readinessHaving=CACHE_KINDS.map(kind=>{
+  const thresholds=CACHE_DEFINITIONS[kind].objectives.map(o=>{
+    const ids=Object.keys(pools[o.key]).map(id=>sqlLiteral(storageId(o.key,id)));
+    return `SUM(CASE WHEN p.activity_id IN (${ids.join(",")}) THEN 1 ELSE 0 END)>=${o.required}`;
+  });
+  return "(p.kind="+sqlLiteral(kind)+" AND "+thresholds.join(" AND ")+")";
+}).join(" OR ");
+// Include the definitions in the migration identity, so adding an activity
+// or changing a requirement automatically rebuilds the derived index once.
+const readinessVersion="ready_v1_"+Array.from(readinessHaving).reduce(
+  (hash,ch)=>BigInt.asUintN(64,(hash^BigInt(ch.charCodeAt(0)))*1099511628211n),14695981039346656037n
+).toString(16);
+const pinnacleInitialized=new WeakSet<D1Database>();
 export async function ensurePinnacleTables(db:D1Database) {
+  if(pinnacleInitialized.has(db))return;
+  try{
+    if((await db.prepare("SELECT 1 FROM pinnacle_read_migrations WHERE id=?").bind(readinessVersion).all()).results.length){
+      pinnacleInitialized.add(db);return;
+    }
+  }catch{/* fresh or pre-optimization database */}
   await db.batch([
     db.prepare("CREATE TABLE IF NOT EXISTS pinnacle_clears_reset1 (user_id INTEGER NOT NULL, day INTEGER NOT NULL, kind TEXT NOT NULL, activity_id TEXT NOT NULL, PRIMARY KEY(user_id,day,kind,activity_id))"),
     db.prepare("CREATE TABLE IF NOT EXISTS pinnacle_claims_reset1 (user_id INTEGER NOT NULL, day INTEGER NOT NULL, kind TEXT NOT NULL, token TEXT NOT NULL, PRIMARY KEY(user_id,day,kind))"),
     db.prepare("CREATE TABLE IF NOT EXISTS weekly_cache_clears (user_id INTEGER NOT NULL, week_start INTEGER NOT NULL, kind TEXT NOT NULL, objective TEXT NOT NULL, activity_id TEXT NOT NULL, day INTEGER NOT NULL, PRIMARY KEY(user_id,week_start,kind,objective,activity_id,day))"),
     db.prepare("CREATE TABLE IF NOT EXISTS weekly_cache_runs_v2 (user_id INTEGER NOT NULL, week_start INTEGER NOT NULL, kind TEXT NOT NULL, objective TEXT NOT NULL, activity_id TEXT NOT NULL, clear_count INTEGER NOT NULL, PRIMARY KEY(user_id,week_start,kind,objective,activity_id))"),
+    db.prepare("CREATE TABLE IF NOT EXISTS pinnacle_ready_reset1 (user_id INTEGER NOT NULL, day INTEGER NOT NULL, kind TEXT NOT NULL, PRIMARY KEY(user_id,day,kind)) WITHOUT ROWID"),
+    db.prepare("CREATE TABLE IF NOT EXISTS pinnacle_read_migrations(id TEXT PRIMARY KEY) WITHOUT ROWID"),
+    db.prepare("DELETE FROM pinnacle_ready_reset1 WHERE NOT EXISTS(SELECT 1 FROM pinnacle_read_migrations WHERE id=?)").bind(readinessVersion),
+    db.prepare("DROP TRIGGER IF EXISTS pinnacle_ready_on_clear_v1"),
+    db.prepare(`CREATE TRIGGER IF NOT EXISTS pinnacle_ready_on_clear_v1 AFTER INSERT ON pinnacle_clears_reset1
+      WHEN NOT EXISTS(SELECT 1 FROM pinnacle_ready_reset1 WHERE user_id=NEW.user_id AND day=NEW.day AND kind=NEW.kind)
+       AND NOT EXISTS(SELECT 1 FROM pinnacle_claims_reset1 WHERE user_id=NEW.user_id AND day=NEW.day AND kind=NEW.kind)
+      BEGIN INSERT OR IGNORE INTO pinnacle_ready_reset1
+       SELECT p.user_id,p.day,p.kind FROM pinnacle_clears_reset1 p
+       WHERE p.user_id=NEW.user_id AND p.day=NEW.day AND p.kind=NEW.kind
+       GROUP BY p.user_id,p.day,p.kind HAVING ${readinessHaving}; END`),
+    db.prepare(`CREATE TRIGGER IF NOT EXISTS pinnacle_ready_on_claim_v1 AFTER INSERT ON pinnacle_claims_reset1
+      BEGIN DELETE FROM pinnacle_ready_reset1 WHERE user_id=NEW.user_id AND day=NEW.day AND kind=NEW.kind; END`),
+    // One-time backfill preserves all historical claimable caches. Never
+    // expire earned rewards or repeatedly scan incomplete historical days.
+    db.prepare(`INSERT OR IGNORE INTO pinnacle_ready_reset1
+      SELECT p.user_id,p.day,p.kind FROM pinnacle_clears_reset1 p
+      WHERE NOT EXISTS(SELECT 1 FROM pinnacle_read_migrations WHERE id=?)
+        AND NOT EXISTS(SELECT 1 FROM pinnacle_claims_reset1 c WHERE c.user_id=p.user_id AND c.day=p.day AND c.kind=p.kind)
+      GROUP BY p.user_id,p.day,p.kind HAVING ${readinessHaving}`).bind(readinessVersion),
+    db.prepare("DELETE FROM pinnacle_read_migrations WHERE id<>?").bind(readinessVersion),
+    db.prepare("INSERT OR IGNORE INTO pinnacle_read_migrations VALUES(?)").bind(readinessVersion),
   ]);
+  pinnacleInitialized.add(db);
 }
 // Called only when the server has established successful completion, never from tracker ingestion.
 export async function appendCacheClear(db:D1Database,writes:D1PreparedStatement[],user:number,day:number,objective:WeeklyObjectiveKey,id:string,completedAt=Date.now()) {
@@ -66,7 +112,14 @@ export function buildCacheProgress(rows:CacheClearRow[],day:number):CacheProgres
 }
 export async function getPinnacleProgress(db:D1Database,user:number,day:number) {
   await ensurePinnacleTables(db);
-  const rows=await db.prepare("SELECT p.day,p.kind,p.activity_id, CASE WHEN c.token IS NULL THEN 0 ELSE 1 END AS claimed FROM pinnacle_clears_reset1 p LEFT JOIN pinnacle_claims_reset1 c ON c.user_id=p.user_id AND c.day=p.day AND c.kind=p.kind WHERE p.user_id=? AND (p.day=? OR c.token IS NULL) ORDER BY p.day DESC,p.activity_id").bind(user,day).all<CacheClearRow>();
+  const rows=await db.prepare(`SELECT p.day,p.kind,p.activity_id,CASE WHEN c.token IS NULL THEN 0 ELSE 1 END AS claimed
+    FROM pinnacle_clears_reset1 p LEFT JOIN pinnacle_claims_reset1 c ON c.user_id=p.user_id AND c.day=p.day AND c.kind=p.kind
+    WHERE p.user_id=? AND p.day=?
+    UNION ALL
+    SELECT p.day,p.kind,p.activity_id,0 AS claimed FROM pinnacle_ready_reset1 ready
+    CROSS JOIN pinnacle_clears_reset1 p ON p.user_id=ready.user_id AND p.day=ready.day AND p.kind=ready.kind
+    WHERE ready.user_id=? AND ready.day<?
+    ORDER BY 1 DESC,3`).bind(user,day,user,day).all<CacheClearRow>();
   return buildCacheProgress(rows.results??[],day);
 }
 // Check each objective inside the same atomic batch as the claim and rewards.

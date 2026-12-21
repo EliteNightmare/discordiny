@@ -34,7 +34,9 @@ export function registerTrackerRoutes(app:Hono<{Bindings:Env}>){
     // The local service always gets its normal ingestion acknowledgement.
     // Small background batches simulate newly accepted evidence without
     // affecting tracking if the simulation database or catalogue is unavailable.
-    if(result.accepted.length||c.env.BUNGIE_API_KEY){
+    // Status-only batches do not need to rescan payouts: the minute cron
+    // already handles retries and the previous backlog.
+    if(result.accepted.length){
       try{
         const ctx=c.executionCtx,env=c.env;
         ctx.waitUntil((async()=>{

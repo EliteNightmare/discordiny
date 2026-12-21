@@ -2,6 +2,7 @@ import {CACHE_KINDS, isCacheKind, type CacheKind} from "../../shared/pinnacle-ca
 import {WEEK_MS,WEEKLY_ADEPT_CHANCE,WEEKLY_BUNDLES,WEEKLY_DEFINITIONS,WEEKLY_WEAPON_COUNT,WEEKLY_REWARD_MULTIPLIER,weeklyCacheStart,weeklyRewardRanges,type WeeklyBundleKey,type WeeklyChoice,type WeeklyEligibleActivity,type WeeklyChoiceReceipt,type WeeklyProgress,type WeeklyReward,type WeeklyStatus,type WeeklyWeapon} from "../../shared/weekly-caches.ts";
 import {cacheWeaponSources,ensurePinnacleTables} from "./pinnacle-caches.ts";
 import {OWNED_NAME_SQL,sqliteNameKeys} from "./weapon-ownership.ts";
+import {readRuleCatalogue} from "./destiny-rules.ts";
 import {ACTIVITIES} from "./activities.ts";
 
 type CatalogRow={name:string;source:string;rarity:string|null};
@@ -86,11 +87,14 @@ const websitePools:Record<string,Readonly<Record<string,{name:string}>>>={
 };
 async function configuredActivities(db:D1Database):Promise<WeeklyEligibleActivity[]>{
   if(!await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='d2_grouped_reward_rules'").first())return [];
-  const {results}=await db.prepare("SELECT DISTINCT name,category,difficulty FROM d2_grouped_reward_rules ORDER BY category,name,difficulty").all<{name:string;category:string;difficulty:string}>();
+  const catalogue=await readRuleCatalogue(db);
+  const cmp=(a:string,b:string)=>a<b?-1:a>b?1:0;
+  const results=catalogue.rules.map(r=>({name:r.rule_name,category:r.category,difficulty:r.difficulty}))
+    .sort((a,b)=>cmp(a.category,b.category)||cmp(a.name,b.name)||cmp(a.difficulty,b.difficulty));
   const groups=new Map<string,WeeklyEligibleActivity>();
   for(const row of results??[]){
     const key=JSON.stringify([row.category,row.name]),group=groups.get(key)??{name:row.name,category:row.category,difficulties:[]};
-    group.difficulties.push(row.difficulty);groups.set(key,group);
+    if(!group.difficulties.includes(row.difficulty))group.difficulties.push(row.difficulty);groups.set(key,group);
   }
   return [...groups.values()];
 }

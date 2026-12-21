@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { ACTIVITIES } from "../src/worker/game/activities.ts";
 import { CACHE_DEFINITIONS, CACHE_KINDS, cacheRewardNames, cacheKindFromFeedType } from "../src/shared/pinnacle-caches.ts";
-import { appendCacheClear, buildCacheProgress, cacheClaimInsert, cacheClearForActivity, cacheWeaponSources, getPinnacleProgress, claimPinnacleCache } from "../src/worker/game/pinnacle-caches.ts";
+import { ensurePinnacleTables, appendCacheClear, buildCacheProgress, cacheClaimInsert, cacheClearForActivity, cacheWeaponSources, getPinnacleProgress, claimPinnacleCache } from "../src/worker/game/pinnacle-caches.ts";
 
 function database() {
   const sqlite=new DatabaseSync(":memory:");
@@ -197,4 +197,29 @@ test("Director previews two weapon slots and reveals every awarded weapon",()=>{
   assert.equal(CACHE_DEFINITIONS.vanguard.weaponCount,2);
   assert.equal(CACHE_DEFINITIONS.raid.weaponCount,1);
   assert.equal(CACHE_DEFINITIONS.dungeon.weaponCount,1);
+});
+
+test("historical readiness migration preserves earned caches and skips incomplete days",async()=>{
+ const {db,sqlite}=database();
+ // Emulate pre-index production data, including already-claimed days.
+ sqlite.exec("CREATE TABLE pinnacle_clears_reset1(user_id INTEGER NOT NULL,day INTEGER NOT NULL,kind TEXT NOT NULL,activity_id TEXT NOT NULL,PRIMARY KEY(user_id,day,kind,activity_id)); CREATE TABLE pinnacle_claims_reset1(user_id INTEGER NOT NULL,day INTEGER NOT NULL,kind TEXT NOT NULL,token TEXT NOT NULL,PRIMARY KEY(user_id,day,kind));");
+ const raidIds=ids({...ACTIVITIES.raids,...ACTIVITIES.daily.raids},3);
+ const insert=sqlite.prepare("INSERT INTO pinnacle_clears_reset1 VALUES(?,?,?,?)");
+ for(let d=day-1000;d<day;d++)insert.run(user,d,"raid",raidIds[0]);
+ for(const d of [day-2,day-1])for(const id of raidIds.slice(1))insert.run(user,d,"raid",id);
+ sqlite.prepare("INSERT INTO pinnacle_claims_reset1 VALUES(?,?,?,?)").run(user,day-2,"raid","claimed");
+ insert.run(user,day,"raid",raidIds[0]);
+ await ensurePinnacleTables(db);
+ assert.deepEqual(sqlite.prepare("SELECT day FROM pinnacle_ready_reset1").all().map(r=>r.day),[day-1]);
+ const progress=await getPinnacleProgress(db,user,day);
+ assert.equal(progress.filter(p=>p.day<day).length,1);
+ assert.equal(progress.find(p=>p.day===day-1).ready,true);
+ assert.equal(progress.find(p=>p.kind==="raid"&&p.day===day).completedCount,1);
+ assert.equal(cacheClaimInsert(db,user,day-1,"raid","historical").run().meta.changes,1);
+ assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM pinnacle_ready_reset1").get().n,0);
+ assert.equal((await getPinnacleProgress(db,user,day)).filter(p=>p.day<day).length,0);
+ // A new binding wrapper must not re-run the historical backfill.
+ const wrapper={...db,batch(){throw Error("unexpected migration");}};
+ await ensurePinnacleTables(wrapper);
+ sqlite.close();
 });

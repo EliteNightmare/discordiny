@@ -1,5 +1,5 @@
 import { difficultyForTier,difficultyMatchesTier,normalizedDifficultyLabel } from "../../shared/destiny-tier.ts";
-import { ensureRules,validSignature } from "./destiny-rules";
+import { ensureRules,validSignature,readRuleCatalogue,signatureLookupKey } from "./destiny-rules";
 import { isLinkCategory, LINK_TARGETS } from "./destiny-links";
 
 type TrackerEnv = {
@@ -225,26 +225,26 @@ const targetName=(category:string|null,activityId:string|null)=>
 
 // Find exact activity pairs and related identifiers for unmatched reports. Only
 // the full pair (plus mode) can establish a group for automatic rewards.
-async function candidateRules(db:D1Database,recent:Pick<RecentEvidence,"rule_id"|"reference_hash"|"director_hash"|"mode">[]){
+function candidateRules(catalogue:Awaited<ReturnType<typeof readRuleCatalogue>>,recent:Pick<RecentEvidence,"rule_id"|"reference_hash"|"director_hash"|"mode">[]){
   const wanted=[...new Map(recent.filter(r=>r.rule_id===null)
     .map(r=>[activityKey(r),{reference_hash:r.reference_hash,director_hash:r.director_hash,mode:r.mode}])).values()];
   const matches=new Map<string,{pair:Map<string,Candidate>;related:Map<string,Candidate>}>();
   if(!wanted.length)return matches;
-  // 30 visible reports => at most 90 bound values (below D1's 100 limit).
-  const values=wanted.map(()=>"(?,?,?)").join(",");
-  const {results}=await db.prepare(`WITH wanted(ref,dir,mode) AS (VALUES ${values}), hits AS (
-    SELECT w.ref AS wanted_reference,w.dir AS wanted_director,w.mode AS wanted_mode,
-      s.reference_hash,s.director_hash,s.tier,s.rule_id
-    FROM wanted w JOIN d2_grouped_reward_signatures s ON s.reference_hash=w.ref AND s.mode=w.mode
-    WHERE w.ref NOT IN ('','0')
-    UNION
-    SELECT w.ref,w.dir,w.mode,s.reference_hash,s.director_hash,s.tier,s.rule_id
-    FROM wanted w JOIN d2_grouped_reward_signatures s ON s.director_hash=w.dir AND s.mode=w.mode
-    WHERE w.dir NOT IN ('','0')
-  )
-  SELECT h.*,r.name AS rule_name,r.difficulty,r.category,r.activity_id,r.multiplier,r.rolls,r.fresh AS requires_fresh
-  FROM hits h JOIN d2_grouped_reward_rules r ON r.id=h.rule_id
-  ORDER BY r.name,r.difficulty,h.tier,h.rule_id`).bind(...wanted.flatMap(r=>[r.reference_hash,r.director_hash,r.mode])).all<CandidateHit>();
+  const byRule=new Map(catalogue.rules.map(r=>[r.rule_id,r]));
+  const results:CandidateHit[]=[];
+  for(const w of wanted){
+    // Union by signature identity, just as the old SQL UNION did.
+    const signatures=new Set([
+      ...(catalogue.byReference.get(signatureLookupKey(w.reference_hash,w.mode))??[]),
+      ...(catalogue.byDirector.get(signatureLookupKey(w.director_hash,w.mode))??[]),
+    ]);
+    for(const sig of signatures){
+      const rule=byRule.get(sig.rule_id);if(!rule)continue;
+      results.push({...rule,...sig,wanted_reference:w.reference_hash,wanted_director:w.director_hash,wanted_mode:w.mode});
+    }
+  }
+  const cmp=(a:string,b:string)=>a<b?-1:a>b?1:0;
+  results.sort((a,b)=>cmp(a.rule_name,b.rule_name)||cmp(a.difficulty,b.difficulty)||a.tier-b.tier||cmp(a.rule_id,b.rule_id));
   for(const hit of results){
     const key=activityKey({reference_hash:hit.wanted_reference,director_hash:hit.wanted_director,mode:hit.wanted_mode});
     const group=matches.get(key)??{pair:new Map<string,Candidate>(),related:new Map<string,Candidate>()};
@@ -347,27 +347,18 @@ function lowestConfigured(rules:ConfiguredRule[]){
 // A Customize activity can share its hashes across distinct chosen tiers.
 // Match a PGCR's numeric tier to observed assignments in the same activity
 // group and mode only for tiers outside the confirmed 6–11 mapping.
-async function configuredTiers(db:D1Database,reports:RecentEvidence[]){
-  const wanted=[...new Map(reports.filter(r=>r.rule_id===null&&r.tier!==null&&!difficultyForTier(r.tier))
-    .map(r=>[JSON.stringify([r.mode,r.tier]),[r.mode,r.tier]])).values()];
+function configuredTiers(catalogue:Awaited<ReturnType<typeof readRuleCatalogue>>,reports:RecentEvidence[]){
   const result=new Map<string,Set<string>>();
-  if(!wanted.length)return result;
-  const {results}=await db.prepare(`WITH wanted(mode,tier) AS (VALUES ${wanted.map(()=>"(?,?)").join(",")})
-    SELECT DISTINCT s.rule_id,s.mode,s.tier FROM wanted w JOIN d2_grouped_reward_signatures s ON s.mode=w.mode AND s.tier=w.tier`)
-    .bind(...wanted.flat()).all<{rule_id:string;mode:number;tier:number}>();
-  for(const row of results){
-    const key=JSON.stringify([row.mode,row.tier]);
-    const set=result.get(key)??new Set<string>();set.add(row.rule_id);result.set(key,set);
+  for(const r of reports){
+    if(r.rule_id!==null||r.tier===null||difficultyForTier(r.tier))continue;
+    const key=JSON.stringify([r.mode,r.tier]),ids=catalogue.byModeTier.get(key);
+    if(ids)result.set(key,ids);
   }
   return result;
 }
 
-async function configuredTrackerRules(db:D1Database):Promise<ConfiguredRule[]>{
-  const {results}=await db.prepare(`SELECT r.id AS rule_id,r.name AS rule_name,r.difficulty,r.category,r.activity_id,
-    r.multiplier,r.rolls,r.fresh AS requires_fresh,
-    (SELECT COUNT(*) FROM d2_grouped_reward_signatures s WHERE s.rule_id=r.id) AS signature_count
-    FROM d2_grouped_reward_rules r ORDER BY r.name,r.difficulty,r.id`).all<RuleFields & {signature_count:number}>();
-  return results.map(rule=>({...rule,target_name:targetName(rule.category,rule.activity_id)}));
+function configuredTrackerRules(catalogue:Awaited<ReturnType<typeof readRuleCatalogue>>):ConfiguredRule[]{
+  return catalogue.rules.map(rule=>({...rule,target_name:targetName(rule.category,rule.activity_id)}));
 }
 
 function savedSettingsByName(rules:ConfiguredRule[],recent:Pick<RecentEvidence,"rule_id"|"activity_name">[]){
@@ -457,7 +448,8 @@ export async function resolveRewardMatches(db:D1Database,reports:TierlessReport[
   const matches=new Map<string,RewardMatch|null>();
   const wanted=reports.filter(r=>r.tier===null?hasNameEvidence(r):r.rule_id===null&&!!difficultyForTier(r.tier));
   if(!wanted.length)return matches;
-  const [possible,rules]=await Promise.all([candidateRules(db,wanted),configuredTrackerRules(db)]);
+  const catalogue=await readRuleCatalogue(db);
+  const possible=candidateRules(catalogue,wanted),rules=configuredTrackerRules(catalogue);
   const settings=savedSettingsByName(rules,wanted),groups=new Map<string,ConfiguredRule[]>();
   for(const rule of rules){const key=rewardGroupKey(rule),list=groups.get(key)??[];list.push(rule);groups.set(key,list);}
   for(const r of wanted){
@@ -607,7 +599,8 @@ export async function trackerStatus(env:TrackerEnv,instance?:string){
     ${instance?"WHERE e.instance=?":""}
     ORDER BY e.period DESC,e.received_at DESC,e.instance DESC LIMIT 30`);
   const recent=await (instance?recentQuery.bind(instance):recentQuery).all<RecentEvidence>();
-  const [possible,configuredRules,observedTiers,tierlessRegistered]=await Promise.all([candidateRules(env.DB,recent.results),configuredTrackerRules(env.DB),configuredTiers(env.DB,recent.results),registeredTierless(env.DB,recent.results)]);
+  const [catalogue,tierlessRegistered]=await Promise.all([readRuleCatalogue(env.DB),registeredTierless(env.DB,recent.results)]);
+  const possible=candidateRules(catalogue,recent.results),configuredRules=configuredTrackerRules(catalogue),observedTiers=configuredTiers(catalogue,recent.results);
   const settings=savedSettingsByName(configuredRules,recent.results);
   const byRule=new Map(configuredRules.map(rule=>[rule.rule_id,rule]));
   const groups=new Map<string,ConfiguredRule[]>();

@@ -344,3 +344,36 @@ test("mapped tiers automatically pay saved difficulties, with verified group ide
   assert.equal(new Set([...firstLoot.entries,...remainingLoot.entries].map(e=>e.instance)).size,7);
  }finally{globalThis.fetch=realFetch;sql.close();access.close();}
 });
+
+test("pending payout migration indexes only unpaid completed post-cutoff evidence and updates retry availability atomically",async()=>{
+ const {env,sql,access}=fixture();
+ const a=(await eligibleTrackerAccounts(env))[0];
+ await readPayoutStatus(env);
+ // Recreate the state of a database deployed before the pending queue.
+ for(const row of sql.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'd2_pending_payout_%'").all())sql.exec("DROP TRIGGER "+row.name);
+ sql.exec("DROP TABLE d2_tracker_pending_payouts; DELETE FROM d2_tracker_payout_rollouts WHERE id='pending_queue_v1'");
+ const base={membership:a.membership,version:a.version,character:"55555",period:PAYOUT_CUTOFF,completed:true,fresh:true,
+   reference_hash:"123",director_hash:"456",mode:82,tier:9,display_mode:82,outcome:null,name_hash:"123",activity_name:"Prophecy"};
+ const reports=[{...base,instance:"11111"},{...base,instance:"11112"},{...base,instance:"11113"},{...base,instance:"11114",completed:false},
+   {...base,instance:"11115",period:"2026-12-17T22:59:59.999Z"},{...base,instance:"11116"}];
+ await ingestTracker(env,reports,[]);
+ sql.prepare("INSERT INTO d2_tracker_payouts VALUES(?,?,?,?,?,?,?,?)").run(a.membership,"11111",42,PAYOUT_CUTOFF,"dungeon","{}",PAYOUT_CUTOFF,"paid");
+ sql.prepare("INSERT INTO d2_tracker_payout_attempts VALUES(?,?,?,?,?)").run(a.membership,"11112","no_matching_rule",PAYOUT_CUTOFF,"2099-01-01T00:00:00.000Z");
+ sql.prepare("INSERT INTO d2_tracker_payout_attempts VALUES(?,?,?,?,?)").run(a.membership,"11113","weapon_pool_empty",PAYOUT_CUTOFF,"2099-01-01T00:00:00.000Z");
+ const migrated={...env,DB:adapter(sql)};
+ await readPayoutStatus(migrated);
+ const pending=()=>sql.prepare("SELECT instance,available_at FROM d2_tracker_pending_payouts ORDER BY instance").all().map(x=>({...x}));
+ assert.deepEqual(pending(),[{instance:"11112",available_at:"2099-01-01T00:00:00.000Z"},{instance:"11113",available_at:""},{instance:"11116",available_at:""}]);
+ assert.deepEqual(sql.prepare("SELECT instance FROM d2_tracker_pending_payouts INDEXED BY d2_tracker_pending_due WHERE available_at<=? ORDER BY instance").all(PAYOUT_CUTOFF).map(x=>x.instance),["11113","11116"]);
+ sql.prepare("DELETE FROM d2_tracker_payout_attempts WHERE membership=? AND instance='11112'").run(a.membership);
+ assert.equal(pending()[0].available_at,"");
+ await ingestTracker(migrated,[{...base,instance:"11117"}],[]);
+ assert.equal(pending().at(-1).instance,"11117");
+ sql.prepare("INSERT INTO d2_tracker_payouts VALUES(?,?,?,?,?,?,?,?)").run(a.membership,"11116",42,PAYOUT_CUTOFF,"dungeon","{}",PAYOUT_CUTOFF,"new-paid");
+ assert.equal(pending().some(x=>x.instance==="11116"),false);
+ const wrapper=adapter(sql),prepare=wrapper.prepare;let queueMigrations=0;
+ wrapper.prepare=query=>{if(query.includes("CREATE TABLE IF NOT EXISTS d2_tracker_pending_payouts"))queueMigrations++;return prepare(query);};
+ await readPayoutStatus({...migrated,DB:wrapper});
+ assert.equal(queueMigrations,0);
+ sql.close();access.close();
+});

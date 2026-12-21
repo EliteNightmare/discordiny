@@ -8,7 +8,14 @@ import {ACTIVITIES} from "../src/worker/game/activities.ts";
 import {appendCacheClear,cacheWeaponSources} from "../src/worker/game/pinnacle-caches.ts";
 import {weeklyCacheStart,WEEK_MS,WEEKLY_DEFINITIONS,WEEKLY_BUNDLES,weeklyRewardRanges} from "../src/shared/weekly-caches.ts";
 import {CACHE_DEFINITIONS,CACHE_KINDS,cacheKindFromFeedType,cacheFeedIsWeekly} from "../src/shared/pinnacle-caches.ts";
-import {availableWeeklyWeapons,chooseWeeklyReward,getWeeklyChoice,isWeeklySelection,openWeeklyCache,readWeeklyStatus,rollWeeklyWeapons,weeklyWeaponPool} from "../src/worker/game/weekly-caches.ts";
+import {registerHooks} from "node:module";
+const hook=registerHooks({resolve(specifier,context,next){
+  if(["./activities","./destiny-links","../bungie-detections"].includes(specifier)&&context.parentURL?.includes("/worker/"))return next(specifier+".ts",context);
+  return next(specifier,context);
+}});
+const {ensureRules}=await import("../src/worker/game/destiny-rules.ts");
+const {availableWeeklyWeapons,chooseWeeklyReward,getWeeklyChoice,isWeeklySelection,openWeeklyCache,readWeeklyStatus,rollWeeklyWeapons,weeklyWeaponPool}=await import("../src/worker/game/weekly-caches.ts");
+hook.deregister();
 
 function database(tracker=true) {
   const sqlite=new DatabaseSync(":memory:");
@@ -314,8 +321,8 @@ test("weekly cache popup displays four equal-width columns on desktop and wraps 
 
 test("weekly requirements use one in-game raid and dungeon, distinct tooltips use actual IDs and in-game lists use saved categories",async()=>{
   const {db,sqlite}=database();
-  sqlite.exec("CREATE TABLE d2_grouped_reward_rules(name TEXT,difficulty TEXT,category TEXT)");
-  const rule=sqlite.prepare("INSERT INTO d2_grouped_reward_rules VALUES(?,?,?)");
+  await ensureRules(db);
+  const rule={run(name,difficulty,category){sqlite.prepare("INSERT INTO d2_grouped_reward_rules VALUES(?,?,?,?,NULL,1,1,0,'today')").run(name+difficulty+category,name,difficulty,category);}};
   rule.run("K1 Logistics","Standard","solo_ops");rule.run("K1 Logistics","Master","solo_ops");
   rule.run("The Warrior","Master","crawl");rule.run("A fireteam activity","Expert","fireteam_ops");
   rule.run("A different activity","Master","raid");

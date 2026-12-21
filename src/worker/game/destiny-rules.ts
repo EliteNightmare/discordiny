@@ -25,6 +25,11 @@ export function parseRule(body:unknown):Rule|null{
 const ready=new WeakSet<D1Database>();
 export async function ensureRules(db:D1Database){
   if(ready.has(db))return;
+  try{
+    if(await db.prepare("SELECT 1 FROM d2_rule_catalogue_identity WHERE id=1").first()){
+      ready.add(db);return;
+    }
+  }catch{/* fresh or pre-optimization database */}
   await db.batch([
     db.prepare(`CREATE TABLE IF NOT EXISTS d2_grouped_reward_rules (
       id TEXT PRIMARY KEY,name TEXT NOT NULL,difficulty TEXT NOT NULL,category TEXT NOT NULL,
@@ -44,9 +49,60 @@ export async function ensureRules(db:D1Database){
     ) WITHOUT ROWID`),
     db.prepare("CREATE INDEX IF NOT EXISTS d2_grouped_reward_signature_rule ON d2_grouped_reward_signatures(rule_id)"),
     db.prepare("CREATE INDEX IF NOT EXISTS d2_grouped_reward_signature_director ON d2_grouped_reward_signatures(director_hash,mode)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS d2_grouped_reward_signature_mode_tier ON d2_grouped_reward_signatures(mode,tier,rule_id)")
+    db.prepare("CREATE INDEX IF NOT EXISTS d2_grouped_reward_signature_mode_tier ON d2_grouped_reward_signatures(mode,tier,rule_id)"),
+    // The payout revision is also the read-cache invalidation key. Install
+    // it even before payouts are initialized (and on existing databases).
+    db.prepare("CREATE TABLE IF NOT EXISTS d2_tracker_payout_rule_revision(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL)"),
+    db.prepare("INSERT OR IGNORE INTO d2_tracker_payout_rule_revision VALUES(1,0)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS d2_rule_catalogue_identity(id INTEGER PRIMARY KEY CHECK(id=1),cache_key TEXT NOT NULL)"),
+    db.prepare("INSERT OR IGNORE INTO d2_rule_catalogue_identity VALUES(1,lower(hex(randomblob(16))))"),
+    ...["d2_grouped_reward_rules","d2_grouped_reward_signatures"].flatMap(table=>["INSERT","UPDATE","DELETE"].map(action=>db.prepare(
+      `CREATE TRIGGER IF NOT EXISTS payout_revision_${table}_${action.toLowerCase()} AFTER ${action} ON ${table} BEGIN
+       UPDATE d2_tracker_payout_rule_revision SET revision=revision+1 WHERE id=1; END`
+    )))
   ]);
   ready.add(db);
+}
+export type CatalogueRule={rule_id:string;rule_name:string;difficulty:string;category:string;activity_id:string|null;multiplier:number;rolls:number;requires_fresh:number;signature_count:number};
+type CatalogueSignature=Signature & {rule_id:string};
+type Revision={cache_key:string;revision:number};
+type Catalogue={revision:number;rules: CatalogueRule[];byReference:Map<string,CatalogueSignature[]>;byDirector:Map<string,CatalogueSignature[]>;byModeTier:Map<string,Set<string>>};
+const catalogueCache=new Map<string,Catalogue>();
+const revisionSql="SELECT i.cache_key,r.revision FROM d2_rule_catalogue_identity i JOIN d2_tracker_payout_rule_revision r ON r.id=i.id WHERE i.id=1";
+export const signatureLookupKey=(hash:string,mode:number)=>JSON.stringify([hash,mode]);
+export async function readRuleCatalogue(db:D1Database):Promise<Catalogue>{
+  await ensureRules(db);
+  const current=await db.prepare(revisionSql).first<Revision>();
+  if(!current)throw Error("Activity catalogue revision unavailable");
+  const cached=catalogueCache.get(current.cache_key);
+  if(cached?.revision===current.revision)return cached;
+  // A single atomic read batch prevents caching a mix of two owner edits.
+  const [stamp,ruleRows,signatureRows]=await db.batch([
+    db.prepare(revisionSql),
+    db.prepare("SELECT id AS rule_id,name AS rule_name,difficulty,category,activity_id,multiplier,rolls,fresh AS requires_fresh FROM d2_grouped_reward_rules ORDER BY name,difficulty,id"),
+    db.prepare("SELECT reference_hash,director_hash,mode,tier,rule_id FROM d2_grouped_reward_signatures"),
+  ]);
+  const revision=stamp.results[0] as Revision;
+  if(!revision)throw Error("Activity catalogue revision unavailable");
+  const rules=(ruleRows.results as Omit<CatalogueRule,"signature_count">[]).map(r=>({...r,signature_count:0}));
+  const byRule=new Map(rules.map(r=>[r.rule_id,r]));
+  const byReference=new Map<string,CatalogueSignature[]>(),byDirector=new Map<string,CatalogueSignature[]>(),byModeTier=new Map<string,Set<string>>();
+  const add=(map:Map<string,CatalogueSignature[]>,key:string,s:CatalogueSignature)=>{
+    const rows=map.get(key)??[];rows.push(s);map.set(key,rows);
+  };
+  for(const s of signatureRows.results as CatalogueSignature[]){
+    const rule=byRule.get(s.rule_id);
+    if(rule)rule.signature_count++;
+    if(s.reference_hash&&s.reference_hash!=="0")add(byReference,signatureLookupKey(s.reference_hash,s.mode),s);
+    if(s.director_hash&&s.director_hash!=="0")add(byDirector,signatureLookupKey(s.director_hash,s.mode),s);
+    const key=JSON.stringify([s.mode,s.tier]),ids=byModeTier.get(key)??new Set<string>();ids.add(s.rule_id);byModeTier.set(key,ids);
+  }
+  const catalogue={revision:revision.revision,rules,byReference,byDirector,byModeTier};
+  // Isolates may be reused across database binding wrappers. A per-database
+  // random identity prevents mixing production, Beta, or test catalogues.
+  if(catalogueCache.size>=4&&!catalogueCache.has(revision.cache_key))catalogueCache.delete(catalogueCache.keys().next().value!);
+  catalogueCache.set(revision.cache_key,catalogue);
+  return catalogue;
 }
 export async function readGroupedRules(db:D1Database){
   await ensureRules(db);

@@ -14,13 +14,58 @@ type PayoutEnv=SimulationEnv&{BUNGIE_API_KEY?:string};
 type Settings={enabled:number;updated_at:string};
 type Entry={membership:string;instance:string;period:string;category:string;payload:string;paid_at:string};
 const initialized=new WeakSet<D1Database>();
+// A durable queue excludes already-paid, pre-cutoff and incomplete evidence.
+// A retry availability index also excludes sleeping attempts before joining
+// accounts/rules/ledger tables. The evidence and paid ledger remain the
+// authoritative records, and payout credit still uses its original guards.
+async function ensurePendingPayouts(db:D1Database){
+  const signup=(row:string)=>`INSERT OR IGNORE INTO d2_tracker_pending_payouts(membership,instance,available_at)
+    SELECT ${row}.membership,${row}.instance,COALESCE((SELECT CASE WHEN reason='weapon_pool_empty' THEN '' ELSE retry_after END
+      FROM d2_tracker_payout_attempts WHERE membership=${row}.membership AND instance=${row}.instance),'')
+    WHERE ${row}.completed=1 AND ${row}.period>='${PAYOUT_CUTOFF}'
+      AND NOT EXISTS(SELECT 1 FROM d2_tracker_payouts WHERE membership=${row}.membership AND instance=${row}.instance)`;
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS d2_tracker_pending_payouts (
+      membership TEXT NOT NULL,instance TEXT NOT NULL,available_at TEXT NOT NULL,
+      PRIMARY KEY(membership,instance)) WITHOUT ROWID`),
+    db.prepare("CREATE INDEX IF NOT EXISTS d2_tracker_pending_due ON d2_tracker_pending_payouts(available_at)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS d2_tracker_pending_instance ON d2_tracker_pending_payouts(instance)"),
+    // Weekly in-game progress is a bounded period lookup, not an all-time scan.
+    db.prepare("CREATE INDEX IF NOT EXISTS d2_tracker_payouts_player_period ON d2_tracker_payouts(user_id,period,category)"),
+    db.prepare(`CREATE TRIGGER IF NOT EXISTS d2_pending_payout_receive AFTER INSERT ON d2_external_tracker_evidence
+      BEGIN ${signup("NEW")}; END`),
+    db.prepare(`CREATE TRIGGER IF NOT EXISTS d2_pending_payout_update AFTER UPDATE OF period,completed ON d2_external_tracker_evidence
+      BEGIN DELETE FROM d2_tracker_pending_payouts WHERE membership=OLD.membership AND instance=OLD.instance; ${signup("NEW")}; END`),
+    db.prepare(`CREATE TRIGGER IF NOT EXISTS d2_pending_payout_remove AFTER DELETE ON d2_external_tracker_evidence
+      BEGIN DELETE FROM d2_tracker_pending_payouts WHERE membership=OLD.membership AND instance=OLD.instance; END`),
+    db.prepare(`CREATE TRIGGER IF NOT EXISTS d2_pending_payout_paid AFTER INSERT ON d2_tracker_payouts
+      BEGIN DELETE FROM d2_tracker_pending_payouts WHERE membership=NEW.membership AND instance=NEW.instance; END`),
+    ...["INSERT","UPDATE"].map(action=>db.prepare(`CREATE TRIGGER IF NOT EXISTS d2_pending_payout_retry_${action.toLowerCase()} AFTER ${action} ON d2_tracker_payout_attempts
+      BEGIN UPDATE d2_tracker_pending_payouts SET available_at=CASE WHEN NEW.reason='weapon_pool_empty' THEN '' ELSE NEW.retry_after END
+        WHERE membership=NEW.membership AND instance=NEW.instance; END`)),
+    db.prepare(`CREATE TRIGGER IF NOT EXISTS d2_pending_payout_retry_delete AFTER DELETE ON d2_tracker_payout_attempts
+      BEGIN UPDATE d2_tracker_pending_payouts SET available_at='' WHERE membership=OLD.membership AND instance=OLD.instance; END`),
+    // Install triggers and backfill under the same transaction. The rollout
+    // marker prevents this scan from recurring on new isolates or deploys.
+    db.prepare(`INSERT OR IGNORE INTO d2_tracker_pending_payouts(membership,instance,available_at)
+      SELECT e.membership,e.instance,CASE WHEN t.reason='weapon_pool_empty' THEN '' ELSE COALESCE(t.retry_after,'') END
+      FROM d2_external_tracker_evidence e LEFT JOIN d2_tracker_payout_attempts t ON t.membership=e.membership AND t.instance=e.instance
+      WHERE NOT EXISTS(SELECT 1 FROM d2_tracker_payout_rollouts WHERE id='pending_queue_v1')
+        AND e.completed=1 AND e.period>=? AND NOT EXISTS(SELECT 1 FROM d2_tracker_payouts p WHERE p.membership=e.membership AND p.instance=e.instance)`).bind(PAYOUT_CUTOFF),
+    db.prepare("INSERT OR IGNORE INTO d2_tracker_payout_rollouts VALUES('pending_queue_v1',CURRENT_TIMESTAMP)"),
+  ]);
+}
 async function ensurePayouts(db:D1Database){
   if(initialized.has(db))return;
+  let existing=false;
   try{
-    if(await db.prepare("SELECT 1 FROM d2_tracker_payout_rollouts WHERE id='all_non_exploration_v1'").first()){
+    if(await db.prepare("SELECT 1 FROM d2_tracker_payout_rollouts WHERE id='pending_queue_v1'").first()){
       initialized.add(db);return;
     }
-  }catch{/* fresh database: migration below */}
+    existing=!!await db.prepare("SELECT 1 FROM d2_tracker_payout_rollouts WHERE id='all_non_exploration_v1'").first();
+  }
+  catch{/* fresh database: migration below */}
+  if(existing){await ensurePendingPayouts(db);initialized.add(db);return;}
   await ensureRules(db);await ensureTrackerTables(db);
   const writes=[
     db.prepare("CREATE TABLE IF NOT EXISTS d2_tracker_payout_settings(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL)"),
@@ -34,20 +79,12 @@ async function ensurePayouts(db:D1Database){
     db.prepare("CREATE INDEX IF NOT EXISTS d2_tracker_payouts_recent ON d2_tracker_payouts(paid_at DESC)"),
     db.prepare(`CREATE TABLE IF NOT EXISTS d2_tracker_payout_attempts(membership TEXT NOT NULL,instance TEXT NOT NULL,
       reason TEXT NOT NULL,attempted_at TEXT NOT NULL,retry_after TEXT NOT NULL,PRIMARY KEY(membership,instance)) WITHOUT ROWID`),
-    db.prepare("CREATE TABLE IF NOT EXISTS d2_tracker_payout_rule_revision(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL)"),
-    db.prepare("INSERT OR IGNORE INTO d2_tracker_payout_rule_revision VALUES(1,0)"),
     db.prepare("CREATE TABLE IF NOT EXISTS d2_tracker_payout_rollouts(id TEXT PRIMARY KEY,applied_at TEXT NOT NULL)"),
     db.prepare("CREATE INDEX IF NOT EXISTS d2_tracker_payouts_player ON d2_tracker_payouts(user_id,paid_at,claim_id)"),
     db.prepare(`CREATE TABLE IF NOT EXISTS d2_tracker_loot_delivery(
       claim_id TEXT PRIMARY KEY,lease TEXT NOT NULL,lease_until TEXT NOT NULL,acknowledged_at TEXT) WITHOUT ROWID`),
     db.prepare("CREATE INDEX IF NOT EXISTS d2_tracker_loot_lease ON d2_tracker_loot_delivery(lease)"),
   ];
-  // Any rule/signature change invalidates a prepared claim, including edits
-  // affecting which tierless rule is the unique lowest difficulty.
-  for(const table of ["d2_grouped_reward_rules","d2_grouped_reward_signatures"])for(const action of ["INSERT","UPDATE","DELETE"]){
-    writes.push(db.prepare(`CREATE TRIGGER IF NOT EXISTS payout_revision_${table}_${action.toLowerCase()} AFTER ${action} ON ${table} BEGIN
-      UPDATE d2_tracker_payout_rule_revision SET revision=revision+1 WHERE id=1; END`));
-  }
   // Owner-approved one-time Beta rollout. All current and future eligible
   // enrollments are included; Exploration is not a link category. Subsequent
   // owner changes (including the emergency stop) survive every redeploy.
@@ -58,7 +95,7 @@ async function ensurePayouts(db:D1Database){
     SELECT ?,1 WHERE ${pending} ON CONFLICT(category) DO UPDATE SET enabled=1`).bind(category,rollout));
   writes.push(db.prepare("UPDATE d2_tracker_payout_accounts SET enabled=1 WHERE "+pending).bind(rollout));
   writes.push(db.prepare("INSERT OR IGNORE INTO d2_tracker_payout_rollouts VALUES(?,CURRENT_TIMESTAMP)").bind(rollout));
-  await db.batch(writes);initialized.add(db);
+  await db.batch(writes);await ensurePendingPayouts(db);initialized.add(db);
 }
 async function settings(db:D1Database){return db.prepare("SELECT enabled,updated_at FROM d2_tracker_payout_settings WHERE id=1").first<Settings>();}
 export async function readPayoutStatus(env:PayoutEnv){
@@ -264,7 +301,8 @@ export async function processTrackerPayouts(env:PayoutEnv,instance?:string,limit
   const enabled=new Set(categories.results.map(c=>c.category));
   if(!enabled.size||!versions.size)return {processed:0,paid:0,enabled:true};
   const rows=await db.prepare(`SELECT e.*,r.id AS rule_id,r.name AS rule_name,r.difficulty,r.category,r.activity_id,
-    r.multiplier,r.rolls,r.fresh AS requires_fresh FROM d2_external_tracker_evidence e
+    r.multiplier,r.rolls,r.fresh AS requires_fresh FROM d2_tracker_pending_payouts q INDEXED BY ${instance?"d2_tracker_pending_instance":"d2_tracker_pending_due"}
+    CROSS JOIN d2_external_tracker_evidence e ON e.membership=q.membership AND e.instance=q.instance
     LEFT JOIN d2_tracker_payout_accounts w ON w.membership=e.membership AND w.version=e.version
     JOIN d2_external_tracker_accounts a ON a.membership=e.membership AND a.version=e.version
     LEFT JOIN d2_grouped_reward_signatures s ON s.reference_hash=e.reference_hash AND s.director_hash=e.director_hash AND s.mode=e.mode AND s.tier=e.tier
@@ -273,7 +311,7 @@ export async function processTrackerPayouts(env:PayoutEnv,instance?:string,limit
     WHERE e.period>=? AND e.completed=1 AND COALESCE(w.enabled,1)=1
       AND NOT EXISTS(SELECT 1 FROM d2_tracker_payouts p WHERE p.membership=e.membership AND p.instance=e.instance)
       AND (r.category IS NULL OR r.category IN (SELECT category FROM d2_tracker_payout_categories WHERE enabled=1))
-      AND ${instance?"e.instance=?":"(t.retry_after IS NULL OR t.retry_after<=? OR t.reason='weapon_pool_empty')"}
+      AND ${instance?"q.instance=?":"q.available_at<=?"}
       ORDER BY CASE WHEN t.attempted_at IS NULL THEN 0 ELSE 1 END,t.retry_after,e.period ASC,e.instance ASC LIMIT ?`)
     .bind(PAYOUT_CUTOFF,instance??new Date().toISOString(),Math.min(5,Math.max(1,limit))).all<Report>();
   let paid=0;

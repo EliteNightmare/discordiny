@@ -7,7 +7,7 @@ const hooks=registerHooks({resolve(specifier,context,next){
   return next(specifier,context);
 }});
 const {trackerAuthorized,eligibleTrackerAccounts,parseEvidence,parseSync,ingestTracker,trackerStatus,recordTrackerContact,readTrackerContact,trackerHeartbeat}=await import("../src/worker/game/external-tracker.ts");
-const {ensureRules}=await import("../src/worker/game/destiny-rules.ts");
+const {ensureRules,readRuleCatalogue}=await import("../src/worker/game/destiny-rules.ts");
 hooks.deregister();
 function adapter(sql){
   return {prepare(query){return {args:[],bind(...args){this.args=args;return this;},
@@ -642,4 +642,30 @@ test("tracker connectivity uses aggregate server timestamps and cannot change pa
  assert.equal(await trackerHeartbeat(env),false);
  assert.deepEqual(await readTrackerContact(env.DB),previous);
  sql.close();access.close();
+});
+
+test("catalogue reads once per database revision, including different binding wrappers and owner edits",async()=>{
+ const {env,sql,access}=fixture();
+ await ensureRules(env.DB);
+ sql.exec("INSERT INTO d2_grouped_reward_rules VALUES('rule','Garden','Master','raid','garden',2,2,1,'today')");
+ sql.exec("INSERT INTO d2_grouped_reward_signatures VALUES('123','456',4,9,'rule')");
+ const first=await readRuleCatalogue(env.DB);
+ assert.equal(first.rules[0].signature_count,1);
+ let fullReads=0;
+ const wrapper=adapter(sql),prepare=wrapper.prepare;
+ wrapper.prepare=function(query){if(query.includes("FROM d2_grouped_reward_rules ORDER BY")||query==="SELECT reference_hash,director_hash,mode,tier,rule_id FROM d2_grouped_reward_signatures")fullReads++;return prepare.call(this,query);};
+ for(let i=0;i<20;i++)assert.equal(await readRuleCatalogue(wrapper),first);
+ assert.equal(fullReads,0);
+ sql.exec("UPDATE d2_grouped_reward_rules SET multiplier=7 WHERE id='rule'");
+ const second=await readRuleCatalogue(wrapper);
+ assert.equal(second.rules[0].multiplier,7);
+ assert.notEqual(second,first);assert.equal(fullReads,2);
+ sql.exec("DELETE FROM d2_grouped_reward_signatures WHERE rule_id='rule'");
+ const third=await readRuleCatalogue(wrapper);
+ assert.equal(third.rules[0].signature_count,0);
+ assert.equal(third.byReference.size,0);
+ assert.equal(fullReads,4);
+ const other=fixture();await ensureRules(other.env.DB);
+ assert.equal((await readRuleCatalogue(other.env.DB)).rules.length,0);
+ sql.close();access.close();other.sql.close();other.access.close();
 });
