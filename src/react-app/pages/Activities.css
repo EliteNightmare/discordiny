@@ -2575,9 +2575,16 @@
 .director-tracker-warning{margin:22px 0 0!important}
 @media(min-width:1100px){
  .activities-screen .activities-layout{grid-template-columns:minmax(0,1fr) var(--director-sidebar-width);gap:var(--director-column-gap)}
- .activities-screen .global-activity-feed{height:var(--global-feed-max-height,0px);max-height:var(--global-feed-max-height,0px);overflow:hidden;border-top:0;border-left:1px solid #ffffff19}
- .activities-screen .global-activity-feed-inner{position:relative;top:auto;height:100%;max-height:100%;min-height:0;padding:4px 0 12px 20px;overflow:hidden}
- .activities-screen .global-activity-feed-events{max-height:calc(100% - 64px);overflow:hidden}
+ /* Eliminate the trailing section margin so the feed ends at the buttons. */
+ .activities-screen .activities-main>.activities-endgame-directory,
+ .activities-screen .activities-main>.activities-destination-section{margin-bottom:0}
+ /* The header owns the pinned cache; the feed gets the entire activity row.
+    Size containment prevents long announcements from enlarging that row. */
+ .activities-screen .activities-sidebar{align-self:stretch;contain:size;min-height:0}
+ .activities-screen .global-activity-feed{flex:1 1 0;align-self:stretch;height:auto;max-height:none;min-height:0;overflow:hidden;border-top:0;border-left:1px solid #ffffff19}
+ .activities-screen .global-activity-feed-inner{position:relative;top:auto;display:flex;flex-direction:column;height:100%;max-height:100%;min-height:0;padding:4px 0 0 20px;overflow:hidden}
+ .activities-screen .global-activity-feed-heading{flex:0 0 auto}
+ .activities-screen .global-activity-feed .global-activity-feed-inner .global-activity-feed-events{flex:1 1 auto;min-height:0;max-height:none;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;scrollbar-width:thin}
 }
 @media(max-width:1099px){.activities-screen .activities-layout{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:700px){.activities-screen .activities-page{padding-inline:40px}.activities-screen .activity-dashboard-card{padding:10px;min-height:104px}}
@@ -2586,17 +2593,18 @@
 /* Deep links from the Guardian dashboard clear the fixed navigation bar. */
 #director-daily-showdown,#director-featured-endgame,#director-featured-raids,#director-featured-dungeons,#director-fishing{scroll-margin-top:100px}
 
-/* A single pinned cache occupies the top of the announcements column. */
-.activities-sidebar{min-width:0;display:flex;flex-direction:column;gap:12px}
+/* Keep the pinned objectives in their own header cell, not inside the
+   announcement panel. The two right edges align on desktop. */
+.activities-sidebar{min-width:0;display:flex;flex-direction:column}
 .activity-label-mobile{display:none}
+.activities-screen .director-header>.director-pinned-cache{grid-column:3;justify-self:end;align-self:end;width:var(--director-sidebar-width);box-sizing:border-box}
 @media(min-width:1100px){
-  .activities-screen .activities-sidebar{height:var(--global-feed-max-height,auto);min-height:0}
-  .activities-screen .activities-sidebar>.director-pinned-cache{flex:0 0 auto}
-  .activities-screen .activities-sidebar>.global-activity-feed{flex:1 1 0;min-height:80px;height:auto;max-height:none}
+ .activities-screen .director-header:has(>.director-pinned-cache){grid-template-columns:minmax(var(--director-sidebar-width),1fr) minmax(0,520px) minmax(var(--director-sidebar-width),1fr);gap:var(--director-column-gap)}
 }
 @media(max-width:1099px){
-  .activities-screen .activities-sidebar{display:contents}
-  .activities-screen .director-pinned-cache{order:-1}
+ .activities-screen .director-header>.director-pinned-cache{grid-column:1/-1;width:min(100%,520px);justify-self:center}
+ .activities-screen .activities-sidebar{display:contents}
+ .activities-screen .global-activity-feed{height:auto;max-height:none}
 }
 @media(max-width:700px){
   /* Three compact operation tiles per line, then two featured tiles per

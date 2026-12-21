@@ -1045,17 +1045,6 @@ export default function Activities() {
   const feedRefreshingRef =
     useRef(false);
 
-  const activitiesMainRef =
-    useRef<HTMLDivElement | null>(
-      null,
-    );
-
-
-  const globalFeedRef =
-    useRef<HTMLElement | null>(
-      null,
-    );
-
   const loadedAtRef =
     useRef(
       Date.now(),
@@ -1237,39 +1226,6 @@ export default function Activities() {
     const clockInterval = window.setInterval(() => setFeedClock(Date.now()), 30000);
     return () => { stop(); window.clearInterval(clockInterval); };
   }, [loadGlobalActivityFeed]);
-
-  useEffect(() => {
-    const main =
-      activitiesMainRef.current;
-
-    const feed =
-      globalFeedRef.current;
-
-    if (
-      !main ||
-      !feed
-    ) {
-      return;
-    }
-
-    const syncLayout = () => {
-      // The pinned panel and announcements share the activity-column height.
-      const height = Math.max(0, Math.floor(main.getBoundingClientRect().height));
-      feed.style.setProperty("--global-feed-max-height", `${height}px`);
-    };
-
-    syncLayout();
-    const observer = new ResizeObserver(syncLayout);
-    observer.observe(main);
-    window.addEventListener("resize", syncLayout);
-
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", syncLayout);
-    };
-  }, [data]);
-
-
 
   useEffect(() => {
     function handleOutsideClick(
@@ -1922,6 +1878,11 @@ export default function Activities() {
                 {data.canManageDestinyLinks && destinyManagerOpen && <DestinyActivityManager onClose={()=>setDestinyManagerOpen(false)}/>}
                 </div>
                 {dailyShowdownCard}
+              {cachePin&&data.pinnacleCaches&&<PinnedCache pin={cachePin}
+                daily={cachePin.period==="daily"?pinnedDailyProgress(data.pinnacleCaches,cachePin):undefined}
+                weekly={pinnedWeekly?.kind===weeklyPinKind?pinnedWeekly:undefined}
+                error={pinError} onUnpin={()=>setCachePin(null)}
+                onOpen={()=>{setDirectorDrawer("caches");if(cachePin.period==="weekly")setWeeklyOpen(true);else{const cache=pinnedDailyProgress(data.pinnacleCaches!,cachePin);if(cache)setCacheDays(previous=>({...previous,[cache.kind]:cache.day}));}}}/>}
               </header>
                 <DirectorDrawerRail active={directorDrawer} available={[...(data.endgameDirectory?["endgame" as const]:[]),...(data.pinnacleCaches?["caches" as const]:[])]} onToggle={kind=>setDirectorDrawer(current=>current===kind?null:kind)}/>
                 {data.pinnacleCaches && <DirectorDrawer kind="caches" id="director-cache-drawer" label="Caches" open={directorDrawer==="caches"}>
@@ -1959,12 +1920,7 @@ export default function Activities() {
             {data.endgameDirectory&&<DirectorDrawer kind="endgame" id="director-endgame-drawer" label="Endgame" open={directorDrawer==="endgame"}><h2>Active Endgame</h2><div className="director-active-grid">{endgameSlots.map((activity,index)=><div className="director-active-slot" key={index}><small>{index<2?"RAID":"DUNGEON"} SLOT {index%2+1}</small>{activity?<EndgameSlotRunner key={activity.id} featured={!!data.featuredEndgame?.[index<2?"raids":"dungeons"].some(a=>a.id===activity.id)} activity={activity} backgroundImage={getActivityBanner(activity)} onClose={()=>setEndgameSlots(current=>current.map((a,i)=>i===index?null:a))} onEncounterLoot={materials=>setEncounterDrops(current=>[...current,{id:++lootDropCounter.current,loot:{weapons:[],materials,xp:0,source:activity.name}}])} onFinished={loot=>{const id=++lootDropCounter.current;setEncounterDrops(current=>[...current,{id,loot:{...loot,source:activity.name}}]);invalidateProfileSnapshot();void loadActivities();window.setTimeout(()=>void loadActivities(),1200);void loadGlobalActivityFeed();}}/>:<button type="button" className="director-empty-slot" aria-label={`Select ${index<2?"raid":"dungeon"} for slot ${index%2+1}`} onClick={()=>{directorySlot.current=index;setDirectoryKind(index<2?"raids":"dungeons");}}><span aria-hidden="true">+</span><strong>{index<2?"Select raid":"Select dungeon"}</strong></button>}</div>)}</div></DirectorDrawer>}
           <div className="activities-layout">
 
-            <div
-              className="activities-main"
-              ref={
-                activitiesMainRef
-              }
-            >
+            <div className="activities-main">
 
 
 
@@ -2528,12 +2484,7 @@ export default function Activities() {
               )}
             </div>
 
-            <aside ref={globalFeedRef} className="activities-sidebar" aria-label="Director sidebar">
-              {cachePin&&data.pinnacleCaches&&<PinnedCache pin={cachePin}
-                daily={cachePin.period==="daily"?pinnedDailyProgress(data.pinnacleCaches,cachePin):undefined}
-                weekly={pinnedWeekly?.kind===weeklyPinKind?pinnedWeekly:undefined}
-                error={pinError} onUnpin={()=>setCachePin(null)}
-                onOpen={()=>{setDirectorDrawer("caches");if(cachePin.period==="weekly")setWeeklyOpen(true);else{const cache=pinnedDailyProgress(data.pinnacleCaches!,cachePin);if(cache)setCacheDays(previous=>({...previous,[cache.kind]:cache.day}));}}}/>}
+            <aside className="activities-sidebar" aria-label="Director sidebar">
               <section className="global-activity-feed" aria-label="Global announcements">
               <div className="global-activity-feed-inner">
                 <div className="global-activity-feed-heading">

@@ -89,7 +89,7 @@ test("Director restores a wide main grid and overlays mounted slots and caches",
   assert.match(source,/className=\{`director-drawer-chevron\$\{open\?" points-left":""\}\x60\}/);
   assert.match(css,/\.director-drawer-chevron.points-left\{transform:translateX\(2px\) rotate\(-135deg\)\}/);
   assert.match(source,/<\/aside>\s*<\/div>\s*\{data.pinnacleCaches&&<TrackerHealthNotice/);
-  assert.match(source,/Math\.floor\(main\.getBoundingClientRect\(\)\.height\)/);
+  assert.match(css,/activities-sidebar\{align-self:stretch;contain:size;min-height:0\}/);
 });
 
 test("endgame slots advance only on a server-confirmed encounter boundary",()=>{
