@@ -31,18 +31,18 @@ test("Director, Home and Vault views no longer import local root general PNG fil
   assert.doesNotMatch(director,/lucentfireteam\.png/);
 });
 
-test("Director restores full-height cache content while reducing desktop slot widths",()=>{
+test("Director shows compact unique progress tooltips instead of listing activity names",()=>{
   const code=readFileSync(new URL("../src/react-app/pages/Activities.tsx",import.meta.url),"utf8");
   const header=code.slice(code.indexOf('<header className="activities-header director-header">'),code.indexOf("</header>",code.indexOf('<header className="activities-header director-header">')));
   assert.match(header,/DAILY PINNACLE/);
-  assert.match(header,/objective\.completed\.slice\(0,objective\.required\)\.map/);
-  assert.match(header,/Complete \{objective\.required-objective\.completed\.length\} different/);
+  assert.match(header,/CompletedActivitiesHint key=\{objective.key\} names=\{objective.completed.map/);
+  assert.doesNotMatch(header,/objective\.completed\.slice\(0,objective\.required\)\.map/);
   assert.match(header,/director-cache-segments/);
   assert.match(header,/\/api\/game\/pinnacle\/claim/);
   assert.match(header,/director-weekly-caches/);
   assert.doesNotMatch(header,/director-cache-progress-details/);
   const css=readFileSync(new URL("../src/react-app/pages/Activities.css",import.meta.url),"utf8");
-  assert.match(css,/grid-template-columns:repeat\(4,minmax\(0,\.7fr\)\) minmax\(0,\.8fr\)/);
+  assert.match(css,/grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
   assert.match(css,/\.director-header \.director-cache-icon\{width:52px;height:52px;flex-shrink:0\}/);
   assert.match(css,/\.director-header \.director-cache-card\{display:flex;flex-direction:column;padding:7px;min-width:0;gap:5px\}/);
 });

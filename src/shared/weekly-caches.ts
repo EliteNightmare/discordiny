@@ -16,11 +16,11 @@ export const WEEKLY_DEFINITIONS:Record<CacheKind,WeeklyDefinition>={
   raid:{name:"Weekly Raid Cache",icon:"RaidCacheBundle.png",website:[
     {key:"raid",label:"Raid clears",required:15,count:"total"},
     {key:"raid",label:"Different raids",required:5,count:"unique"},
-  ],game:[{key:"raid",categories:["raid"],label:"Destiny 2 raid clears",required:3}]},
+  ],game:[{key:"raid",categories:["raid"],label:"Destiny 2 raid clear",required:1}]},
   dungeon:{name:"Weekly Dungeon Cache",icon:"DungeonCacheBundle.png",website:[
     {key:"dungeon",label:"Dungeon clears",required:25,count:"total"},
     {key:"dungeon",label:"Different dungeons",required:7,count:"unique"},
-  ],game:[{key:"dungeon",categories:["dungeon"],label:"Destiny 2 dungeon clears",required:3}]},
+  ],game:[{key:"dungeon",categories:["dungeon"],label:"Destiny 2 dungeon clear",required:1}]},
   vanguard:{name:"Weekly Vanguard Cache",icon:"VanguardCacheBundle.png",website:[
     {key:"solo_ops",label:"Solo Ops clears",required:10,count:"total"},
     {key:"fireteam_ops",label:"Fireteam Ops clears",required:15,count:"total"},
@@ -47,9 +47,10 @@ export type WeeklyWeapon={name:string;source:string;adept:boolean};
 export type WeeklyReward={rewards:Record<string,number>;xp:number;weapons:WeeklyWeapon[]};
 export type WeeklyChoice={mode:"adept"|"regular"|"bundle";weapons:WeeklyWeapon[];randomAvailable:boolean};
 export type WeeklyChoiceReceipt={label:string;rewards:Record<string,number>;weapons:WeeklyWeapon[]};
+export type WeeklyEligibleActivity={name:string;category:string;difficulties:string[]};
 export type WeeklyProgress={
-  kind:CacheKind;weekStart:number;website:{key:WeeklyObjectiveKey;count:"total"|"unique";label:string;required:number;completed:number}[];
-  inGame:{key:string;label:string;required:number;completed:number}[];ready:boolean;
+  kind:CacheKind;weekStart:number;website:{key:WeeklyObjectiveKey;count:"total"|"unique";label:string;required:number;completed:number;completedActivities?:string[]}[];
+  inGame:{key:string;label:string;required:number;completed:number;eligibleActivities:WeeklyEligibleActivity[]}[];ready:boolean;
   receipt:WeeklyReward|null;choice:WeeklyChoice|null;choiceReceipt:WeeklyChoiceReceipt|null;
 };
 export type WeeklyPending={kind:CacheKind;weekStart:number;receipt:WeeklyReward;choice:WeeklyChoice};

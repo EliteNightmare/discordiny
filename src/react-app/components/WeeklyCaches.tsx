@@ -1,10 +1,11 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
-import {WEEKLY_BUNDLES,WEEKLY_DEFINITIONS,WEEKLY_ADEPT_CHANCE,WEEKLY_WEAPON_COUNT,weeklyRewardRanges,type WeeklyChoice,type WeeklyChoiceReceipt,type WeeklyReward,type WeeklyStatus,type WeeklyWeapon} from "../../shared/weekly-caches";
+import {WEEKLY_BUNDLES,WEEKLY_DEFINITIONS,WEEKLY_ADEPT_CHANCE,WEEKLY_WEAPON_COUNT,WEEKLY_REWARD_MULTIPLIER,weeklyRewardRanges,type WeeklyChoice,type WeeklyChoiceReceipt,type WeeklyEligibleActivity,type WeeklyReward,type WeeklyStatus,type WeeklyWeapon} from "../../shared/weekly-caches";
 import type {CacheKind} from "../../shared/pinnacle-caches";
 import {getUiIcon,getMaterialIcon} from "../lib/uiIcons";
 import {findWeaponIcon,getWeaponImage,fallbackWeaponIconOnError} from "../lib/weaponIcons";
-import TrackerHealthNotice from "./TrackerHealthNotice";
+import DirectorTooltip,{CompletedActivitiesHint,InfoHint} from "./DirectorTooltip";
+import {DESTINY_LINK_LABELS,type LinkCategory} from "../../shared/destiny-link-categories";
 import "./WeeklyCaches.css";
 
 type Selection={type:"weapon";name:string}|{type:"bundle";bundle:keyof typeof WEEKLY_BUNDLES}|{type:"random"};
@@ -13,7 +14,7 @@ const image=(kind:CacheKind)=>"/api/game/cache/icon?kind="+kind+"&weekly=1";
 const date=(n:number)=>new Date(n).toISOString().slice(0,10);
 function Asset({name}:{name:string}){
   const src=name==="XP"?getUiIcon("progression/xp.png"):name==="Weapon"?getUiIcon("general/weapon.png"):getMaterialIcon(name);
-  return src?<img src={src} className="weekly-reward-icon" alt="" />:null;
+  return src?<img src={src} className={"weekly-reward-icon"+(name==="Weapon"?" weekly-weapon-symbol":"")} alt={name} />:null;
 }
 function Weapon({weapon}:{weapon:WeeklyWeapon}){
   const src=findWeaponIcon(weapon.source,weapon.name)??getWeaponImage(weapon.name);
@@ -56,17 +57,22 @@ function ChoicePanel({choice,kind,busy,onChoose}:{choice:WeeklyChoice;kind:Cache
     <button type="button" disabled={busy||!chosen} onClick={()=>chosen&&onChoose({type:"weapon",name:chosen.name})}>REDEEM SELECTED WEAPON</button>
   </div>;
 }
-function ProgressLine({label,completed,required}:{label:string;completed:number;required:number}){
-  return <div className="weekly-progress-line"><div><span>{label}</span><b>{completed}/{required}</b></div><progress value={completed} max={required} aria-label={label}/></div>;
+function ProgressLine({label,completed,required,completedActivities,eligibleActivities}:{label:string;completed:number;required:number;completedActivities?:string[];eligibleActivities?:WeeklyEligibleActivity[]}){
+  const line=<span className="weekly-progress-line"><span className="weekly-progress-label"><span>{label}{(completedActivities!==undefined||eligibleActivities!==undefined)&&<span className="director-info-symbol" aria-hidden="true">i</span>}</span><b>{completed}/{required}</b></span><progress value={completed} max={required} aria-label={label}/></span>;
+  if(completedActivities!==undefined)return <CompletedActivitiesHint names={completedActivities}>{line}</CompletedActivitiesHint>;
+  if(eligibleActivities!==undefined)return <DirectorTooltip className="director-objective-hint" focusable content={<><strong>Eligible saved Destiny 2 activities</strong>{eligibleActivities.length?<span className="director-tooltip-list">{eligibleActivities.map(a=><span key={a.category+":"+a.name}><b>{a.name}</b> · {DESTINY_LINK_LABELS[a.category as LinkCategory]??a.category}<small>{a.difficulties.join(", ")}</small></span>)}</span>:<span>No matching saved activity rules yet.</span>}<span>Only verified, eligible tracker payouts in these categories count.</span></>}>{line}</DirectorTooltip>;
+  return line;
 }
 function RewardPreview({kind}:{kind:CacheKind}){
   return <section className="weekly-preview" aria-label="Cache rewards">
-    <h4>Cache rewards <small>5× daily resources</small></h4>
-    <div className="weekly-weapon-rewards">
-      <div><Asset name="Weapon"/><span><b>{WEEKLY_WEAPON_COUNT} random weapons</b><small>{WEEKLY_ADEPT_CHANCE*100}% Adept chance per roll when available</small></span></div>
-      <div><Asset name="Weapon"/><span><b>1 bonus selection</b><small>Unowned Adept first; regular weapon or bonus when collected</small></span></div>
+    <h4>Cache rewards <InfoHint label="Five times daily resources">Five times the daily cache's currency, material and XP rewards.</InfoHint></h4>
+    <div className="weekly-resource-symbols" aria-label="Five times daily resources">
+      {Object.keys(weeklyRewardRanges(kind)).map(name=><span key={name} title={name}><Asset name={name}/></span>)}<b>×{WEEKLY_REWARD_MULTIPLIER}</b>
     </div>
-    <div className="weekly-reward-amounts weekly-reward-ranges">{Object.entries(weeklyRewardRanges(kind)).map(([name,[min,max]])=><span key={name}><Asset name={name}/><span><b>{format(min)}{min!==max?"–"+format(max):""}</b><small>{name}</small></span></span>)}</div>
+    <div className="weekly-weapon-rewards">
+      <div><Asset name="Weapon"/><b>×{WEEKLY_WEAPON_COUNT}</b><InfoHint label="Random weapon rolls">{WEEKLY_WEAPON_COUNT} random unowned weapons from the full cache category pool. {WEEKLY_ADEPT_CHANCE*100}% Adept chance per roll when available.{kind==="pinnacle"?" Daily Showdown loot excluded.":""}</InfoHint></div>
+      <div><Asset name="Weapon"/><b>+1 choice</b><InfoHint label="Bonus weapon selection">Choose an unowned Adept; if all are owned, choose a remaining regular weapon, or a bonus bundle or random weapon when the collection is complete.{kind==="pinnacle"?" Daily Showdown loot excluded.":""}</InfoHint></div>
+    </div>
   </section>;
 }
 export default function WeeklyCaches({onClose,onReward}:{onClose:()=>void;onReward:()=>void}){
@@ -111,11 +117,10 @@ export default function WeeklyCaches({onClose,onReward}:{onClose:()=>void;onRewa
       {error&&<p role="alert" className="weekly-cache-error">{error}</p>}
       {initial&&!status&&<p>Loading weekly cache progress…</p>}
       {status&&<>
-        <TrackerHealthNotice className="weekly-tracker-warning"/>
-        <p className="weekly-cache-note">Complete both website objectives and Destiny 2 activities verified by the tracker. {status.trackerAvailable?"In-game credit appears after a verified activity payout.":"In-game tracker payouts have not been initialized yet."}</p>
+
         <div className="weekly-caches-grid">{status.caches.map(cache=><article className={`weekly-cache-card cache-${cache.kind}`} key={cache.kind}>
           <div className="weekly-cache-card-title"><img src={image(cache.kind)} alt=""/><div><h3>{WEEKLY_DEFINITIONS[cache.kind].name}</h3><small>{cache.receipt?cache.choiceReceipt?"REDEEMED":"WEAPON CHOICE AVAILABLE":cache.ready?"READY TO OPEN":"IN PROGRESS"}</small></div></div>
-          {!cache.receipt?<><div className="weekly-objectives"><h4>Discordiny</h4>{cache.website.map(o=><ProgressLine key={o.key+":"+o.count} label={o.label} completed={o.completed} required={o.required}/>)}<h4>Destiny 2</h4>{cache.inGame.map(o=><ProgressLine key={o.key} label={o.label} completed={o.completed} required={o.required}/>)}</div>
+          {!cache.receipt?<><div className="weekly-objectives"><h4>Discordiny</h4>{cache.website.map(o=><ProgressLine key={o.key+":"+o.count} label={o.label} completed={o.completed} required={o.required} completedActivities={o.completedActivities}/>)}<h4>Destiny 2</h4>{cache.inGame.map(o=><ProgressLine key={o.key} label={o.label} completed={o.completed} required={o.required} eligibleActivities={o.eligibleActivities??[]}/>)}</div>
             <RewardPreview kind={cache.kind}/>
             <button type="button" disabled={!cache.ready||!!busy} onClick={()=>void submit(cache.kind,cache.weekStart)}>{busy===cache.kind+cache.weekStart?"OPENING…":cache.ready?"OPEN WEEKLY CACHE":"COMPLETE OBJECTIVES"}</button></>:
             <><Receipt receipt={cache.receipt}/>{cache.choiceReceipt?<ChoiceReceipt receipt={cache.choiceReceipt}/>:cache.choice&&<ChoicePanel choice={cache.choice} kind={cache.kind} busy={!!busy} onChoose={selection=>void submit(cache.kind,cache.weekStart,selection)}/>}</>}

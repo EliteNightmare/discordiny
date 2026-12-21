@@ -277,15 +277,38 @@ test("weekly reward previews are always visible and the popup uses dark themed s
   assert.doesNotMatch(preview,/<details|<summary/);
   assert.match(preview,/WEEKLY_WEAPON_COUNT/);
   assert.match(preview,/WEEKLY_ADEPT_CHANCE/);
-  assert.match(preview,/1 bonus selection/);
+  assert.match(preview,/\+1 choice/);
+  assert.match(preview,/InfoHint/);
+  assert.doesNotMatch(preview,/format\(min\)|format\(max\)/);
+  assert.doesNotMatch(source,/TrackerHealthNotice/);
   assert.match(preview,/weeklyRewardRanges\(kind\)/);
   assert.match(css,/weekly-caches-dialog,\.weekly-choice select\{color-scheme:dark;scrollbar-width:thin;scrollbar-color:/);
 });
 
 test("weekly cache popup displays four equal-width columns on desktop and wraps on narrow screens",()=>{
   const css=readFileSync(new URL("../src/react-app/components/WeeklyCaches.css",import.meta.url),"utf8");
-  assert.match(css,/\.weekly-caches-dialog\{width:min\(1720px,calc\(100vw - 28px\)\)/);
+  assert.match(css,/\.weekly-caches-dialog\{width:min\(1360px,calc\(100vw - 28px\)\)/);
   assert.match(css,/\.weekly-caches-grid\{display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
   assert.match(css,/@media\(max-width:1099px\)[^\n]*weekly-caches-grid\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(css,/@media\(max-width:680px\)\{\.weekly-caches-grid\{grid-template-columns:1fr/);
+});
+
+test("weekly requirements use one in-game raid and dungeon, distinct tooltips use actual IDs and in-game lists use saved categories",async()=>{
+  const {db,sqlite}=database();
+  sqlite.exec("CREATE TABLE d2_grouped_reward_rules(name TEXT,difficulty TEXT,category TEXT)");
+  const rule=sqlite.prepare("INSERT INTO d2_grouped_reward_rules VALUES(?,?,?)");
+  rule.run("K1 Logistics","Standard","solo_ops");rule.run("K1 Logistics","Master","solo_ops");
+  rule.run("The Warrior","Master","crawl");rule.run("A fireteam activity","Expert","fireteam_ops");
+  rule.run("A different activity","Master","raid");
+  const rids=ids(pools.raid,2);await clear(db,"raid",rids[0]);await clear(db,"raid",rids[0],now+1);await clear(db,"raid",rids[1]);
+  const s=await readWeeklyStatus(db,user,now);
+  const raid=get(s,"raid");
+  assert.equal(raid.inGame[0].required,1);
+  assert.equal(get(s,"dungeon").inGame[0].required,1);
+  assert.deepEqual(raid.website.find(o=>o.count==="unique").completedActivities,rids.map(id=>pools.raid[id].name).sort((a,b)=>a.localeCompare(b)));
+  assert.equal(raid.website.find(o=>o.count==="unique").completed,2);
+  assert.deepEqual(get(s,"vanguard").inGame.find(o=>o.key==="solo_ops").eligibleActivities,[{name:"K1 Logistics",category:"solo_ops",difficulties:["Master","Standard"]}]);
+  assert.deepEqual(get(s,"vanguard").inGame.find(o=>o.key==="arena_ops").eligibleActivities,[]);
+  assert.deepEqual(get(s,"pinnacle").inGame[0].eligibleActivities,[{name:"The Warrior",category:"crawl",difficulties:["Master"]}]);
+  sqlite.close();
 });

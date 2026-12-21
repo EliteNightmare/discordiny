@@ -20,3 +20,9 @@ test("homepage backgrounds and travel views no longer require public/destination
  assert.match(css,/https:\/\/assets\.discordiny\.com\/banners\/destinations\/europa\.png/);
  assert.match(css,/https:\/\/assets\.discordiny\.com\/banners\/destinations\/dreaming_city\.png/);
 });
+
+test("exploration destination artwork preserves intrinsic aspect ratio",()=>{
+ const css=readFileSync(new URL("../src/react-app/pages/Activities.css",import.meta.url),"utf8");
+ assert.match(css,/\.exploration-rewards-banner\s*\{\s*background-size: cover;/);
+ assert.doesNotMatch(css,/background-size:\s*112% 112%/);
+});

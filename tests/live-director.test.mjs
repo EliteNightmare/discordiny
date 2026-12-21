@@ -50,25 +50,26 @@ test("cache claims are in the Director header and the obsolete Exploration contr
   const header=source.slice(source.indexOf('<header className="activities-header director-header">'),source.indexOf("</header>",source.indexOf('<header className="activities-header director-header">')));
   assert.match(header,/\/api\/game\/pinnacle\/claim/);
   assert.match(header,/CACHE_KINDS\.map/);
-  assert.match(header,/className="director-pinnacle-caches"[\s\S]*?<\/section>\s*<button type="button" className="director-weekly-caches" onClick/);
+  assert.match(header,/className="director-pinnacle-caches"[\s\S]*?<button type="button" className="director-weekly-caches" onClick/);
   assert.doesNotMatch(source.slice(source.indexOf('<div className="activities-layout">')),/className="director-weekly-caches"/);
   assert.doesNotMatch(source.slice(source.indexOf('<aside\n')),/className="director-pinnacle-caches"/);
   assert.doesNotMatch(source,/SET 24H|saveClaimTimer|explore\/set-max-timer/);
 });
 
-test("weekly launcher shares the daily row and the announcements column, with responsive height matching",()=>{
+test("weekly launcher sits with the daily cards, daily showdown occupies the announcements column and slots form the left rail",()=>{
   const source=readFileSync(new URL("../src/react-app/pages/Activities.tsx",import.meta.url),"utf8");
   const css=readFileSync(new URL("../src/react-app/pages/Activities.css",import.meta.url),"utf8");
-  const weekly=readFileSync(new URL("../src/react-app/components/WeeklyCaches.css",import.meta.url),"utf8");
-  assert.match(source,/dailyCards\.map\(card => card\.getBoundingClientRect\(\)\.height\)/);
-  assert.match(source,/dailyCards\.forEach\(card => observer\.observe\(card\)\)/);
-  assert.match(source,/weeklyButton\.style\.setProperty\("--daily-cache-card-height",/);
+  const header=source.slice(source.indexOf('<header className="activities-header director-header">'),source.indexOf("</header>",source.indexOf('<header className="activities-header director-header">')));
+  assert.match(header,/director-pinnacle-caches[\s\S]*director-weekly-caches[\s\S]*<\/section>[\s\S]*wideDirector&&dailyShowdownCard/);
+  assert.equal((source.match(/label="DAILY SHOWDOWN"/g)??[]).length,1);
+  assert.match(source,/!wideDirector&&dailyShowdownCard/);
+  assert.match(source,/className="activities-layout">[\s\S]*?<aside className="director-active-endgame"[\s\S]*?className="activities-main"/);
+  assert.match(source,/className="director-empty-slot"[\s\S]*?directorySlot.current=index/);
+  assert.match(source,/openEndgameActivity\(activity,slot\?\?undefined\)/);
+  assert.doesNotMatch(source,/className="director-directory-button"/);
+  assert.match(css,/grid-template-columns:var\(--director-rail-width\) minmax\(0,1fr\) var\(--director-sidebar-width\)/);
+  assert.match(css,/\.director-header \.director-daily-showdown\{grid-column:3;grid-row:2;align-self:stretch\}/);
+  assert.match(css,/\.director-active-slot\{height:160px/);
+  assert.match(source,/<\/aside>\s*<\/div>\s*\{data.pinnacleCaches&&<TrackerHealthNotice/);
   assert.match(source,/Math\.floor\(main\.getBoundingClientRect\(\)\.height\)/);
-  assert.doesNotMatch(source,/weeklyHeight|sidebarGap/);
-  assert.match(css,/\.activities-screen \.activities-layout\{grid-template-columns:minmax\(0,1fr\) var\(--director-sidebar-width\);gap:var\(--director-column-gap\)/);
-  assert.match(css,/grid-template-columns:minmax\(160px,1fr\) minmax\(0,4\.7fr\) var\(--director-sidebar-width\)/);
-  assert.match(css,/\.director-header \.director-pinnacle-caches\{grid-column:2;grid-row:2;/);
-  assert.match(css,/\.director-header \.director-weekly-caches\{grid-column:3;grid-row:2;align-self:stretch;height:auto;contain:size\}/);
-  assert.match(css,/height:var\(--daily-cache-card-height,180px\);box-sizing:border-box/);
-  assert.match(weekly,/director-header \.director-weekly-caches:not\(:disabled\)/);
 });

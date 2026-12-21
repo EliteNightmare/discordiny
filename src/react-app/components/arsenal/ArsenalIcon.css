@@ -3,3 +3,14 @@
 .arsenal-icon--page{width:40px;height:40px}
 .arsenal-icon--subpage{width:26px;height:26px;margin-left:8px}
 @media(max-width:650px){.arsenal-icon--page{width:32px;height:32px}}
+
+/* Weapon and armor artwork contain large transparent margins. Magnify the
+   actual emblem on collection pages, without changing navigation icons. */
+.arsenal-icon--page:is([src$="/general/weapon.png"],[src$="/general/armor.png"]){
+  width:72px;height:72px;transform:scale(2.25);clip-path:inset(27% 24%);transform-origin:center
+}
+.arsenal-icon--subpage[src$="/general/weapon.png"]{width:42px;height:42px;transform:scale(2);clip-path:inset(27% 24%);transform-origin:center}
+@media(max-width:650px){
+ .arsenal-icon--page:is([src$="/general/weapon.png"],[src$="/general/armor.png"]){width:56px;height:56px}
+ .arsenal-icon--subpage[src$="/general/weapon.png"]{width:34px;height:34px}
+}

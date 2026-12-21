@@ -659,7 +659,8 @@
 }
 
 .exploration-rewards-banner {
-  background-size: 112% 112%;
+  background-size: cover;
+  background-repeat: no-repeat;
   background-position: 50% 50%;
   animation:
     exploration-destination-drift
@@ -2461,10 +2462,10 @@
 
 .director-cache-reveal .director-cache-reveal-weapon{display:flex;flex-direction:column;align-items:center;gap:8px}.director-cache-reveal .director-cache-reveal-weapon .feed-weapon-trigger{width:96px;height:96px;min-width:96px;max-width:none;padding:0;cursor:help}.director-cache-reveal .director-cache-reveal-weapon .feed-weapon-trigger img{width:100%;height:100%;max-width:none;object-fit:contain}.director-cache-reveal .director-cache-reveal-weapon .feed-weapon-preview{width:auto;height:auto;overflow:visible}
 
-/* The weekly launcher shares the daily cards' grid row and the announcements' column. */
+/* Daily cache row, weekly launcher and Daily Showdown share one header. */
 .activities-screen .director-header{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:7px;width:100%}
 .director-title-block{min-width:0}
-.director-header .director-pinnacle-caches{grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch;min-width:0;gap:7px;grid-auto-flow:row}
+.director-header .director-pinnacle-caches{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch;min-width:0;gap:7px;grid-auto-flow:row}
 .director-header .director-cache-heading{justify-content:flex-start;gap:12px}
 .director-header .director-cache-heading h2{font-size:.84rem}
 .director-header .director-cache-card{display:flex;flex-direction:column;padding:7px;min-width:0;gap:5px}
@@ -2475,29 +2476,30 @@
 .director-header .director-cache-hero>b{font-size:.68rem}
 .director-header .director-cache-icon{width:52px;height:52px;flex-shrink:0}
 .director-header .director-cache-card small{overflow-wrap:anywhere}
-.director-header .cache-reward-preview{gap:3px;padding:2px 0}
-.director-header .cache-reward-icon{width:18px;height:18px}
+.director-header .cache-reward-preview{gap:4px;padding:2px 0}
+.director-header .cache-reward-icon{width:20px;height:20px}
 .director-header .director-cache-card button{padding:5px 3px;font-size:.62rem;letter-spacing:.03em;margin-top:auto;align-self:stretch}
 .director-header .director-cache-message{grid-column:1/-1;color:#ffb1a8}
-.director-weekly-caches{width:100%;height:var(--daily-cache-card-height,180px);box-sizing:border-box;min-width:0;min-height:0;padding:8px 5px;border:1px solid #485363;border-radius:5px;background:#1b2029;color:#b5c3d2;font-size:.74rem;line-height:1.3}
+.director-weekly-caches{width:100%;height:auto;align-self:stretch;box-sizing:border-box;min-width:0;min-height:0;padding:8px 5px;border:1px solid #485363;border-radius:5px;background:#1b2029;color:#b5c3d2;font-size:.74rem;line-height:1.3}
 .director-weekly-caches:disabled{opacity:.65;cursor:not-allowed}
+.director-header .director-weekly-caches{height:auto;min-height:0;contain:size}
+.director-header .director-daily-showdown{display:flex;min-width:0;align-self:stretch}
+.director-header .director-daily-showdown .director-activity-tooltip{height:100%;width:100%}
+.director-header .director-daily-showdown .activity-dashboard-card{width:100%;height:100%;min-height:128px}
 @media(min-width:1100px){
   .activities-screen .director-header:has(.director-pinnacle-caches){
-    grid-template-columns:minmax(160px,1fr) minmax(0,4.7fr) var(--director-sidebar-width);
-    column-gap:var(--director-column-gap);
-    grid-template-rows:auto auto;
+    grid-template-columns:var(--director-rail-width) minmax(0,1fr) var(--director-sidebar-width);
+    column-gap:var(--director-column-gap);grid-template-rows:auto auto;
   }
   .director-header:has(.director-pinnacle-caches) .director-title-block{grid-column:1;grid-row:1/3;align-self:center}
   .director-header .director-cache-heading{grid-column:2;grid-row:1}
-  .director-header .director-pinnacle-caches{grid-column:2;grid-row:2;grid-template-columns:repeat(4,minmax(0,.7fr)) minmax(0,.8fr);align-self:stretch}
-  .director-header .director-weekly-caches{grid-column:3;grid-row:2;align-self:stretch;height:auto;contain:size}
-}
-@media(max-width:1099px){
-  .director-header .director-weekly-caches{max-width:var(--director-sidebar-width);justify-self:end}
+  .director-header .director-pinnacle-caches{grid-column:2;grid-row:2;align-self:stretch}
+  .director-header .director-daily-showdown{grid-column:3;grid-row:2;align-self:stretch}
 }
 @media(max-width:740px){
-  .director-header .director-pinnacle-caches{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr}
-  .director-header .director-weekly-caches{max-width:none;justify-self:stretch}
+  .director-header .director-pinnacle-caches{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:auto}
+  .director-header .director-weekly-caches{grid-column:1/-1;min-height:118px;contain:none}
+  .director-header .director-weekly-pile{max-height:72px}
 }
 
 .cache-vanguard{--cache-rgb:66,158,232}
@@ -2520,3 +2522,59 @@
 .director-cache-reveal-weapons{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:14px;width:100%}
 .director-cache-reveal-weapons .director-cache-reveal-weapon{flex:1 1 96px;max-width:145px;min-width:0}
 .director-cache-reveal-weapon small{overflow-wrap:anywhere}
+
+
+/* Director: slim left slot rail, paired playlists and right announcements. */
+.activities-screen .activities-container{--director-rail-width:clamp(150px,12vw,180px);--director-sidebar-width:clamp(208px,17vw,244px);--director-column-gap:12px;max-width:1760px}
+.activities-screen .activities-layout:has(.director-active-endgame){grid-template-columns:minmax(0,1fr);align-items:start;gap:var(--director-column-gap)}
+.director-active-endgame{grid-column:auto;min-width:0;margin:0;width:100%}
+.director-active-endgame>h2{font-size:.94rem;margin:0 0 7px;line-height:1.25;font-weight:650;color:#dce7f3}
+.director-active-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch;gap:7px}
+.director-active-slot{height:160px;min-height:160px;max-height:160px;display:flex;flex-direction:column;gap:4px;padding:6px;border-color:#48586b;background:#141c27}
+.director-active-slot>small{font-size:.57rem;letter-spacing:.08em}
+.director-empty-slot{display:flex;flex:1;min-height:0;flex-direction:column;justify-content:center;align-items:center;gap:6px;border:1px dashed #62758d;border-radius:4px;background:linear-gradient(145deg,#28394b60,#141c27);color:#bfcede;cursor:pointer;font:inherit}
+.director-empty-slot span{width:30px;height:30px;border:1px solid #657f9d;border-radius:50%;display:grid;place-items:center;font-size:1.4rem;line-height:1;color:#bdcfe6}
+.director-empty-slot strong{font-size:.7rem;font-weight:600}
+.director-empty-slot:hover,.director-empty-slot:focus-visible{border-color:#b4d2ec;background:#263a51;color:#eff8ff}
+.director-active-slot .endgame-slot-runner{margin:0;padding:5px;gap:4px}
+.director-active-slot .endgame-slot-runner small{font-size:.55rem;letter-spacing:0}
+.director-active-slot .endgame-slot-runner h3{font-size:.75rem;line-height:1.12;margin:2px 0}
+.director-active-slot .endgame-slot-current{padding:2px 0;gap:2px;font-size:.68rem;line-height:1.15}
+.director-active-slot .endgame-slot-current span{font-size:.55rem}
+.director-active-slot .endgame-slot-history{gap:2px;scrollbar-width:thin;scrollbar-color:#58677c transparent}
+.director-active-slot .endgame-slot-history>div{font-size:.62rem;padding:2px 3px}
+.director-active-slot .endgame-slot-status,.director-active-slot .endgame-slot-error{font-size:.7rem}
+.activities-screen .director-operation-columns,.activities-screen .activities-endgame-directory{gap:12px;margin:0 0 16px;padding:0}
+.activities-screen .director-operation-columns .activities-grid,.activities-screen .activities-endgame-group>.activities-grid{gap:6px}
+.activities-screen .director-operation-columns .activities-grid>.director-activity-tooltip,
+.activities-screen .activities-endgame-group>.activities-grid>.director-activity-tooltip{grid-column:auto}
+.director-activity-tooltip{display:flex;align-items:stretch;justify-content:stretch;min-width:0;width:100%}
+.activities-screen .director-activity-tooltip>.activity-dashboard-card,.director-directory-grid .director-activity-tooltip>.activity-dashboard-card{width:100%;min-width:0;height:100%}
+.activities-screen .director-operation-columns .activity-dashboard-card,.activities-screen .activities-endgame-group .activity-dashboard-card{width:100%;min-height:74px}
+.activities-screen .director-playlist-heading,.activities-screen .activities-endgame-group>.activities-section-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:25px;margin:0 0 7px}
+.activities-screen .director-playlist-heading h2,.activities-screen .activities-endgame-group>.activities-section-heading h2{font-size:.92rem;line-height:1.15}
+.activities-screen .director-playlist-heading .activities-heading-timer,.activities-screen .activities-endgame-group .activities-heading-timer{margin:0;white-space:nowrap;flex-shrink:0;font-size:.72rem;gap:5px}
+.director-cache-objective-label>span{display:flex;align-items:center;gap:4px}
+.director-cache-objective-label .director-info-symbol{width:11px;height:11px;font-size:8px}
+.director-header .cache-reward-icon img[src*="/icons/general/"]{width:100%;height:100%;transform:scale(2.35)}
+.director-cache-reveal .cache-reward-icon img[src*="/icons/general/"]{transform:scale(1.7)}
+.director-tracker-warning{margin:14px 0 0!important}
+@media(min-width:1100px){
+ .activities-screen .activities-layout:has(.director-active-endgame){grid-template-columns:var(--director-rail-width) minmax(0,1fr) var(--director-sidebar-width)}
+ .director-active-grid{grid-template-columns:minmax(0,1fr)}
+ .activities-screen .global-activity-feed{height:var(--global-feed-max-height,0px);max-height:var(--global-feed-max-height,0px);overflow:hidden;border-top:0;border-left:1px solid #ffffff19}
+ .activities-screen .global-activity-feed-inner{position:relative;top:auto;height:100%;max-height:100%;min-height:0;padding:4px 0 12px 12px;overflow:hidden}
+ .activities-screen .global-activity-feed-events{max-height:calc(100% - 64px);overflow:hidden}
+}
+@media(min-width:900px) and (max-width:1099px){
+ .activities-screen .activities-layout:has(.director-active-endgame){grid-template-columns:var(--director-rail-width) minmax(0,1fr)}
+ .director-active-grid{grid-template-columns:minmax(0,1fr)}
+ .activities-layout:has(.director-active-endgame)>.global-activity-feed{grid-column:1/-1;height:auto;max-height:none;overflow:visible;border-left:0;border-top:1px solid #ffffff19}
+ .activities-layout:has(.director-active-endgame) .global-activity-feed-inner{position:relative;top:auto;height:auto;max-height:none;padding:12px 0;overflow:visible}
+ .activities-layout:has(.director-active-endgame) .global-activity-feed-events{max-height:none}
+}
+@media(max-width:899px){.director-active-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.director-active-slot{height:150px;min-height:150px;max-height:150px}}
+@media(max-width:520px){.activities-screen .director-operation-columns,.activities-screen .activities-endgame-directory{grid-template-columns:minmax(0,1fr)}}
+
+/* Keep the same Daily Showdown above announcements on smaller screens. */
+.global-activity-feed>.director-daily-showdown{margin:8px 0 12px;min-width:0}.global-activity-feed>.director-daily-showdown .activity-dashboard-card{width:100%;min-height:110px}

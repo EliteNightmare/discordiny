@@ -1,5 +1,5 @@
 import {CACHE_KINDS, isCacheKind, type CacheKind} from "../../shared/pinnacle-caches.ts";
-import {WEEK_MS,WEEKLY_ADEPT_CHANCE,WEEKLY_BUNDLES,WEEKLY_DEFINITIONS,WEEKLY_WEAPON_COUNT,WEEKLY_REWARD_MULTIPLIER,weeklyCacheStart,weeklyRewardRanges,type WeeklyBundleKey,type WeeklyChoice,type WeeklyChoiceReceipt,type WeeklyProgress,type WeeklyReward,type WeeklyStatus,type WeeklyWeapon} from "../../shared/weekly-caches.ts";
+import {WEEK_MS,WEEKLY_ADEPT_CHANCE,WEEKLY_BUNDLES,WEEKLY_DEFINITIONS,WEEKLY_WEAPON_COUNT,WEEKLY_REWARD_MULTIPLIER,weeklyCacheStart,weeklyRewardRanges,type WeeklyBundleKey,type WeeklyChoice,type WeeklyEligibleActivity,type WeeklyChoiceReceipt,type WeeklyProgress,type WeeklyReward,type WeeklyStatus,type WeeklyWeapon} from "../../shared/weekly-caches.ts";
 import {cacheWeaponSources,ensurePinnacleTables} from "./pinnacle-caches.ts";
 import {OWNED_NAME_SQL,sqliteNameKeys} from "./weapon-ownership.ts";
 import {ACTIVITIES} from "./activities.ts";
@@ -79,20 +79,36 @@ function websiteUnion() {
   return `SELECT kind,objective,activity_id,1 AS clear_count FROM weekly_cache_clears WHERE user_id=? AND week_start=?
     UNION ALL SELECT kind,objective,activity_id,clear_count FROM weekly_cache_runs_v2 WHERE user_id=? AND week_start=?`;
 }
-async function getWeekCounts(db:D1Database,user:number,weekStart:number,hasTracker:boolean) {
-  const website=await db.prepare(`SELECT kind,objective,COUNT(DISTINCT activity_id) AS unique_count,SUM(clear_count) AS total_count
-      FROM (${websiteUnion()}) GROUP BY kind,objective`).bind(user,weekStart,user,weekStart).all<{kind:string;objective:string;unique_count:number;total_count:number}>();
+const websitePools:Record<string,Readonly<Record<string,{name:string}>>>={
+  raid:{...ACTIVITIES.raids,...ACTIVITIES.daily.raids},dungeon:{...ACTIVITIES.dungeons,...ACTIVITIES.daily.dungeons},
+  solo_ops:ACTIVITIES.solo_ops,fireteam_ops:ACTIVITIES.fireteam_ops,arena_ops:ACTIVITIES.arena_ops,
+  infiltration:ACTIVITIES.infiltrations,showdown:ACTIVITIES.showdowns,daily_showdown:ACTIVITIES.daily.showdowns,crawl_secret:ACTIVITIES.crawls,
+};
+async function configuredActivities(db:D1Database):Promise<WeeklyEligibleActivity[]>{
+  if(!await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='d2_grouped_reward_rules'").first())return [];
+  const {results}=await db.prepare("SELECT DISTINCT name,category,difficulty FROM d2_grouped_reward_rules ORDER BY category,name,difficulty").all<{name:string;category:string;difficulty:string}>();
+  const groups=new Map<string,WeeklyEligibleActivity>();
+  for(const row of results??[]){
+    const key=JSON.stringify([row.category,row.name]),group=groups.get(key)??{name:row.name,category:row.category,difficulties:[]};
+    group.difficulties.push(row.difficulty);groups.set(key,group);
+  }
+  return [...groups.values()];
+}
+async function getWeekCounts(db:D1Database,user:number,weekStart:number,hasTracker:boolean,includeDetails=false) {
+  const website=await db.prepare(`SELECT kind,objective,activity_id,SUM(clear_count) AS total_count
+      FROM (${websiteUnion()}) GROUP BY kind,objective,activity_id`).bind(user,weekStart,user,weekStart).all<{kind:string;objective:string;activity_id:string;total_count:number}>();
   const game=hasTracker?await db.prepare(`SELECT category,COUNT(DISTINCT instance) AS count FROM d2_tracker_payouts
       WHERE user_id=? AND period>=? AND period<? GROUP BY category`).bind(user,...pgcrBounds(weekStart)).all<{category:string;count:number}>():{results:[]};
-  return {website:website.results??[],game:game.results??[]};
+  return {website:website.results??[],game:game.results??[],eligible:includeDetails?await configuredActivities(db):[]};
 }
 function progressFromCounts(kind:CacheKind,weekStart:number,counts:Awaited<ReturnType<typeof getWeekCounts>>) {
   const def=WEEKLY_DEFINITIONS[kind];
   const website=def.website.map(o=>{
-    const row=counts.website.find(r=>r.kind===kind&&r.objective===o.key);
-    return {...o,completed:Math.min(o.required,(o.count==="total"?row?.total_count:row?.unique_count)??0)};
+    const rows=counts.website.filter(r=>r.kind===kind&&r.objective===o.key);
+    return {...o,completed:Math.min(o.required,o.count==="total"?rows.reduce((sum,r)=>sum+r.total_count,0):rows.length),
+      ...(o.count==="unique"?{completedActivities:rows.map(r=>websitePools[o.key]?.[r.activity_id]?.name??r.activity_id).sort((a,b)=>a.localeCompare(b))}:{})};
   });
-  const inGame=def.game.map(g=>({key:g.key,label:g.label,required:g.required,completed:Math.min(g.required,counts.game.filter(r=>g.categories.includes(r.category)).reduce((sum,r)=>sum+r.count,0))}));
+  const inGame=def.game.map(g=>({key:g.key,label:g.label,required:g.required,completed:Math.min(g.required,counts.game.filter(r=>g.categories.includes(r.category)).reduce((sum,r)=>sum+r.count,0)),eligibleActivities:counts.eligible.filter(a=>g.categories.includes(a.category))}));
   return {kind,weekStart,website,inGame,ready:website.every(r=>r.completed>=r.required)&&inGame.every(r=>r.completed>=r.required)};
 }
 async function readCollection(db:D1Database,user:number) {
@@ -107,7 +123,7 @@ export async function readWeeklyStatus(db:D1Database,user:number,now=Date.now())
   await ensureWeekly(db);
   const weekStart=weeklyCacheStart(now),hasTracker=await trackerAvailable(db);
   const [counts,claims]=await Promise.all([
-    getWeekCounts(db,user,weekStart,hasTracker),
+    getWeekCounts(db,user,weekStart,hasTracker,true),
     db.prepare("SELECT week_start,kind,receipt,choice_receipt FROM weekly_cache_claims WHERE user_id=? AND (week_start=? OR (week_start<? AND choice_token IS NULL)) ORDER BY week_start DESC")
       .bind(user,weekStart,weekStart).all<ClaimRow>(),
   ]);

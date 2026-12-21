@@ -80,8 +80,10 @@ test("larger Arsenal menu icons retain row heights and power summary uses R2 ico
 
 test("general reward and profile power icons have larger artwork without resizing cache slots",()=>{
   const activities=source("react-app/pages/Activities.css");
-  assert.match(activities,/\.director-header \.cache-reward-icon\{width:18px;height:18px\}/);
+  assert.match(activities,/\.director-header \.cache-reward-icon\{width:20px;height:20px\}/);
   assert.match(activities,/\.cache-reward-icon img\[src\*="\/icons\/general\/"\]\{width:calc\(100% \+ 6px\);height:calc\(100% \+ 6px\);max-width:none;flex-shrink:0\}/);
+  assert.match(activities,/transform:scale\(2\.35\)/);
+  assert.match(source("react-app/components/arsenal/ArsenalIcon.css"),/width:72px;height:72px;transform:scale\(2\.25\)/);
   const profile=source("react-app/pages/Profile.css");
   assert.match(profile,/\.power-metrics \.profile-power-icon\[src\*="\/icons\/general\/"\]\{width:32px;height:32px\}/);
   assert.match(profile,/\.profile-power-icon\{width:24px;height:24px/);
