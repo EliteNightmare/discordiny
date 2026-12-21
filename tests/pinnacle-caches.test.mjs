@@ -97,7 +97,9 @@ test("only verified website success branches write progress alongside their acti
   assert.match(worker,/showdownResult.fullClear[\s\S]{0,250}isDailyShowdown\?"daily_showdown":"showdown",showdownActivity.id/);
   assert.match(worker,/result.fullClear[\s\S]{0,250}vanguardActivity.type,vanguardActivity.id/);
   assert.match(worker,/result.fullClear[\s\S]{0,250}"infiltration",currentInfiltration.id/);
-  assert.equal(worker.match(/appendCacheClear\(c.env.DB/g)?.length,5);
+  assert.equal(worker.match(/appendCacheClear\(c.env.DB/g)?.length,4);
+  const endgame=readFileSync(new URL("../src/worker/game/endgame-live.ts",import.meta.url),"utf8");
+  assert.match(endgame,/if\(result.fullClear\)await appendCacheClear\(db,writes,user/);
   assert.match(worker,/claimPinnacleCache\(db,user,day,kind,featured\)/);
   const claims=readFileSync(new URL("../src/worker/game/pinnacle-caches.ts",import.meta.url),"utf8");
   assert.match(claims,/cacheClaimInsert\(db,user,day,kind,token\)/);

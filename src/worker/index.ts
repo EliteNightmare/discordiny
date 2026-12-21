@@ -35,13 +35,15 @@ import { appendCacheClear, claimPinnacleCache, getPinnacleProgress } from "./gam
 import { WEEKLY_DEFINITIONS, weeklyCacheStart } from "../shared/weekly-caches";
 import { DAILY_RESET_SECONDS, dailyResetIndex, dailyResetStartSeconds, secondsUntilDailyReset } from "../shared/daily-reset";
 import { chooseWeeklyReward, isWeeklySelection, openWeeklyCache, readWeeklyStatus, readWeeklyPinnedProgress } from "./game/weekly-caches";
-import { rollBetaVanguardRewards, betaEndgameCompletionBudget } from "./game/beta-rewards";
+import { rollBetaVanguardRewards } from "./game/beta-rewards";
+import { runLiveEndgame } from "./game/endgame-live";
 import { activityFeedRows, describeFeedOrigin, recentPaidFeedOrigins } from "./game/activity-feed";
 import { readVaultRecentHistory, recentVaultWeapons, readVaultFavorites } from "./game/vault-recent";
 import { readGroupedRules, parseRule, saveGroupedRule, saveGroupedRules, removeGroupedRule } from "./game/destiny-rules";
 import { readDestinyLinks, validHash, validTarget, validTier, validRewards, saveDestinyMapping, removeDestinyMapping } from "./game/destiny-links";
 import {
   runEndgameActivity,
+  rollEndgameWeapon,
   type EndgameActivity,
   type WeaponStats,
 } from "./game/endgame";
@@ -7497,7 +7499,8 @@ app.post("/api/game/activity/run", async (c) => {
 
   let body: {
     activityId?: string;
-    phase?: "start" | "finish";
+    phase?: "start" | "advance" | "finish";
+    startedAt?: number;
   };
 
   try {
@@ -7521,6 +7524,11 @@ app.post("/api/game/activity/run", async (c) => {
       },
       400,
     );
+  }
+
+  if (body.phase === "advance" && (c.env.DISCORDINY_ENV !== "beta" ||
+    ![ACTIVITIES.raids,ACTIVITIES.dungeons,ACTIVITIES.daily.raids,ACTIVITIES.daily.dungeons].some(pool=>Object.hasOwn(pool,activityId)))) {
+    return c.json({success:false,error:"Live advance is only available for Beta raids and dungeons."},400);
   }
 
   /* =======================================================
@@ -9469,12 +9477,44 @@ app.post("/api/game/activity/run", async (c) => {
     );
   }
 
+  // Beta slots resolve one server-authoritative encounter at a time.
+  // Leave the production endgame route and its limits unchanged.
+  if (c.env.DISCORDINY_ENV === "beta") {
+    const db=c.env.DB, user=session.user_id;
+    const endgame:EndgameActivity={
+      id:activity.id,name:activity.name,type:activity.type,
+      destination:activity.destination,weapon_source:activity.weapon_source,
+      reward_table:activity.reward_table as "raid"|"dungeon",
+      unique_material:activity.unique_material,encounters:activity.encounters,
+    };
+    const pool=activity.type==="raid"?{...ACTIVITIES.raids,...ACTIVITIES.daily.raids}:{...ACTIVITIES.dungeons,...ACTIVITIES.daily.dungeons};
+    const live=await runLiveEndgame({
+      db,user,activity:endgame,phase:body.phase??"finish",requestedStart:body.startedAt,now:nowSeconds,
+      isFeatured:startedAt=>getFeaturedEndgame(pool,startedAt).some(entry=>entry.id===endgame.id),
+      loadPlayer:async()=>{
+        const {calculateArmorPower,calculateArtifactPower,calculateLevelPower}=await import("./game/power");
+        const {getLevelProgress}=await import("./game/level");
+        const [summary,armor,artifacts]=await Promise.all([
+          readWeaponSummary(db,user,VAULT_MAX_MASTERWORK),
+          db.prepare("SELECT helmet,arms,chest,legs FROM player_armor WHERE user_id=? LIMIT 1").bind(user).first<ArmorRow>(),
+          db.prepare("SELECT artifact_name,level FROM player_artifacts WHERE user_id=?").bind(user).all<ArtifactRow>(),
+        ]);
+        const level=getLevelProgress(Number(profile?.exp)||0).level;
+        return {level,power:Number(summary.power)+calculateArmorPower(armor??null)+calculateArtifactPower(artifacts.results??[])+calculateLevelPower(level)};
+      },
+      loadWeapon:async()=>{
+        const catalog=await sourceWeaponCatalog(c,endgame.weapon_source);
+        const owned=await readPoolOwnership(db,user,catalog.results);
+        return rollEndgameWeapon(catalog.results??[],owned.results.map(row=>row.weapon_name));
+      },
+    });
+    return c.json(live.payload,live.status);
+  }
+
   // Raid/dungeon timers are checked on the Worker, not just in React.
   // A pending run is tied to the authenticated player and activity.
-  const encounterSeconds = activity.type === "raid" ? 20 : 10;
-  const runDurationSeconds = c.env.DISCORDINY_ENV === "beta" ? activity.encounters.length * encounterSeconds : (activity.type === "raid" ? 60 : 30);
-  const betaSlots=c.env.DISCORDINY_ENV === "beta";
-  const pendingPrefix = betaSlots ? `__endgame_v4_${activity.type}_` : "__endgame_pending_";
+  const runDurationSeconds = activity.type === "raid" ? 60 : 30;
+  const pendingPrefix = "__endgame_pending_";
   const pendingRunKey = `${pendingPrefix}${activity.id}`;
   if (body.phase === "start") {
     // Atomically reserve a single raid/dungeon run across all destinations and scopes.
@@ -9483,7 +9523,7 @@ app.post("/api/game/activity/run", async (c) => {
     ).bind(session.user_id, pendingPrefix+"*", nowSeconds - 86460).run();
     await c.env.DB.prepare(
       "INSERT INTO player_cooldowns (user_id, activity, timestamp) SELECT ?, ?, ? WHERE (SELECT COUNT(*) FROM player_cooldowns WHERE user_id = ? AND activity GLOB ?) < ? ON CONFLICT(user_id, activity) DO NOTHING"
-    ).bind(session.user_id, pendingRunKey, nowSeconds, session.user_id, pendingPrefix+"*",betaSlots?2:1).run();
+    ).bind(session.user_id, pendingRunKey, nowSeconds, session.user_id, pendingPrefix+"*",1).run();
     const existing = await c.env.DB.prepare(
       "SELECT activity, timestamp FROM player_cooldowns WHERE user_id = ? AND activity = ? LIMIT 1"
     ).bind(session.user_id,pendingRunKey).first<{ activity: string; timestamp: number }>();
@@ -9544,7 +9584,7 @@ app.post("/api/game/activity/run", async (c) => {
           timestamp: number;
         }>();
 
-    const usedCharges = dailyChargeState(Number(chargeRow?.timestamp ?? 0), nowSeconds, ENDGAME_DAILY_MAX_CHARGES, c.env.DISCORDINY_ENV === "beta").used;
+    const usedCharges = dailyChargeState(Number(chargeRow?.timestamp ?? 0), nowSeconds, ENDGAME_DAILY_MAX_CHARGES, false).used;
 
     if (
       usedCharges >=
@@ -9585,13 +9625,13 @@ app.post("/api/game/activity/run", async (c) => {
         .bind(
           session.user_id,
           chargeKey,
-          spendDailyCharge(Number(chargeRow?.timestamp ?? 0), nowSeconds, ENDGAME_DAILY_MAX_CHARGES, c.env.DISCORDINY_ENV === "beta"),
+          spendDailyCharge(Number(chargeRow?.timestamp ?? 0), nowSeconds, ENDGAME_DAILY_MAX_CHARGES, false),
         );
   } else {
     const cooldownSeconds =
       activity.type === "raid"
-        ? (c.env.DISCORDINY_ENV === "beta" ? 0 : ENDGAME_RAID_COOLDOWN_SECONDS)
-        : (c.env.DISCORDINY_ENV === "beta" ? 0 : ENDGAME_DUNGEON_COOLDOWN_SECONDS);
+        ? (ENDGAME_RAID_COOLDOWN_SECONDS)
+        : (ENDGAME_DUNGEON_COOLDOWN_SECONDS);
 
     const cooldownKey =
       activity.type === "raid"
@@ -9840,36 +9880,8 @@ app.post("/api/game/activity/run", async (c) => {
       },
 
       weaponCatalog.results ?? [],
-      c.env.DISCORDINY_ENV === "beta",
+      false,
     );
-
-  // Beta economy: 60% distributed across encounters, 40% for full completion.
-  if (c.env.DISCORDINY_ENV === "beta") {
-    const completionBudget = betaEndgameCompletionBudget(activity.type === "raid" ? "raid" : "dungeon");
-    const budget = completionBudget.rewards;
-    for (const key of Object.keys(result.rewards)) delete result.rewards[key];
-    for (const encounter of result.encounters) {
-      for (const key of Object.keys(encounter.rewards)) delete encounter.rewards[key];
-      for (const [key,total] of Object.entries(budget)) {
-        const n=Math.max(1,result.totalEncounters);
-        const portion=Math.floor(total*.6*(encounter.index+1)/n)-Math.floor(total*.6*encounter.index/n);
-        const amount=(encounter.cleared?portion:0)+(result.fullClear && encounter.index===n-1 ? total-Math.floor(total*.6):0);
-        if(amount>0){encounter.rewards[key]=amount;result.rewards[key]=(result.rewards[key]??0)+amount;}
-      }
-    }
-    result.xp=result.fullClear?completionBudget.xp:0;
-  }
-
-  // Determine featured status at the server-recorded start, including runs crossing reset.
-  if (c.env.DISCORDINY_ENV === "beta") {
-    const pool = activity.type === "raid" ? {...ACTIVITIES.raids, ...ACTIVITIES.daily.raids} : {...ACTIVITIES.dungeons, ...ACTIVITIES.daily.dungeons};
-    if (getFeaturedEndgame(pool, startedAt).some(entry => entry.id === activity.id)) {
-      for (const name of Object.keys(result.rewards)) result.rewards[name] *= 2;
-      for (const encounter of result.encounters) {
-        for (const name of Object.keys(encounter.rewards)) encounter.rewards[name] *= 2;
-      }
-    }
-  }
 
   /* =======================================================
      BUILD DATABASE WRITES
@@ -9877,20 +9889,6 @@ app.post("/api/game/activity/run", async (c) => {
 
   const writes:
     D1PreparedStatement[] = [];
-  // The pending slot can be resumed on another tab. A unique receipt inside
-  // the same atomic batch prevents both tabs from awarding the same run.
-  if(betaSlots){
-    writes.push(
-      c.env.DB.prepare("CREATE TABLE IF NOT EXISTS endgame_run_receipts_v1(user_id INTEGER NOT NULL, activity_id TEXT NOT NULL, started_at INTEGER NOT NULL, PRIMARY KEY(user_id,activity_id,started_at))"),
-      c.env.DB.prepare("INSERT INTO endgame_run_receipts_v1(user_id,activity_id,started_at) VALUES(?,?,?)").bind(session.user_id,activity.id,startedAt),
-    );
-  }
-
-
-  if (c.env.DISCORDINY_ENV === "beta" && result.fullClear) {
-    if (activity.type === "raid" || activity.type === "dungeon") await appendCacheClear(c.env.DB,writes,session.user_id,dailyResetIndex(Math.floor(Date.now()/1000)),activity.type,activity.id);
-  }
-
   if (endgameStateWrite) {
     writes.push(
       endgameStateWrite,
@@ -10141,8 +10139,8 @@ app.post("/api/game/activity/run", async (c) => {
             kind: "cooldown" as const,
             cooldownSeconds:
               activity.type === "raid"
-                ? (c.env.DISCORDINY_ENV === "beta" ? 0 : ENDGAME_RAID_COOLDOWN_SECONDS)
-                : (c.env.DISCORDINY_ENV === "beta" ? 0 : ENDGAME_DUNGEON_COOLDOWN_SECONDS),
+                ? (ENDGAME_RAID_COOLDOWN_SECONDS)
+                : (ENDGAME_DUNGEON_COOLDOWN_SECONDS),
           },
 
     result,

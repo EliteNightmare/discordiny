@@ -92,14 +92,15 @@ test("Director restores a wide main grid and overlays mounted slots and caches",
   assert.match(source,/Math\.floor\(main\.getBoundingClientRect\(\)\.height\)/);
 });
 
-test("endgame rewards and cache progress wait for the authoritative finish time",()=>{
+test("endgame slots advance only on a server-confirmed encounter boundary",()=>{
   const runner=readFileSync(new URL("../src/react-app/components/EndgameSlotRunner.tsx",import.meta.url),"utf8");
-  const worker=readFileSync(new URL("../src/worker/index.ts",import.meta.url),"utf8");
-  assert.match(worker,/activity.encounters.length \* encounterSeconds/);
-  assert.match(worker,/nowSeconds - startedAt < runDurationSeconds/);
-  assert.match(runner,/if\(left>0\)\{timer=window.setTimeout\(tick,500\);return;\}/);
-  assert.match(runner,/finishRequest.current=post\("finish"\)/);
-  assert.doesNotMatch(runner,/post\("start"\)\.then\(\(\)=>post\("finish"\)\)/);
+  const worker=readFileSync(new URL("../src/worker/game/endgame-live.ts",import.meta.url),"utf8");
+  assert.match(worker,/Math.floor\(elapsed\/plan.interval\)/);
+  assert.match(worker,/if\(resolvedCount<result.encounters.length\)/);
+  assert.match(runner,/if\(left>0\)\{timer=window.setTimeout\(tick,250\);return;\}/);
+  assert.match(runner,/post\("advance",state.startedAt\)/);
+  assert.match(runner,/setResolved\(state.resolvedEncounters/);
+  assert.doesNotMatch(runner,/setVisible|duration-left/);
 });
 
 test("loot distinguishes the game and preserves activity names, and only crawls require confirmation",()=>{

@@ -71,3 +71,10 @@ test("Beta has a paste-enabled message composer and production retains the publi
  assert.match(beta,/\{owner&&<form/);assert.match(beta,/onPaste=\{paste\}/);
  assert.match(worker,/registerBetaPatchnoteRoutes\(app,request=>betaPlayerRequests.has\(request\),request=>betaOwnerRequests.has\(request\)\)/);
 });
+
+
+test("beta patch note button styles never affect the shared top bar",()=>{
+  const css=readFileSync(new URL("../src/react-app/pages/BetaPatchnotes.css",import.meta.url),"utf8");
+  assert.doesNotMatch(css,/\.beta-patch-page button/);
+  assert.match(css,/\.beta-patch-shell button/);
+});

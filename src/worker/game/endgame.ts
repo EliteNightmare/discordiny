@@ -729,6 +729,7 @@ export function runEndgameActivity(
   weaponPool:
     readonly WeaponCatalogEntry[],
   attrition = false,
+  rollWeapon = true,
 ): EndgameRunResult {
   if (
     activity.type !== "raid"
@@ -912,7 +913,7 @@ export function runEndgameActivity(
    */
   const weapon:
     EndgameWeaponResult =
-    fullClear
+    fullClear && rollWeapon
       ? rollEndgameWeapon(
           weaponPool,
 

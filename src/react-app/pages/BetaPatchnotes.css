@@ -10,9 +10,9 @@
 .beta-patch-composer textarea:focus{outline:2px solid #7db8e6;outline-offset:1px}
 .beta-patch-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .beta-patch-actions small{color:#93a6b8;font-size:.75rem}
-.beta-patch-page button{font:inherit;font-size:.83rem;color:#dce7f1;border:1px solid #465b70;border-radius:4px;padding:8px 13px;background:#263648;cursor:pointer}
-.beta-patch-page button:hover,.beta-patch-page button:focus-visible{color:#fff;border-color:#9bbfdf}
-.beta-patch-page button:disabled{opacity:.5;cursor:default}
+.beta-patch-shell button{font:inherit;font-size:.83rem;color:#dce7f1;border:1px solid #465b70;border-radius:4px;padding:8px 13px;background:#263648;cursor:pointer}
+.beta-patch-shell button:hover,.beta-patch-shell button:focus-visible{color:#fff;border-color:#9bbfdf}
+.beta-patch-shell button:disabled{opacity:.5;cursor:default}
 .beta-patch-actions .beta-patch-send{background:#a7d2f3;color:#0b1520;border-color:#a7d2f3;font-weight:750;margin-left:auto}
 .beta-patch-attachments{display:flex;gap:8px;flex-wrap:wrap}
 .beta-patch-attachment{position:relative;width:90px;height:76px;border:1px solid #53677c;border-radius:5px;overflow:hidden;background:#0a1119}
