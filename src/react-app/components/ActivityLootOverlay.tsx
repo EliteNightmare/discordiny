@@ -2,12 +2,13 @@ import { getMaterialIcon, getUiIcon } from "../lib/uiIcons";
 import { getWeaponImage, fallbackWeaponIconOnError } from "../lib/weaponIcons";
 import { useEffect, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import {mergeMaterialNotices,expireMaterialNotice,MATERIAL_IDLE_MS,MATERIAL_FADE_MS,type MaterialNotice} from "../lib/lootMaterialFeed";
 import "./ActivityLootOverlay.css";
 type Weapon = { dropped: boolean; name: string | null; adept: boolean; rarity: string | null };
 export type ActivityLootPayload = { weapons: Weapon[]; materials: Record<string, number>; xp: number; source?: string; origin?: "destiny2" | "discordiny" };
 export type LevelProgress = { current: number; currentXp: number; nextXp: number; percentage: number };
 type Props = { loot: ActivityLootPayload; before: LevelProgress | null; onDone: () => void; durationMs?: number };
-type Entry = Props & { id: number; revision?: number };
+type Entry = Props & { id: number };
 const materialImages = import.meta.glob("../assets/icons/{destination-materials,dungeon-materials,raid-materials}/*.png", { eager:true, import:"default", query:"?url" }) as Record<string,string>;
 const norm = (s:string) => s.toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"");
 const asset = (images:Record<string,string>,name:string) => Object.entries(images).find(([path])=>norm(path.split("/").pop()?.replace(/\.png$/i,"") ?? "")===norm(name))?.[1];
@@ -38,12 +39,15 @@ let hudHost:HTMLDivElement|null = null;
 
 // A manual popover puts the non-interactive HUD in the browser's top layer
 // rather than behind a native modal dialog, without dismissing or focusing it.
-function raiseLootHud() {
+function raiseLootHud(reorder=false) {
   const host=hudHost;
   if(!host||typeof host.showPopover!=="function")return;
   try {
     host.setAttribute("popover","manual");
-    if(host.matches(":popover-open"))host.hidePopover();
+    if(host.matches(":popover-open")){
+      if(!reorder)return;
+      host.hidePopover();
+    }
     host.showPopover();
   } catch {
     // Keep the normal fixed-position HUD on browsers without usable popovers.
@@ -74,8 +78,11 @@ export function showActivityLoot(loot:ActivityLootPayload,onDone:()=>void,before
 }
 export default function ActivityLootOverlay({loot,before,onDone,durationMs=9500}:Props) {
   const callback=useRef(onDone);
+  const dispatched=useRef(false);
   callback.current=onDone;
   useEffect(()=>{
+    if(dispatched.current)return;
+    dispatched.current=true;
     enqueue({id:++counter,loot,before,durationMs,onDone:()=>callback.current()});
     // The shared manager owns the notification even after its source modal unmounts.
   },[]);
@@ -83,35 +90,23 @@ export default function ActivityLootOverlay({loot,before,onDone,durationMs=9500}
 }
 function LootManager() {
   const [entries,setEntries]=useState<Entry[]>([]);
+  const [materials,setMaterials]=useState<MaterialNotice[]>([]);
   useEffect(()=>{
-    publish=e=>setEntries(items=>{
-      // Merge matching currencies into the existing visible notification,
-      // preserving its first appearance and adding newly acquired amounts.
-      const incoming={...e.loot.materials};
-      const updated=items.map(item=>{
-        // An in-game receipt is acknowledged only after its own notification.
-        // Never merge different games or different named activity sources.
-        if(e.loot.origin==="destiny2"||item.loot.origin==="destiny2"||item.loot.source!==e.loot.source)return item;
-        const materials={...item.loot.materials};
-        let changed=false;
-        for(const [name,amount] of Object.entries(incoming)){
-          if(amount>0 && materials[name]!==undefined){
-            materials[name]+=amount;
-            delete incoming[name];
-            changed=true;
-          }
-        }
-        return changed?{...item,revision:(item.revision??0)+1,loot:{...item.loot,materials}}:item;
-      });
-      const remainder={...e,loot:{...e.loot,materials:incoming}};
-      const hasNewLoot=e.loot.weapons.some(w=>w.dropped)||Object.values(incoming).some(n=>n>0)||e.loot.xp>0;
-      if (!hasNewLoot) queueMicrotask(e.onDone);
-      return hasNewLoot?[remainder,...updated]:updated;
-    });
+    publish=e=>{
+      const now=performance.now();
+      setMaterials(items=>mergeMaterialNotices(items,{id:e.id,...e.loot},now));
+      // Do not wait for a continuously refreshed shared counter to disappear
+      // before acknowledging an individual loot receipt.
+      const hasWeapons=e.loot.weapons.some(w=>w.dropped),hasXp=e.loot.xp>0;
+      const hasMaterials=Object.values(e.loot.materials).some(n=>Number.isFinite(n)&&n>0);
+      if(!hasWeapons&&!hasXp&&!hasMaterials){queueMicrotask(e.onDone);return;}
+      const duration=hasWeapons||hasXp?(e.durationMs??9500):MATERIAL_IDLE_MS+MATERIAL_FADE_MS;
+      setEntries(items=>[{...e,durationMs:duration},...items]);
+    };
     if(pending.length){const waiting=[...pending];pending.length=0;waiting.forEach(e=>publish?.(e));}
     return ()=>{publish=null;};
   },[]);
-  const hasLoot=entries.length>0;
+  const hasLoot=entries.length>0||materials.length>0;
   useEffect(()=>{
     if(!hasLoot){hideLootHud();return;}
     raiseLootHud();
@@ -120,7 +115,7 @@ function LootManager() {
       const next=Array.from(document.querySelectorAll("dialog[open]"));
       if(next.length===dialogs.length&&next.every((dialog,index)=>dialog===dialogs[index]))return;
       dialogs=next;
-      raiseLootHud();
+      raiseLootHud(true);
     });
     observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:["open"]});
     return ()=>observer.disconnect();
@@ -131,27 +126,51 @@ function LootManager() {
         setEntries(items=>items.filter(item=>item.id!==e.id));
         e.onDone();
       }}/>) }
+      {materials.length>0&&<div className="activity-loot-material-feed">
+        {materials.map(notice=><MaterialRow key={notice.id} notice={notice} expire={(id,revision)=>setMaterials(items=>expireMaterialNotice(items,id,revision))}/>)}
+      </div>}
     </div>
     {entries.filter(e=>e.loot.xp>0).slice(0,1).map(e=><XpNotice key={e.id} entry={e}/>)}
   </div>;
 }
 function LootBatch({entry,expire}:{entry:Entry;expire:()=>void}) {
   const expireRef=useRef(expire);expireRef.current=expire;
-  useEffect(()=>{const t=window.setTimeout(()=>expireRef.current(),entry.durationMs ?? 9500);return ()=>window.clearTimeout(t);},[entry.id,entry.durationMs,entry.revision]);
+  useEffect(()=>{const t=window.setTimeout(()=>expireRef.current(),entry.durationMs ?? 9500);return ()=>window.clearTimeout(t);},[entry.id,entry.durationMs]);
   const weapons=entry.loot.weapons.filter(w=>w.dropped);
-  const materials=Object.entries(entry.loot.materials).filter(([,n])=>Number.isFinite(n)&&n>0);
-  if(!weapons.length&&!materials.length)return null;
+  if(!weapons.length)return null;
   return <div className={`activity-loot-batch loot-origin-${entry.loot.origin??"discordiny"}`}>
     {entry.loot.origin==="destiny2"&&<div className="activity-loot-source"><strong>DESTINY 2 · LOOT GAINED</strong><small>{entry.loot.source}</small></div>}
     {weapons.map((w,i)=><div className="activity-loot-weapon" key={`${w.name}-${i}`} style={{animationDelay:`${i*90}ms`}}>
       <div className="activity-loot-weapon-art">{w.name&&getWeaponImage(w.name)?<img src={getWeaponImage(w.name)} onError={fallbackWeaponIconOnError} alt=""/>:<span>✦</span>}</div>
       <div className="activity-loot-weapon-details"><span>{w.adept?"ADEPT WEAPON ACQUIRED":"WEAPON ACQUIRED"}</span><strong>{w.name}</strong><small>{w.rarity??"LEGENDARY"}{entry.loot.source&&" · from "+entry.loot.source}</small></div>
     </div>)}
-    {materials.map(([name,amount],i)=><div className="activity-loot-material" key={name} style={{animationDelay:`${(weapons.length+i)*90}ms`}}>
-      {rewardIcon(name)&&<img src={rewardIcon(name)} alt=""/>}<div className="activity-loot-material-line"><strong><CountingAmount amount={amount}/> {name} from {entry.loot.source??"Discordiny"}</strong></div>
-    </div>)}
   </div>;
 }
+
+function MaterialRow({notice,expire}:{notice:MaterialNotice;expire:(id:string,revision:number)=>void}) {
+  const expireRef=useRef(expire);expireRef.current=expire;
+  const [fadingRevision,setFadingRevision]=useState<number|null>(null);
+  const {id,revision,updatedAt}=notice;
+  useEffect(()=>{
+    // Tying the fade to this revision cancels it immediately on a new drop,
+    // even if an old timer fired just before React processed that drop.
+    const fadeAt=updatedAt+MATERIAL_IDLE_MS;
+    const removeAt=fadeAt+MATERIAL_FADE_MS;
+    const fadeTimer=window.setTimeout(()=>setFadingRevision(revision),Math.max(0,fadeAt-performance.now()));
+    const expireTimer=window.setTimeout(()=>expireRef.current(id,revision),Math.max(0,removeAt-performance.now()));
+    return ()=>{window.clearTimeout(fadeTimer);window.clearTimeout(expireTimer);};
+  },[id,revision,updatedAt]);
+  const icon=rewardIcon(notice.name);
+  return <div className={`activity-loot-material${fadingRevision===revision?" is-fading":""}`}>
+    {icon&&<img src={icon} alt=""/>}
+    <div className="activity-loot-material-line">
+      <strong><CountingAmount amount={notice.amount}/> {notice.name}{!notice.mixedSources&&" from "+notice.latestSource}</strong>
+      {notice.mixedSources&&<small>Latest: {notice.latestSource}</small>}
+    </div>
+    {notice.goldRevision!==null&&<span key={notice.goldRevision} className="activity-loot-material-gold" aria-hidden="true"/>}
+  </div>;
+}
+
 function XpNotice({entry}:{entry:Entry}) {
   const [after,setAfter]=useState<LevelProgress|null>(null);
   const [fill,setFill]=useState(false);

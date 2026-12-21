@@ -27,12 +27,15 @@ export default function TrackerLootNotifications(){
         const batch=await res.json() as LootBatch;
         if(!active||document.visibilityState!=="visible"||!batch.lease||!batch.entries.length)return;
         const groups=new Map<string,ActivityLootPayload>();
+        const materialQueue:ActivityLootPayload[]=[];
         for(const entry of batch.entries){
           const source=entry.name;
+          if(Object.values(entry.materials).some(n=>Number.isFinite(n)&&n>0)){
+            materialQueue.push({weapons:[],materials:entry.materials,xp:0,source,origin:"destiny2"});
+          }
           const loot=groups.get(source)??{weapons:[],materials:{},xp:0,source,origin:"destiny2" as const};
           loot.xp+=entry.xp;
           loot.weapons.push(...entry.weapons);
-          for(const [name,amount] of Object.entries(entry.materials))loot.materials[name]=(loot.materials[name]??0)+amount;
           groups.set(source,loot);
         }
         const acknowledge=async()=>{
@@ -42,18 +45,23 @@ export default function TrackerLootNotifications(){
           catch{/* retry after lease expiry */}
           finally{busy=false;}
         };
-        const queue=[...groups.values()].filter(loot=>loot.xp||loot.weapons.length||Object.values(loot.materials).some(n=>n>0));
-        if(!queue.length){await acknowledge();return;}
+        const queue=[...groups.values()].filter(loot=>loot.xp||loot.weapons.length);
+        if(!queue.length&&!materialQueue.length){await acknowledge();return;}
         invalidateProfileSnapshot();
         window.dispatchEvent(new Event("discordiny-tracker-loot"));
+        // Every material award enters the shared counters immediately,
+        // in receipt order. Keep the existing sequential weapon/XP notices
+        // so a batch of PGCRs cannot hide individual weapon or level drops.
+        let remaining=materialQueue.length+queue.length;
+        const presented=()=>{if(--remaining===0)void acknowledge();};
+        presenting=true;
+        for(const loot of materialQueue)showActivityLoot(loot,presented);
         const presentNext=()=>{
           if(!active||document.visibilityState!=="visible"){busy=false;return;}
           const loot=queue.shift();
-          if(loot)showActivityLoot(loot,presentNext);
-          else void acknowledge();
+          if(loot)showActivityLoot(loot,()=>{presented();if(queue.length)presentNext();});
         };
         presentNext();
-        presenting=true;
       }catch{/* offline or temporarily unavailable: retry automatically */}
       finally{if(!presenting)busy=false;}
     }

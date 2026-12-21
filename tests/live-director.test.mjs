@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { GLOBAL_FEED_REFRESH_MS, subscribeGlobalFeedRefresh, fetchGlobalActivityFeed } from "../src/react-app/lib/globalFeedRequest.ts";
 
+import {mergeMaterialNotices,expireMaterialNotice,materialNoticePhase,MATERIAL_IDLE_MS,MATERIAL_FADE_MS} from "../src/react-app/lib/lootMaterialFeed.ts";
+
 test("global feed refreshes every visible minute and on return or paid loot, with cleanup", () => {
   const priorWindow=globalThis.window, priorDocument=globalThis.document, priorNow=Date.now;
   const doc=new EventTarget(), win=new EventTarget();
@@ -101,9 +103,61 @@ test("loot distinguishes the game and preserves activity names, and only crawls 
   const modal=readFileSync(new URL("../src/react-app/components/ActivityRunModal.tsx",import.meta.url),"utf8");
   const weekly=readFileSync(new URL("../src/react-app/components/WeeklyCaches.tsx",import.meta.url),"utf8");
   assert.match(tracker,/origin:"destiny2"/);
-  assert.match(loot,/item.loot.source!==e.loot.source/);
-  assert.match(loot,/CountingAmount amount=\{amount\}\/> \{name\} from/);
+  assert.match(loot,/mergeMaterialNotices\(items,\{id:e.id,\.\.\.e.loot\},now\)/);
+  assert.match(loot,/CountingAmount amount=\{notice.amount\}\/> \{notice.name\}/);
+  assert.match(loot,/fadingRevision===revision\?" is-fading"/);
+  assert.match(tracker,/for\(const loot of materialQueue\)showActivityLoot\(loot,presented\)/);
+  assert.match(tracker,/let remaining=materialQueue.length\+queue.length/);
   assert.match(modal,/if\(!isCrawl&&!inlineStarted.current\)/);
   assert.match(modal,/phase === "ready" && isCrawl/);
   assert.doesNotMatch(weekly,/a.difficulties.join|DESTINY_LINK_LABELS/);
+});
+
+test("material counters merge every activity and game by material, preserving the latest source and gold pulse",()=>{
+  let feed=mergeMaterialNotices([],{id:1,source:"The Inverted Spire",materials:{Glimmer:15279,"Armor Plating":917,"Enhancement Core":24}},0);
+  const original=feed[0].id;
+  feed=mergeMaterialNotices(feed,{id:2,source:"Creation",materials:{Glimmer:18968,"Enhancement Core":58}},1000);
+  assert.equal(feed.length,3);
+  assert.equal(feed[0].id,original);
+  assert.equal(feed[0].amount,34247);
+  assert.equal(feed[0].latestSource,"Creation");
+  assert.equal(feed[0].mixedSources,true);
+  assert.equal(feed[0].goldRevision,null);
+  assert.equal(feed.find(n=>n.name==="Enhancement Core").amount,82);
+  assert.equal(feed.find(n=>n.name==="Armor Plating").updatedAt,0);
+  feed=mergeMaterialNotices(feed,{id:3,source:"Prophecy",origin:"destiny2",materials:{Glimmer:5000}},2000);
+  assert.equal(feed[0].id,original);
+  assert.equal(feed[0].amount,39247);
+  assert.equal(feed[0].goldRevision,3);
+  feed=mergeMaterialNotices(feed,{id:4,source:"Prophecy",origin:"discordiny",materials:{Glimmer:1000}},2500);
+  assert.equal(feed[0].goldRevision,3,"website loot does not trigger a new gold pulse");
+  feed=mergeMaterialNotices(feed,{id:5,source:"The Sieve",origin:"destiny2",materials:{Glimmer:250}},3000);
+  assert.equal(feed[0].goldRevision,5,"another D2 drop retriggers the shine on the same row");
+  assert.equal(feed[0].amount,40497);
+});
+
+test("each material waits five idle seconds; new loot revives a fading counter and invalidates its old expiry",()=>{
+  assert.equal(MATERIAL_IDLE_MS,5000);
+  assert.equal(MATERIAL_FADE_MS,650);
+  let feed=mergeMaterialNotices([],{id:1,materials:{Glimmer:500,"Enhancement Core":3}},0);
+  feed=mergeMaterialNotices(feed,{id:2,materials:{Glimmer:400}},2000);
+  const old=feed[0],core=feed[1];
+  assert.equal(materialNoticePhase(core,4999),"visible");
+  assert.equal(materialNoticePhase(core,5000),"fading");
+  assert.equal(materialNoticePhase(old,5000),"visible");
+  assert.equal(materialNoticePhase(old,7000),"fading");
+  feed=mergeMaterialNotices(feed,{id:3,origin:"destiny2",materials:{Glimmer:200}},7300);
+  assert.equal(feed.length,1,"untouched materials expire independently");
+  assert.equal(feed[0].id,old.id,"drop during fade revives the same animated row");
+  assert.equal(feed[0].amount,1100);
+  assert.equal(materialNoticePhase(feed[0],7300),"visible");
+  assert.equal(materialNoticePhase(feed[0],12300),"fading");
+  assert.equal(expireMaterialNotice(feed,old.id,old.revision).length,1,"stale timer cannot remove the revived row");
+  assert.equal(materialNoticePhase(feed[0],12950),"expired");
+  const fresh=mergeMaterialNotices(feed,{id:4,materials:{Glimmer:50,XP:0,Invalid:-1,Nan:NaN}},12950);
+  assert.equal(fresh.length,1);
+  assert.notEqual(fresh[0].id,old.id,"a fully expired counter starts fresh");
+  assert.equal(fresh[0].amount,50);
+  assert.equal(fresh[0].goldRevision,null);
+  assert.deepEqual(expireMaterialNotice(fresh,fresh[0].id,fresh[0].revision),[]);
 });

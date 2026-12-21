@@ -252,10 +252,47 @@
 #discordiny-loot-hud-root .loot-origin-discordiny.activity-loot-xp{border-color:#7297b78c}
 #discordiny-loot-hud-root .loot-origin-discordiny .activity-loot-xp-fill{background:linear-gradient(90deg,#4b859e,#a6d6e7)}
 #discordiny-loot-hud-root .loot-origin-discordiny .activity-loot-xp-head span,#discordiny-loot-hud-root .loot-origin-discordiny .activity-loot-levelup span{color:#b6d6e5}
-#discordiny-loot-hud-root .loot-origin-destiny2 .activity-loot-material,#discordiny-loot-hud-root .loot-origin-destiny2 .activity-loot-source{background:linear-gradient(90deg,#4a3922fa,#27231bf5);border-left-color:#e4b85b;color:#ffe9b0}
-#discordiny-loot-hud-root .loot-origin-destiny2 .activity-loot-material span,#discordiny-loot-hud-root .loot-origin-destiny2 .activity-loot-source small{color:#ffdc91}
+#discordiny-loot-hud-root .loot-origin-destiny2 .activity-loot-source{background:linear-gradient(90deg,#4a3922fa,#27231bf5);border-left-color:#e4b85b;color:#ffe9b0}
+#discordiny-loot-hud-root .loot-origin-destiny2 .activity-loot-source small{color:#ffdc91}
 #discordiny-loot-hud-root .loot-origin-destiny2 .activity-loot-weapon{border-left-color:#edc570;box-shadow:0 6px 24px #d69a392b}
 #discordiny-loot-hud-root .loot-origin-destiny2.activity-loot-xp{border-color:#d6ae5eab}
 #discordiny-loot-hud-root .loot-origin-destiny2 .activity-loot-xp-fill{background:linear-gradient(90deg,#9c6f26,#ffe099)}
 #discordiny-loot-hud-root .activity-loot-material-line strong{display:block;line-height:1.35;overflow-wrap:anywhere}
 #discordiny-loot-hud-root .activity-loot-material-line strong span{font-size:inherit;font-weight:800;font-variant-numeric:tabular-nums}
+
+
+/* One independently refreshed material row, regardless of which activity paid it. */
+#discordiny-loot-hud-root .activity-loot-material-feed{display:grid;gap:7px;flex:0 0 auto;min-width:0}
+#discordiny-loot-hud-root .activity-loot-material{
+  box-sizing:border-box;overflow:hidden;opacity:1;transform:translateX(0);
+  animation:loot-material-enter 220ms ease-out;
+  transition:opacity .18s ease-out,transform .18s ease-out;
+}
+#discordiny-loot-hud-root .activity-loot-material.is-fading{
+  opacity:0;transform:translateX(18px);
+  transition:opacity .65s ease-in,transform .65s ease-in;
+}
+#discordiny-loot-hud-root .activity-loot-material-line small{
+  color:#b6c5d5;font-size:.67rem;line-height:1.15;overflow-wrap:anywhere;
+}
+#discordiny-loot-hud-root .activity-loot-material-gold{
+  position:absolute;inset:0;pointer-events:none;opacity:0;
+  border-left:3px solid #ffd679;
+  background:linear-gradient(100deg,#ffc95635,#ffd76d12 55%,transparent);
+  box-shadow:inset 0 0 18px #f4c05069;
+  animation:loot-material-gold 1.15s ease-out both;
+}
+@keyframes loot-material-gold{
+  0%{opacity:0}
+  12%{opacity:1}
+  36%{opacity:.9}
+  100%{opacity:0}
+}
+@media(max-width:650px){
+  #discordiny-loot-hud-root .activity-loot-material-feed{gap:4px}
+  #discordiny-loot-hud-root .activity-loot-material-line small{font-size:.54rem}
+}
+@media(prefers-reduced-motion:reduce){
+  #discordiny-loot-hud-root .activity-loot-material{animation:none;transition:opacity .15s linear}
+  #discordiny-loot-hud-root .activity-loot-material.is-fading{transform:none}
+}
