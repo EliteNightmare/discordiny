@@ -288,7 +288,7 @@ PGCRs. Keep the local files private.
 
 ```sh
 cd tracker
-python -m unittest -v test_tracker
+python -m unittest -v test_tracker test_host
 cd ..
 node --test tests/external-tracker.test.mjs
 npm run build
@@ -312,23 +312,69 @@ request has succeeded. After five minutes without contact, the UI warns that
 tracking may be unavailable. The older collector can still report contact when
 it requests the account roster.
 
-### Cybrancee Python bot hosting (recommended for Discordiny)
+### Cybrancee: new Discordiny bot and tracker on one server
 
-If the existing server is unused or already dedicated to the tracker, use the
-[Cybrancee hosting guide](https://cybrancee.com/learn/knowledge-base/how-to-host-a-discord-bot/).
-Open the server's Files or SFTP area and upload the new `tracker.py`, private
-`tracker.env`, and the stopped local SQLite database. Keep them together in
-the persistent server directory. In Startup, choose Python 3.10+ under
-Docker Image and set Bot PY File to `tracker.py` (or its actual relative path
-if you put it in a subdirectory). No pip dependencies are required. The
-default config/database paths are relative to the Python script, so no custom
-startup arguments are necessary. Then start the server from its console.
+The new bot is a clean replacement for the legacy Cogs/SQL bot. Website
+gameplay and payouts remain on the Beta Worker; the Discord process needs
+no Bungie key, D1 database, or tracker token. `main.py` supervises both the
+Discord gateway and collector, restarting only the child that exits with
+exponential backoff. Stopping the server stops both; the tracker keeps its
+SQLite state. A single supervisor lock and the existing tracker DB lock
+prevent accidental duplicate processes against the same directory.
 
-**Do not change the startup file or stop the server if it is running a bot you
-still need.** A single bot hosting slot may run only its configured startup
-program; integrating the tracker alongside a live bot requires inspecting
-that bot's entrypoint and arranging a supervised separate process. Keep the
-existing bot and its files intact until that is confirmed.
+**Before changing the startup file**, back up the old bot files, old config
+and requirements. The new bot only registers two initial slash commands:
+`/discordiny` (website and Beta Director links) and `/tracker` (aggregate
+collector connection, based on a recent acknowledged local heartbeat).
+Both respond privately. Legacy commands/cogs and the old SQL database
+are not loaded. This is intentional; more Discord features can be added
+later without moving reward authority out of the Worker.
+
+1. Wait for the updated Beta Worker deployment.
+2. In [Cybrancee](https://panel.cybrancee.com/), stop the old bot after backing
+   it up. Upload these files from this repository's `tracker/` directory
+   into the server root (not the whole website):
+
+   - `main.py`
+   - `discord_bot.py`
+   - `tracker.py`
+   - `requirements.txt`
+   - `bot.env.example` (copy to private `bot.env`)
+   - Existing private `tracker.env` from the PC, or create it using
+     `tracker.env.example`.
+
+   Preserve any old files in a private backup, not the live startup path.
+   Do not commit any real tokens or local databases to GitHub.
+3. In private `bot.env`, define the **bot token** from the Discord Developer
+   Portal (not the OAuth client secret), plus an optional test server ID.
+   Set `DISCORD_SYNC_GLOBAL=1` to replace the old global slash commands.
+   To test only in one guild first, set `DISCORD_SYNC_GLOBAL=0` and provide
+   `DISCORD_TEST_GUILD_ID`. Existing global commands will remain registered
+   until the global sync is performed. If the optional guild ID is set,
+   the bot also syncs its new commands to that server.
+4. Stop the local tracker with Ctrl+C before copying `tracker.sqlite3`
+   to the server root. Keep a private local backup and copy any remaining
+   SQLite sidecars as well. If the database cannot be migrated, the Worker
+   still prevents duplicate payouts, but history recovery requires extra
+   Bungie requests and only available reports can be rebuilt.
+5. In Cybrancee **Startup**, select a Python 3.10+ runtime, set the Bot PY File
+   to `main.py`, and the Requirements File to `requirements.txt`.
+   Follow the [hosting guide](https://cybrancee.com/learn/knowledge-base/how-to-host-a-discord-bot/)
+   for the panel's startup and file settings. The requirements file pins
+   `discord.py`; the collector still uses only standard-library modules.
+6. Start the server from its console. Look for "Discordiny host supervisor
+   started", "Started tracker", "Started bot", "Discord gateway connected",
+   and tracker account scan logs. A missing or invalid bot token does not
+   prevent the tracker subprocess from running. The bot needs slash-command
+   permissions on the Discord server; no privileged gateway intents.
+7. Invoke `/tracker` and check the Director's tracker status and owner
+   Activity Linking panel. Verify a new real PGCR and exactly one eligible
+   payout. Once confirmed, keep the local collector stopped. A connected
+   heartbeat is not proof that Bungie verification or all payouts succeeded.
+
+The standalone `python3 tracker.py` entrypoint and Docker service remain
+available for use without Discord; do not run them against a second copy
+of the tracker unnecessarily.
 
 ### Existing Python bot host (no Docker required)
 

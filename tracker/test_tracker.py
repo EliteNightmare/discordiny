@@ -81,6 +81,18 @@ class HeartbeatTests(unittest.TestCase):
                 return {"ok":True}
         Discordiny(FakeHttp(), "https://beta.discordiny.com", "x"*64).heartbeat()
 
+    def test_acknowledged_background_heartbeat_updates_local_status_file(self):
+        from pathlib import Path
+        from tracker import read_host_health
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"health.json"
+            with patch.object(Discordiny, "heartbeat", return_value=None):
+                with collector_heartbeat("https://beta.discordiny.com", "x"*64, interval=60, health_file=path):
+                    deadline=time.monotonic()+2
+                    while not path.exists() and time.monotonic()<deadline:
+                        time.sleep(.01)
+                    self.assertIsNotNone(read_host_health(path))
+
     def test_background_heartbeat_failure_does_not_stop_collector(self):
         attempted = threading.Event()
         def fail(_self):

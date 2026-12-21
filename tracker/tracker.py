@@ -183,8 +183,37 @@ class Discordiny:
         return data
 
 
+HOST_HEALTH_MAX_AGE = 300
+
+
+def write_host_health(path, now=None):
+    """Atomic, aggregate-only status for the colocated Discord bot."""
+    if path is None:
+        return
+    path = pathlib.Path(path)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps({"last_contact":time.time() if now is None else now}), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def read_host_health(path, now=None):
+    """Return a recent contact timestamp (seconds), or None for stale/missing state."""
+    try:
+        # A local timestamp is only written after an acknowledged heartbeat.
+        path = pathlib.Path(path)
+        if path.stat().st_size > 256:
+            return None
+        stamp_value = json.loads(path.read_text(encoding="utf-8")).get("last_contact")
+        if type(stamp_value) not in (int,float):
+            return None
+        age = (time.time() if now is None else now) - stamp_value
+        return stamp_value if 0 <= age < HOST_HEALTH_MAX_AGE else None
+    except (OSError,ValueError,TypeError,AttributeError):
+        return None
+
+
 @contextlib.contextmanager
-def collector_heartbeat(base, token, interval=60):
+def collector_heartbeat(base, token, interval=60, health_file=None):
     """Report collector connectivity independently of potentially long scans.
 
     A heartbeat failure never blocks or authorizes evidence collection.
@@ -198,6 +227,12 @@ def collector_heartbeat(base, token, interval=60):
         while not stopped.is_set():
             try:
                 client.heartbeat()
+                if stopped.is_set():
+                    break
+                try:
+                    write_host_health(health_file)
+                except OSError:
+                    LOG.warning("Local tracker status write unavailable; scanning continues")
                 if previously_failed:
                     LOG.info("Tracker heartbeat restored")
                 previously_failed = False
@@ -475,6 +510,7 @@ def main():
     parser.add_argument("--once",action="store_true",help="Run one scan and exit")
     parser.add_argument("--config",type=pathlib.Path,default=pathlib.Path(__file__).with_name("tracker.env"))
     parser.add_argument("--db",type=pathlib.Path,default=pathlib.Path(__file__).with_name("tracker.sqlite3"))
+    parser.add_argument("--health-file",type=pathlib.Path,help="Optional aggregate heartbeat file for the colocated Discord bot")
     args=parser.parse_args()
     def stop_tracker(_signum, _frame):
         raise KeyboardInterrupt
@@ -494,7 +530,7 @@ def main():
         bungie=Bungie(http,key)
         website=Discordiny(http,config.get("DISCORDINY_API_URL",BETA),token)
         args.db.parent.mkdir(parents=True,exist_ok=True)
-        with process_lock(args.db), (contextlib.nullcontext() if args.once else collector_heartbeat(config.get("DISCORDINY_API_URL",BETA),token)):
+        with process_lock(args.db), (contextlib.nullcontext() if args.once else collector_heartbeat(config.get("DISCORDINY_API_URL",BETA),token,health_file=args.health_file)):
             store=Store(args.db)
             try:
                 LOG.info("Beta-only evidence collector started; server controls payouts")
