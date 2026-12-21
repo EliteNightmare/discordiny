@@ -1573,62 +1573,54 @@ export default function ActivityRunModal({
           </div>
         )}
         {phase === "encounters" && crawlRunId && !netherResolvingRef.current && !resolvingSecret && result?.secret?.challenge?.type === "nether" && (
-          <div className="activity-run-inline-nether" style={{position:"absolute",inset:0,zIndex:12,pointerEvents:"none"}}>
-              {true && (
-                <div className="activity-run-nether-secret">
+          <div className="activity-run-inline-nether">
+            {result.secret.challenge.eyes.slice(0, netherSpawned).map(
+              (eye) => {
+                const clicked =
+                  clickedEyes.includes(
+                    eye.id,
+                  );
 
-                  <div className="activity-run-nether-field" style={{ position: "absolute", inset: 0, zIndex: 8, pointerEvents: "none" }}>
-                    {result.secret.challenge.eyes.slice(0, netherSpawned).map(
-                      (eye) => {
-                        const clicked =
-                          clickedEyes.includes(
-                            eye.id,
-                          );
+                if (clicked || netherNow - (netherSpawnTimes.current[eye.id - 1] ?? 0) >= 7000) {
+                  return null;
+                }
 
-                        if (clicked || netherNow - (netherSpawnTimes.current[eye.id - 1] ?? 0) >= 7000) {
-                          return null;
-                        }
-
-                        return (
-                          <button
-                            key={eye.id}
-                            type="button"
-                            className="activity-run-nether-eye"
-                            disabled={resolvingSecret || netherResolvingRef.current || netherExpired || crawlSecondsLeft <= 0}
-                            aria-label="Destroy eye"
-                            style={{
-                              pointerEvents: "auto",
-                              left: `${eye.x}%`,
-                              top: `${eye.y}%`,
-                              transform:
-                                `translate(-50%, -50%) rotate(${eye.rotation}deg)`,
-                            }}
-                            onClick={() => {
-                              if (netherResolvingRef.current || clickedEyes.includes(eye.id)) return;
-                              const next = [...clickedEyes, eye.id];
-                              setClickedEyes(next);
-                              if (next.length >= 5) {
-                                netherResolvingRef.current = true;
-                                setNetherSpawned(0);
-                                void resolveCrawlSecret(next.slice(0, 5));
-                              }
-                            }}
-                          >
-                            {netherEye && (
-                              <img
-                                src={netherEye}
-                                alt=""
-                                aria-hidden="true"
-                              />
-                            )}
-                          </button>
-                        );
-                      },
+                return (
+                  <button
+                    key={eye.id}
+                    type="button"
+                    className="activity-run-nether-eye"
+                    disabled={resolvingSecret || netherResolvingRef.current || netherExpired || crawlSecondsLeft <= 0}
+                    aria-label="Destroy eye"
+                    style={{
+                      pointerEvents: "auto",
+                      left: `${eye.x}%`,
+                      top: `${eye.y}%`,
+                      transform:
+                        `translate(-50%, -50%) rotate(${eye.rotation}deg)`,
+                    }}
+                    onClick={() => {
+                      if (netherResolvingRef.current || clickedEyes.includes(eye.id)) return;
+                      const next = [...clickedEyes, eye.id];
+                      setClickedEyes(next);
+                      if (next.length >= 5) {
+                        netherResolvingRef.current = true;
+                        setNetherSpawned(0);
+                        void resolveCrawlSecret(next.slice(0, 5));
+                      }
+                    }}
+                  >
+                    {netherEye && (
+                      <img
+                        src={netherEye}
+                        alt=""
+                        aria-hidden="true"
+                      />
                     )}
-                  </div>
-                </div>
-              )}
-
+                  </button>
+                );
+              },
+            )}
           </div>
         )}
         {/* -------------------------------------------------------------- */}

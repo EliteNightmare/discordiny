@@ -1333,10 +1333,6 @@ to {
   margin-top: 12px;
 }
 
-.activity-run-nether-secret {
-  position: relative;
-}
-
 .activity-run-nether-counter {
   position: absolute;
   z-index: 12;
@@ -1353,15 +1349,16 @@ to {
   font-size: 1.2rem;
 }
 
-.activity-run-nether-field {
-  position: relative;
-  width: 100%;
-  height: min(58vh, 500px);
-  min-height: 390px;
+/* The secret uses the existing modal as its field, not a second panel.
+   Only the eyeballs should be visible or intercept pointer input. */
+.activity-run-inline-nether {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+  border: 0;
+  background: transparent;
 }
 
 .activity-run-nether-eye {
@@ -1448,11 +1445,6 @@ to {
 
   .activity-run-contest-grid img {
     height: 110px;
-  }
-
-  .activity-run-nether-field {
-    height: 54vh;
-    min-height: 350px;
   }
 
   .activity-run-nether-eye {

@@ -37,3 +37,20 @@ test("Director and Vault banners and the crawl secret modal use the R2 mapping",
   assert.match(modal,/getCrawlImage\("coil_goblin\.png"\)/);
   for(const key of CRAWL_SECRET_KEYS)assert.ok(modal.includes('"'+key+'"'),key);
 });
+
+test("Nether eyes use a transparent full-modal overlay with no extra framed field",()=>{
+  const modal=readFileSync(new URL("../src/react-app/components/ActivityRunModal.tsx",import.meta.url),"utf8");
+  const css=readFileSync(new URL("../src/react-app/components/ActivityRunModal.css",import.meta.url),"utf8");
+  const overlay=css.match(/\.activity-run-inline-nether\s*\{([^}]+)\}/)?.[1];
+  assert.ok(overlay);
+  assert.match(overlay,/position:\s*absolute/);
+  assert.match(overlay,/inset:\s*0/);
+  assert.match(overlay,/pointer-events:\s*none/);
+  assert.match(overlay,/border:\s*0/);
+  assert.match(overlay,/background:\s*transparent/);
+  assert.doesNotMatch(overlay,/(?:min-)?height\s*:/);
+  assert.doesNotMatch(modal+css,/activity-run-nether-field/);
+  assert.match(modal,/<div className="activity-run-inline-nether">\s*\{result.secret.challenge.eyes/);
+  assert.match(modal,/pointerEvents:\s*"auto"/);
+  assert.match(modal,/void resolveCrawlSecret\(next.slice\(0, 5\)\)/);
+});
