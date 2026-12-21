@@ -33,7 +33,7 @@ test("Director, Home and Vault views no longer import local root general PNG fil
 
 test("Director shows compact unique progress tooltips instead of listing activity names",()=>{
   const code=readFileSync(new URL("../src/react-app/pages/Activities.tsx",import.meta.url),"utf8");
-  const header=code.slice(code.indexOf('<DirectorDrawer side="right"'),code.indexOf("</DirectorDrawer>",code.indexOf('<DirectorDrawer side="right"')));
+  const header=code.slice(code.indexOf('<DirectorDrawer kind="caches"'),code.indexOf("</DirectorDrawer>",code.indexOf('<DirectorDrawer kind="caches"')));
   assert.match(header,/DAILY PINNACLE/);
   assert.match(header,/CompletedActivitiesHint key=\{objective.key\} names=\{objective.completed.map/);
   assert.doesNotMatch(header,/objective\.completed\.slice\(0,objective\.required\)\.map/);

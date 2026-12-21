@@ -106,7 +106,7 @@ test("payouts: hard cutoff, historical backfill, independently verified, owner e
   assert.equal(sql.prepare("SELECT amount FROM player_upgrade_materials WHERE user_id=42 AND material_name='Enhancement Core'").get().amount,105);
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM player_weapons WHERE user_id=42 AND weapon_name='Test Rifle (Adept)'").get().n,1);
   const paid=await readPayoutStatus(env);assert.equal(paid.paid,1);assert.equal(paid.entries[0].result.xp,60000);
-  assert.deepEqual(sql.prepare("SELECT activity_name,result,weapon_name FROM global_activity_feed").all().map(row=>({...row})),[{activity_name:"Prophecy",result:"DROP",weapon_name:"Test Rifle (Adept)"}]);
+  assert.deepEqual(sql.prepare("SELECT activity_name,activity_type,result,weapon_name FROM global_activity_feed").all().map(row=>({...row})),[{activity_name:"Prophecy",activity_type:"destiny2_dungeon",result:"DROP",weapon_name:"Test Rifle (Adept)"}]);
   const noOther=await claimTrackerLoot(env,43);assert.deepEqual(noOther,{lease:null,entries:[]});
   const loot=await claimTrackerLoot(env,42);assert.equal(loot.entries.length,1);assert.equal(loot.entries[0].xp,60000);
   assert.equal(loot.entries[0].materials.Glimmer,80000);assert.equal(loot.entries[0].weapons[0].name,"Test Rifle (Adept)");

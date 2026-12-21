@@ -7,6 +7,7 @@ import {
 } from "react";
 
 import { getCrawlImage, getCrawlSecretImages } from "../lib/crawlBanners";
+import { contestPosition, scrambleContestSlider, swapContestPieces } from "../lib/contestPuzzle";
 import "./ActivityRunModal.css";
 
 type Activity = {
@@ -182,75 +183,64 @@ function number(
   );
 }
 
-function scrambleContestSlider(pieces: CrawlContestPiece[]): CrawlContestPiece[] {
-  const shuffled = [...pieces];
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-  }
-  if (shuffled.every((piece, index) => piece.id === index + 1)) {
-    [shuffled[0], shuffled[1]] = [shuffled[1], shuffled[0]];
-  }
-  return shuffled;
-}
 function ContestSlidePuzzle({ pieces, onChange, images, disabled }: {
   pieces: CrawlContestPiece[];
   onChange: (next: CrawlContestPiece[]) => void;
   images: (string | undefined)[];
   disabled: boolean;
 }) {
-  const boardRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{ index: number; x: number; y: number } | null>(null);
-  const [drag, setDrag] = useState<{ index: number; dx: number; dy: number } | null>(null);
-  function start(event: ReactPointerEvent<HTMLButtonElement>, index: number) {
-    if (disabled) return;
-    dragRef.current = { index, x: event.clientX, y: event.clientY };
+  const boardRef=useRef<HTMLDivElement>(null);
+  const dragRef=useRef<{index:number;pointer:number;x:number;y:number}|null>(null);
+  const [drag,setDrag]=useState<{index:number;dx:number;dy:number;target:number|null}|null>(null);
+  const [selected,setSelected]=useState<number|null>(null);
+  useEffect(()=>{setSelected(null);},[pieces]);
+  function select(index:number){
+    if(disabled)return;
+    if(selected===null){setSelected(index);return;}
+    if(selected!==index)onChange(swapContestPieces(pieces,selected,index));
+    setSelected(null);
+  }
+  function targetAt(event:ReactPointerEvent<HTMLButtonElement>){
+    const board=boardRef.current?.getBoundingClientRect();
+    return board?contestPosition(board,event.clientX,event.clientY):null;
+  }
+  function start(event:ReactPointerEvent<HTMLButtonElement>,index:number){
+    if(disabled||event.button!==0||dragRef.current)return;
+    dragRef.current={index,pointer:event.pointerId,x:event.clientX,y:event.clientY};
     event.currentTarget.setPointerCapture(event.pointerId);
-    setDrag({ index, dx: 0, dy: 0 });
   }
-  function move(event: ReactPointerEvent<HTMLButtonElement>) {
-    const active = dragRef.current;
-    if (!active) return;
-    setDrag({ index: active.index, dx: event.clientX - active.x, dy: event.clientY - active.y });
+  function move(event:ReactPointerEvent<HTMLButtonElement>){
+    const active=dragRef.current;
+    if(!active||active.pointer!==event.pointerId)return;
+    const dx=event.clientX-active.x,dy=event.clientY-active.y;
+    if(Math.hypot(dx,dy)>6||drag)setDrag({index:active.index,dx,dy,target:targetAt(event)});
   }
-  function end(event: ReactPointerEvent<HTMLButtonElement>) {
-    const active = dragRef.current;
-    if (!active) return;
-    dragRef.current = null;
-    setDrag(null);
-    const board = boardRef.current?.getBoundingClientRect();
-    if (!board) return;
-    const x = event.clientX - board.left;
-    const y = event.clientY - board.top;
-    if (x < 0 || y < 0 || x >= board.width || y >= board.height) return;
-    const col = Math.min(1, Math.floor(x / (board.width / 2)));
-    const row = Math.min(1, Math.floor(y / (board.height / 2)));
-    const target = row * 2 + col;
-    if (target === active.index) return;
-    const next = [...pieces];
-    [next[active.index], next[target]] = [next[target], next[active.index]];
-    onChange(next);
+  function cancel(){
+    dragRef.current=null;setDrag(null);
   }
-  return (
-    <div className="activity-run-contest-slide-board" ref={boardRef} aria-label="Reassemble the four image fragments">
-      {pieces.map((piece, index) => (
-        <button key={piece.id} type="button"
-          className={"activity-run-contest-slide-tile" + (drag?.index === index ? " dragging" : "")}
-          aria-label="Drag image fragment to another position"
-          disabled={disabled}
-          onPointerDown={(event) => start(event, index)}
-          onPointerMove={move}
-          onPointerUp={end}
-          onPointerCancel={() => { dragRef.current = null; setDrag(null); }}
-          style={{
-            transform: drag?.index === index ? "translate(" + drag.dx + "px, " + drag.dy + "px) scale(1.045)" : undefined,
-            zIndex: drag?.index === index ? 2 : 1,
-          }}>
-          {images[piece.id - 1] && <img src={images[piece.id - 1]} alt="" draggable={false} />}
-        </button>
-      ))}
-    </div>
-  );
+  function end(event:ReactPointerEvent<HTMLButtonElement>){
+    const active=dragRef.current;
+    if(!active||active.pointer!==event.pointerId)return;
+    const moved=Math.hypot(event.clientX-active.x,event.clientY-active.y)>6;
+    const target=targetAt(event);
+    cancel();
+    if(disabled)return;
+    if(!moved){select(active.index);return;}
+    setSelected(null);
+    if(target!==null&&target!==active.index)onChange(swapContestPieces(pieces,active.index,target));
+  }
+  return <div className="activity-run-contest-slide-board" ref={boardRef} aria-label="Reassemble the four image fragments">
+    {pieces.map((piece,index)=><button key={piece.id} type="button"
+      className={"activity-run-contest-slide-tile"+(drag?.index===index?" dragging":"")+(drag?.target===index&&drag.index!==index?" drop-target":"")+(selected===index?" selected":"")}
+      aria-label={`Image fragment, row ${Math.floor(index/2)+1}, column ${index%2+1}`}
+      aria-pressed={selected===index} disabled={disabled}
+      onPointerDown={event=>start(event,index)} onPointerMove={move} onPointerUp={end}
+      onPointerCancel={cancel} onLostPointerCapture={cancel}
+      onClick={event=>{if(event.detail===0)select(index);}}
+      style={{transform:drag?.index===index?`translate(${drag.dx}px, ${drag.dy}px) scale(1.025)`:undefined,zIndex:drag?.index===index?3:1}}>
+      {images[piece.id-1]&&<img src={images[piece.id-1]} alt="" draggable={false}/>}
+    </button>)}
+  </div>;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1734,7 +1724,7 @@ export default function ActivityRunModal({
 
               {result.secret.challenge.type === "contest" && (
                 <div className="activity-run-contest-secret">
-                  <p>Reassemble the image. Drag a fragment onto another to slide them into place.</p>
+                  <p>Reassemble the image. Drag one fragment onto another, or select two fragments to swap them.</p>
                   <ContestSlidePuzzle pieces={contestPieces} onChange={setContestPieces}
                     images={contestImages} disabled={resolvingSecret} />
                   <div className="activity-run-contest-actions">

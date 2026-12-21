@@ -166,6 +166,7 @@ type GlobalActivityFeedEvent = {
   avatarUrl?: string;
   activity: string;
   activityType: string;
+  origin?: "destiny2" | "discordiny";
   result: "CLEAR" | "WIPE" | string;
 
   weapon: {
@@ -524,13 +525,24 @@ function AnimatedClock() {
   );
 }
 
-function DirectorDrawer({side,id,label,open,onToggle,children}:{side:"left"|"right";id:string;label:string;open:boolean;onToggle:()=>void;children:ReactNode}){
-  const pointsLeft=(side==="left")===open;
-  const toggleLabel=(open?"Close ":"Open ")+label;
-  return <aside className={`director-drawer director-drawer--${side}${open?" is-open":""}`} aria-label={label}>
-    <button type="button" className="director-drawer-toggle" aria-expanded={open} aria-controls={id} aria-label={toggleLabel} title={toggleLabel} onClick={onToggle}><span className={`director-drawer-chevron${pointsLeft?" points-left":""}`} aria-hidden="true"/></button>
+type DirectorPane = "endgame" | "caches";
+function DirectorDrawer({kind,id,label,open,children}:{kind:DirectorPane;id:string;label:string;open:boolean;children:ReactNode}){
+  return <aside className={`director-drawer director-drawer--left director-drawer--${kind}${open?" is-open":""}`} aria-label={label}>
     <div id={id} className="director-drawer-panel" inert={!open} aria-hidden={!open}>{children}</div>
   </aside>;
+}
+function DirectorDrawerRail({active,available,onToggle}:{active:DirectorPane|null;available:DirectorPane[];onToggle:(kind:DirectorPane)=>void}){
+  if(!available.length)return null;
+  return <nav className={`director-drawer-rail${active?" director-drawer-rail--"+active:""}`} aria-label="Director panels">
+    {available.map(kind=>{
+      const open=active===kind;
+      const label=kind==="endgame"?"Endgame":"Caches";
+      return <button key={kind} type="button" className={`director-drawer-toggle director-drawer-toggle--${kind}${open?" is-active":""}`} aria-expanded={open} aria-controls={kind==="endgame"?"director-endgame-drawer":"director-cache-drawer"} aria-label={(open?"Close ":"Open ")+label} title={(open?"Close ":"Open ")+label} onClick={()=>onToggle(kind)}>
+        <img src={kind==="endgame"?getUiIcon("currencies/spoils-of-conquest.png"):"/api/game/cache/icon?kind=pinnacle"} alt=""/>
+        <span className={`director-drawer-chevron${open?" points-left":""}`} aria-hidden="true"/>
+      </button>;
+    })}
+  </nav>;
 }
 
 function ActivityCard({
@@ -845,7 +857,7 @@ export default function Activities() {
     setExploreElapsed,
   ] = useState(0);
   
-  const [directorDrawer,setDirectorDrawer]=useState<"endgame"|"caches"|null>(null);
+  const [directorDrawer,setDirectorDrawer]=useState<DirectorPane|null>(null);
   const [directoryKind, setDirectoryKind] = useState<'raids' | 'dungeons' | null>(null);
   const [cacheBusy,setCacheBusy] = useState(false);
   const [weeklyOpen,setWeeklyOpen]=useState(false);
@@ -1861,7 +1873,8 @@ export default function Activities() {
                 </div>
                 {dailyShowdownCard}
               </header>
-                {data.pinnacleCaches && <DirectorDrawer side="right" id="director-cache-drawer" label="Caches" open={directorDrawer==="caches"} onToggle={()=>setDirectorDrawer(current=>current==="caches"?null:"caches")}>
+                <DirectorDrawerRail active={directorDrawer} available={[...(data.endgameDirectory?["endgame" as const]:[]),...(data.pinnacleCaches?["caches" as const]:[])]} onToggle={kind=>setDirectorDrawer(current=>current===kind?null:kind)}/>
+                {data.pinnacleCaches && <DirectorDrawer kind="caches" id="director-cache-drawer" label="Caches" open={directorDrawer==="caches"}>
                   <div className="director-cache-heading"><h2 id="director-daily-cache-title">Pinnacle Caches</h2><small title="Daily reset at 17:00 UTC">{formatRotationTime(Math.max(0,(data.featuredEndgame?.remainingSeconds ?? 0)-clock))}</small></div>
                   <section className="director-pinnacle-caches" aria-labelledby="director-daily-cache-title">
                   {CACHE_KINDS.map(kind => {
@@ -1892,7 +1905,7 @@ export default function Activities() {
                   {weeklyOpen&&<WeeklyCaches onClose={()=>setWeeklyOpen(false)} onReward={()=>{invalidateProfileSnapshot();void loadActivities();void loadGlobalActivityFeed();}}/>}
                   {cacheReveal && createPortal(<dialog className="director-cache-reveal-toplayer" ref={node=>{if(node&&!node.open)node.showModal();}} onCancel={e=>{e.preventDefault();setCacheReveal(null);}} onClick={e=>{if(e.target===e.currentTarget)setCacheReveal(null);}}><section role="dialog" aria-modal="true" aria-label="Cache rewards" className={`director-cache-reveal cache-${cacheReveal.kind}`} onClick={e=>e.stopPropagation()}><img className="director-cache-icon" src={`/api/game/cache/icon?kind=${cacheReveal.kind}`} alt=""/><h2>{CACHE_DEFINITIONS[cacheReveal.kind].name.toUpperCase()} OPENED</h2><strong>{cacheReveal.leaves.toLocaleString()} Lumia Leaves</strong>{cacheReveal.weapons.length>0&&<div className="director-cache-reveal-weapons">{cacheReveal.weapons.map(weapon=><div key={weapon} className="director-cache-reveal-weapon"><FeedWeaponIcon name={weapon} adept={false} image={getWeaponImage(weapon)}/><small>{weapon}</small></div>)}</div>}{cacheReveal.weapons.length>0&&<small>{cacheReveal.weapons.length===1?"New weapon acquired":cacheReveal.weapons.length+" new weapons acquired"}</small>}{cacheReveal.weapons.length<CACHE_DEFINITIONS[cacheReveal.kind].weaponCount&&<small>{cacheReveal.weapons.length===0?"No eligible unowned weapons":"Not enough eligible unowned weapons"} · bonus Lumia Leaves</small>}<div className="cache-reward-preview cache-reward-actual">{Object.entries({...cacheReveal.materials,...(cacheReveal.xp?{XP:cacheReveal.xp}:{})}).map(([name,amount])=><span key={name} className="cache-leaf-amount"><CacheRewardIcon name={name}/><b>{amount.toLocaleString()}</b></span>)}</div><button type="button" autoFocus onClick={()=>setCacheReveal(null)}>CONTINUE</button></section></dialog>,document.body)}
                 </>}
-            {data.endgameDirectory&&<DirectorDrawer side="left" id="director-endgame-drawer" label="Endgame" open={directorDrawer==="endgame"} onToggle={()=>setDirectorDrawer(current=>current==="endgame"?null:"endgame")}><h2>Active Endgame</h2><div className="director-active-grid">{endgameSlots.map((activity,index)=><div className="director-active-slot" key={index}><small>{index<2?"RAID":"DUNGEON"} SLOT {index%2+1}</small>{activity?<EndgameSlotRunner key={activity.id} featured={!!data.featuredEndgame?.[index<2?"raids":"dungeons"].some(a=>a.id===activity.id)} activity={activity} backgroundImage={getActivityBanner(activity)} onClose={()=>setEndgameSlots(current=>current.map((a,i)=>i===index?null:a))} onEncounterLoot={materials=>setEncounterDrops(current=>[...current,{id:++lootDropCounter.current,loot:{weapons:[],materials,xp:0,source:activity.name}}])} onFinished={loot=>{const id=++lootDropCounter.current;setEncounterDrops(current=>[...current,{id,loot:{...loot,source:activity.name}}]);invalidateProfileSnapshot();void loadActivities();window.setTimeout(()=>void loadActivities(),1200);void loadGlobalActivityFeed();}}/>:<button type="button" className="director-empty-slot" aria-label={`Select ${index<2?"raid":"dungeon"} for slot ${index%2+1}`} onClick={()=>{directorySlot.current=index;setDirectoryKind(index<2?"raids":"dungeons");}}><span aria-hidden="true">+</span><strong>{index<2?"Select raid":"Select dungeon"}</strong></button>}</div>)}</div></DirectorDrawer>}
+            {data.endgameDirectory&&<DirectorDrawer kind="endgame" id="director-endgame-drawer" label="Endgame" open={directorDrawer==="endgame"}><h2>Active Endgame</h2><div className="director-active-grid">{endgameSlots.map((activity,index)=><div className="director-active-slot" key={index}><small>{index<2?"RAID":"DUNGEON"} SLOT {index%2+1}</small>{activity?<EndgameSlotRunner key={activity.id} featured={!!data.featuredEndgame?.[index<2?"raids":"dungeons"].some(a=>a.id===activity.id)} activity={activity} backgroundImage={getActivityBanner(activity)} onClose={()=>setEndgameSlots(current=>current.map((a,i)=>i===index?null:a))} onEncounterLoot={materials=>setEncounterDrops(current=>[...current,{id:++lootDropCounter.current,loot:{weapons:[],materials,xp:0,source:activity.name}}])} onFinished={loot=>{const id=++lootDropCounter.current;setEncounterDrops(current=>[...current,{id,loot:{...loot,source:activity.name}}]);invalidateProfileSnapshot();void loadActivities();window.setTimeout(()=>void loadActivities(),1200);void loadGlobalActivityFeed();}}/>:<button type="button" className="director-empty-slot" aria-label={`Select ${index<2?"raid":"dungeon"} for slot ${index%2+1}`} onClick={()=>{directorySlot.current=index;setDirectoryKind(index<2?"raids":"dungeons");}}><span aria-hidden="true">+</span><strong>{index<2?"Select raid":"Select dungeon"}</strong></button>}</div>)}</div></DirectorDrawer>}
           <div className="activities-layout">
 
             <div
@@ -2491,7 +2504,7 @@ export default function Activities() {
                         event,
                       ) => (
                         <article
-                          className={`global-activity-event${event.activityType === "exotic_achievement" ? " global-activity-event-exotic" : event.activityType === "legendary_achievement" ? " global-activity-event-legendary" : event.activityType === "masterwork" ? " global-activity-event-achievement" : event.weapon ? " global-activity-event-drop" : ""}${cacheKindFromFeedType(event.activityType)?" global-cache-"+cacheKindFromFeedType(event.activityType):""}`}
+                          className={`global-activity-event${event.activityType === "exotic_achievement" ? " global-activity-event-exotic" : event.activityType === "legendary_achievement" ? " global-activity-event-legendary" : event.activityType === "masterwork" ? " global-activity-event-achievement" : event.weapon ? " global-activity-event-drop" : ""}${cacheKindFromFeedType(event.activityType)?" global-cache-"+cacheKindFromFeedType(event.activityType):""}${event.origin==="destiny2"?" global-destiny2-drop":""}`}
                           key={
                             event.id
                           }
@@ -2507,7 +2520,7 @@ export default function Activities() {
                   </div>
                   <div className="global-drop-message">
                     <div className="global-drop-icons">{event.drops.map((weapon, index) => <FeedWeaponIcon key={index} name={weapon.name} adept={weapon.adept} image={getWeaponImage(weapon.name)} />)}</div>
-                    <div className="global-drop-copy"><span className="global-drop-label">{cacheKindFromFeedType(event.activityType)?"CACHE WEAPON DROP":event.drops.length > 1 ? `WEAPON DROPS · ${event.drops.length}` : "WEAPON DROP"}</span><span className="global-drop-source">{cacheKindFromFeedType(event.activityType)?<><img className="global-cache-source-icon" src={`/api/game/cache/icon?kind=${cacheKindFromFeedType(event.activityType)}${cacheFeedIsWeekly(event.activityType)?"&weekly=1":""}`} alt=""/>{event.activity}</>:event.activity}</span></div>
+                    <div className="global-drop-copy"><span className="global-drop-label">{event.origin==="destiny2"?(event.drops.length>1?`DESTINY 2 DROPS · ${event.drops.length}`:"DESTINY 2 DROP"):cacheKindFromFeedType(event.activityType)?"CACHE WEAPON DROP":event.drops.length > 1 ? `WEAPON DROPS · ${event.drops.length}` : "WEAPON DROP"}</span><span className="global-drop-source">{cacheKindFromFeedType(event.activityType)?<><img className="global-cache-source-icon" src={`/api/game/cache/icon?kind=${cacheKindFromFeedType(event.activityType)}${cacheFeedIsWeekly(event.activityType)?"&weekly=1":""}`} alt=""/>{event.activity}</>:event.activity}</span></div>
                   </div>
                 </div>
               ) : (<>

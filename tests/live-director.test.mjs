@@ -49,7 +49,7 @@ test("global feed requests bypass the browser cache and coalesce concurrent read
 
 test("cache claims and weekly launcher are in the cache overlay, not the Director grid",()=>{
   const source=readFileSync(new URL("../src/react-app/pages/Activities.tsx",import.meta.url),"utf8");
-  const drawer=source.slice(source.indexOf('<DirectorDrawer side="right"'),source.indexOf("</DirectorDrawer>",source.indexOf('<DirectorDrawer side="right"')));
+  const drawer=source.slice(source.indexOf('<DirectorDrawer kind="caches"'),source.indexOf("</DirectorDrawer>",source.indexOf('<DirectorDrawer kind="caches"')));
   assert.match(drawer,/\/api\/game\/pinnacle\/claim/);
   assert.match(drawer,/CACHE_KINDS\.map/);
   assert.match(drawer,/className="director-pinnacle-caches"[\s\S]*?<button type="button" className="director-weekly-caches" onClick/);
@@ -64,24 +64,29 @@ test("Director restores a wide main grid and overlays mounted slots and caches",
   assert.match(header,/\{dailyShowdownCard\}/);
   assert.match(source,/timer=\{"ROTATES IN "\+rotationTimer\(data.rotation.dailyShowdown\)\}/);
   assert.equal((source.match(/label="DAILY SHOWDOWN"/g)??[]).length,1);
-  assert.match(source,/<DirectorDrawer side="left"[\s\S]*?endgameSlots\.map[\s\S]*?<EndgameSlotRunner[\s\S]*?<\/DirectorDrawer>\}\s*<div className="activities-layout">/);
-  assert.match(source,/<DirectorDrawer side="right"[\s\S]*?director-weekly-caches[\s\S]*?<\/DirectorDrawer>/);
-  assert.match(source,/aria-expanded=\{open\} aria-controls=\{id\}/);
+  assert.match(source,/<DirectorDrawer kind="endgame"[\s\S]*?endgameSlots\.map[\s\S]*?<EndgameSlotRunner[\s\S]*?<\/DirectorDrawer>\}\s*<div className="activities-layout">/);
+  assert.match(source,/<DirectorDrawer kind="caches"[\s\S]*?director-weekly-caches[\s\S]*?<\/DirectorDrawer>/);
+  assert.match(source,/aria-expanded=\{open\} aria-controls=\{kind==="endgame"\?"director-endgame-drawer":"director-cache-drawer"\}/);
   assert.match(source,/inert=\{!open\} aria-hidden=\{!open\}>\{children\}/);
   assert.match(source,/className="director-empty-slot"[\s\S]*?directorySlot.current=index/);
   assert.match(source,/openEndgameActivity\(activity,slot\?\?undefined\)/);
   assert.doesNotMatch(source,/className="director-directory-button"/);
   assert.match(css,/\.director-drawer\{position:fixed/);
   assert.match(css,/\.director-drawer--left\{left:0;transform:translateX\(-100%\);width:min\(310px/);
-  assert.match(css,/\.director-drawer--right\{right:0;transform:translateX\(100%\)\}/);
+  assert.match(css,/\.director-drawer--caches\{width:min\(460px/);
+  assert.match(css,/\.director-drawer-rail--endgame\{left:min\(310px/);
+  assert.match(css,/\.director-drawer-rail--caches\{left:min\(460px/);
+  assert.doesNotMatch(source,/<DirectorDrawer side="right"/);
   assert.match(css,/grid-template-columns:minmax\(0,1fr\) var\(--director-sidebar-width\)/);
   assert.doesNotMatch(css,/--director-rail-width/);
   assert.match(css,/\.director-header \.director-daily-showdown\{grid-column:2/);
   assert.match(css,/\.director-active-grid\{display:grid;grid-template-columns:minmax\(0,1fr\);align-items:stretch;gap:8px\}/);
   assert.match(css,/--endgame-slot-height:clamp\(142px,calc\(25dvh - 45px\),184px\)/);
-  assert.match(css,/\.director-drawer-toggle\{position:absolute;top:50%;transform:translateY\(-50%\);width:38px;height:clamp/);
-  assert.match(source,/const pointsLeft=\(side==="left"\)===open/);
-  assert.match(source,/className=\{`director-drawer-chevron\$\{pointsLeft\?" points-left":""\}\x60\}/);
+  assert.match(css,/\.director-drawer-toggle\{width:42px;height:clamp/);
+  assert.match(source,/getUiIcon\("currencies\/spoils-of-conquest.png"\)/);
+  assert.match(source,/\/api\/game\/cache\/icon\?kind=pinnacle/);
+  assert.match(source,/setDirectorDrawer\(current=>current===kind\?null:kind\)/);
+  assert.match(source,/className=\{`director-drawer-chevron\$\{open\?" points-left":""\}\x60\}/);
   assert.match(css,/\.director-drawer-chevron.points-left\{transform:translateX\(2px\) rotate\(-135deg\)\}/);
   assert.match(source,/<\/aside>\s*<\/div>\s*\{data.pinnacleCaches&&<TrackerHealthNotice/);
   assert.match(source,/Math\.floor\(main\.getBoundingClientRect\(\)\.height\)/);

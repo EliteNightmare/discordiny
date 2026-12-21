@@ -1497,53 +1497,57 @@ to {
   from { opacity: 0; scale: .6; }
   to { opacity: .85; scale: 1; }
 }
-/* Final four-piece image: full-width tiles, no names, no numbers. */
+/* Each uploaded fragment is 512×288. The full 2×2 picture is 16:9,
+   not square; use its original aspect ratio and retain all source pixels. */
 .activity-run-contest-slide-board {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-  gap: 0;
-  width: min(100%, 410px);
-  aspect-ratio: 1;
-  margin: 0 auto;
-  border: 1px solid rgba(255,255,255,.3);
-  border-radius: 8px;
-  overflow: visible;
-  background: rgba(0,0,0,.35);
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  grid-template-rows:repeat(2,minmax(0,1fr));
+  gap:4px;
+  width:min(100%,580px);
+  aspect-ratio:16/9;
+  margin:0 auto;
+  border:1px solid rgba(255,221,130,.4);
+  border-radius:5px;
+  padding:3px;
+  box-sizing:border-box;
+  overflow:visible;
+  background:rgba(0,0,0,.62);
 }
 .activity-run-contest-slide-tile {
-  position: relative;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  min-width: 0;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 3px;
-  background: rgba(12,16,24,.96);
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-  box-shadow: 0 2px 8px rgba(0,0,0,.4);
-  transition: transform 180ms cubic-bezier(.2,.8,.2,1), box-shadow 180ms ease;
-  will-change: transform;
+  position:relative;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  min-width:0;
+  min-height:0;
+  padding:0;
+  border:1px solid rgba(255,255,255,.25);
+  border-radius:3px;
+  background:rgba(12,16,24,.96);
+  cursor:grab;
+  touch-action:none;
+  user-select:none;
+  box-shadow:0 2px 8px rgba(0,0,0,.4);
+  transition:transform 150ms ease,box-shadow 150ms ease,border-color 150ms ease;
 }
-.activity-run-contest-slide-tile.dragging {
-  cursor: grabbing;
-  transition: none;
-  box-shadow: 0 12px 24px rgba(0,0,0,.7);
+.activity-run-contest-slide-tile.selected,.activity-run-contest-slide-tile.drop-target,.activity-run-contest-slide-tile:focus-visible{
+  outline:2px solid #ffdd82;
+  outline-offset:0;
+  border-color:#ffdd82;
 }
-.activity-run-contest-slide-tile img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  pointer-events: none;
-  user-select: none;
+.activity-run-contest-slide-tile.dragging{
+  cursor:grabbing;
+  transition:none;
+  box-shadow:0 12px 24px rgba(0,0,0,.7);
 }
-.activity-run-contest-slide-tile:focus-visible {
-  outline: 2px solid #ffdd82;
-  outline-offset: 2px;
+.activity-run-contest-slide-tile img{
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  pointer-events:none;
+  user-select:none;
 }
 @media (prefers-reduced-motion: reduce) {
   .activity-run-contest-clue, .activity-run-contest-slide-tile { animation: none; transition: none; }

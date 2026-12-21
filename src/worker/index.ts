@@ -35,7 +35,8 @@ import { WEEKLY_DEFINITIONS, weeklyCacheStart } from "../shared/weekly-caches";
 import { DAILY_RESET_SECONDS, dailyResetIndex, dailyResetStartSeconds, secondsUntilDailyReset } from "../shared/daily-reset";
 import { chooseWeeklyReward, isWeeklySelection, openWeeklyCache, readWeeklyStatus } from "./game/weekly-caches";
 import { rollBetaVanguardRewards, betaEndgameCompletionBudget } from "./game/beta-rewards";
-import { activityFeedRows } from "./game/activity-feed";
+import { activityFeedRows, describeFeedOrigin, recentPaidFeedOrigins } from "./game/activity-feed";
+import { readVaultRecentHistory, recentVaultWeapons, readVaultFavorites } from "./game/vault-recent";
 import { readGroupedRules, parseRule, saveGroupedRule, saveGroupedRules, removeGroupedRule } from "./game/destiny-rules";
 import { readDestinyLinks, validHash, validTarget, validTier, validRewards, saveDestinyMapping, removeDestinyMapping } from "./game/destiny-links";
 import {
@@ -3646,12 +3647,12 @@ app.post("/api/game/weapons/masterwork", async (c) => {
   });
 });
 
-// Vault collection overview. Requires migrations/2026-11-08-vault-overview.sql.
+// Vault collection overview uses confirmed drop history and existing favorites.
 async function vaultUserId(c: any): Promise<number | null> {
   const sessionId = getCookie(c, SESSION_COOKIE, "host");
   if (!sessionId) return null;
-  const row = await c.env.DB.prepare("SELECT user_id FROM sessions WHERE id = ? LIMIT 1")
-    .bind(sessionId).first() as { user_id: number } | null;
+  const row = await c.env.DB.prepare("SELECT user_id FROM sessions WHERE id = ? AND expires_at > ? LIMIT 1")
+    .bind(sessionId,new Date().toISOString()).first() as { user_id: number } | null;
   return row?.user_id ?? null;
 }
 
@@ -3661,10 +3662,8 @@ app.get("/api/game/vault/overview", async (c) => {
   const [catalog, owned, recent, favorites] = await Promise.all([
     allWeaponCatalog(c,"sourced").then(catalog=>({results:catalog.results.filter((row):row is typeof row & {source:string}=>row.source!==null)})),
     c.env.DB.prepare("SELECT weapon_name, masterwork FROM player_weapons WHERE user_id = ?").bind(userId).all<{ weapon_name: string; masterwork: number }>(),
-    c.env.DB.prepare(`SELECT weapon_name AS name, source, acquired_at AS acquiredAt
-      FROM vault_weapon_drops WHERE user_id = ? ORDER BY id DESC LIMIT 15`).bind(userId).all<{ name: string; source: string; acquiredAt: string }>(),
-    c.env.DB.prepare("SELECT weapon_name FROM vault_weapon_favorites WHERE user_id = ? ORDER BY created_at ASC")
-      .bind(userId).all<{ weapon_name: string }>(),
+    readVaultRecentHistory(c.env.DB,userId),
+    readVaultFavorites(c.env.DB,userId),
   ]);
   const ownedMap = new Map(owned.results.map(row => [row.weapon_name.trim().toLowerCase(), row.masterwork]));
   const sources: Record<string, { normal: { owned: number; total: number; maxed: number }; adept: { owned: number; total: number; maxed: number } }> = {};
@@ -3687,7 +3686,7 @@ app.get("/api/game/vault/overview", async (c) => {
   }
   const favoriteNames = favorites.results.map(row => row.weapon_name);
   const favoriteWeapons = favoriteNames.map(name => ({ name, source: catalog.results.find(row => row.name.toLowerCase() === name.toLowerCase())?.source ?? '', masterwork: Number(ownedMap.get(name.toLowerCase()) ?? 0) }));
-  return c.json({ authenticated: true, sources, recent: recent.results.map(row => ({ ...row, masterwork: Number(ownedMap.get(row.name.toLowerCase()) ?? 0) })), favorites: favoriteNames, favoriteWeapons });
+  return c.json({ authenticated: true, sources, recent: recentVaultWeapons(recent,catalog.results,owned.results), favorites: favoriteNames, favoriteWeapons });
 });
 
 app.post("/api/game/vault/favorites", async (c) => {
@@ -3699,6 +3698,7 @@ app.post("/api/game/vault/favorites", async (c) => {
   const owned = await c.env.DB.prepare("SELECT weapon_name FROM player_weapons WHERE user_id = ? AND lower(weapon_name) = lower(?) LIMIT 1")
     .bind(userId, name).first<{ weapon_name: string }>();
   if (!owned) return c.json({ error: 'Only owned weapons can be favorited' }, 403);
+  await readVaultFavorites(c.env.DB,userId);
   if (body.favorite) {
     // The unique index and limit check run inside one statement to avoid concurrent requests exceeding three.
     await c.env.DB.prepare(`INSERT OR IGNORE INTO vault_weapon_favorites (user_id, weapon_name)
@@ -10240,7 +10240,7 @@ app.get("/api/game/activity/feed", async (c) => {
   // Workers Cache API is per data center; it prevents repeated D1 reads within
   // a colo without sharing private profile/session information.
   const feedCache = caches.default;
-  const feedCacheKey = new Request(new URL("/__discordiny_cache/global_weapon_feed_v7", c.req.url).toString());
+  const feedCacheKey = new Request(new URL("/__discordiny_cache/global_weapon_feed_v8", c.req.url).toString());
   const cachedFeed = await feedCache.match(feedCacheKey);
   if (cachedFeed) {
     return c.json(await cachedFeed.json());
@@ -10296,6 +10296,7 @@ app.get("/api/game/activity/feed", async (c) => {
         avatar: string | null;
       }>();
 
+  const paidOrigins=c.env.DISCORDINY_ENV==="beta"?await recentPaidFeedOrigins(c.env.DB,events.results??[]):[];
   const feedPayload = {
     authenticated: true,
 
@@ -10334,8 +10335,7 @@ app.get("/api/game/activity/feed", async (c) => {
           activity:
             event.activity_name,
 
-          activityType:
-            event.activity_type,
+          ...describeFeedOrigin(event,paidOrigins),
 
           result:
             event.result,

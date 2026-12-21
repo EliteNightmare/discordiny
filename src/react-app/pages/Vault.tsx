@@ -59,45 +59,54 @@ function Vault() {
   const [activeGroup, setActiveGroup] = useState<string | null>(VAULT_CATEGORIES[0].activities?.[0]?.group ?? null);
   const pendingScrollY = useRef<number | null>(null);
   const recentViewportRef = useRef<HTMLDivElement | null>(null);
+  const recentCount=Math.min(15,overview?.recent.length??0);
+  const [recentLoop,setRecentLoop]=useState(false);
+  useEffect(()=>{
+    const viewport=recentViewportRef.current;
+    if(!viewport||recentCount<2){setRecentLoop(false);return;}
+    const measure=()=>{
+      const tiles=viewport.querySelectorAll<HTMLElement>(".collections-recent-tile");
+      if(tiles.length<recentCount)return;
+      const width=tiles[recentCount-1].getBoundingClientRect().right-tiles[0].getBoundingClientRect().left;
+      setRecentLoop(width>viewport.clientWidth+1);
+    };
+    measure();
+    const observer=new ResizeObserver(measure);observer.observe(viewport);
+    return()=>observer.disconnect();
+  },[recentCount,loading,profile,error]);
   useEffect(() => {
     const viewport = recentViewportRef.current;
-    if (!viewport || (overview?.recent.length ?? 0) < 2) return;
-    let frame = 0;
-    let last = 0;
-    let pauseUntil = 0;
-    const normalize = () => {
-      const half = viewport.scrollWidth / 2;
-      if (half > 0 && viewport.scrollLeft >= half) viewport.scrollLeft -= half;
-      if (viewport.scrollLeft < 0 && half > 0) viewport.scrollLeft += half;
+    if (!viewport || !recentLoop || recentCount<2) return;
+    let frame=0,last=0,pauseUntil=0,fraction=0;
+    const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
+    const normalize=()=>{
+      const tiles=viewport.querySelectorAll<HTMLElement>(".collections-recent-tile");
+      const half=tiles.length>recentCount?tiles[recentCount].getBoundingClientRect().left-tiles[0].getBoundingClientRect().left:0;
+      if(half>0&&viewport.scrollLeft>=half)viewport.scrollLeft-=half;
     };
-    const wheel = (event: WheelEvent) => {
-      if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
-        event.preventDefault();
+    const wheel=(event:WheelEvent)=>{
+      if(viewport.scrollWidth<=viewport.clientWidth)return;
+      if(Math.abs(event.deltaY)>Math.abs(event.deltaX))event.preventDefault();
+      viewport.scrollLeft+=event.deltaX||event.deltaY;
+      normalize();pauseUntil=performance.now()+1800;
+    };
+    const touch=()=>{pauseUntil=performance.now()+1800;};
+    const tick=(now:number)=>{
+      if(last&&now>=pauseUntil&&!reduced.matches&&!viewport.matches(":hover,:focus-within")){
+        // Fractional deltas are rounded by some browsers (especially 120Hz+).
+        // Accumulate them until an actual pixel can be scrolled.
+        fraction+=Math.min(50,now-last)*.035;
+        const pixels=Math.floor(fraction);
+        if(pixels){viewport.scrollLeft+=pixels;fraction-=pixels;normalize();}
       }
-      viewport.scrollLeft += event.deltaX || event.deltaY;
-      normalize();
-      pauseUntil = performance.now() + 1800;
+      last=now;frame=requestAnimationFrame(tick);
     };
-    const touch = () => { pauseUntil = performance.now() + 1800; };
-    const tick = (now: number) => {
-      if (last && now >= pauseUntil && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        viewport.scrollLeft += Math.min(50, now - last) * 0.035;
-        normalize();
-      }
-      last = now;
-      frame = requestAnimationFrame(tick);
-    };
-    viewport.addEventListener("wheel", wheel, { passive: false });
-    viewport.addEventListener("touchstart", touch, { passive: true });
-    viewport.addEventListener("touchmove", touch, { passive: true });
-    frame = requestAnimationFrame(tick);
-    return () => {
-      cancelAnimationFrame(frame);
-      viewport.removeEventListener("wheel", wheel);
-      viewport.removeEventListener("touchstart", touch);
-      viewport.removeEventListener("touchmove", touch);
-    };
-  }, [overview?.recent.length, loading, profile, error]);
+    viewport.addEventListener("wheel",wheel,{passive:false});
+    viewport.addEventListener("touchstart",touch,{passive:true});
+    viewport.addEventListener("touchmove",touch,{passive:true});
+    frame=requestAnimationFrame(tick);
+    return()=>{cancelAnimationFrame(frame);viewport.removeEventListener("wheel",wheel);viewport.removeEventListener("touchstart",touch);viewport.removeEventListener("touchmove",touch);};
+  },[recentLoop,recentCount,loading,profile,error]);
 
   useEffect(() => {
     let active = true;
@@ -116,24 +125,29 @@ function Vault() {
   }, []);
 
   useEffect(() => {
-    let active = true;
-    fetch('/api/game/vault/overview', { credentials: 'include' })
-      .then(async response => { if (!response.ok) throw new Error('Vault overview unavailable'); return response.json() as Promise<VaultOverview>; })
-      .then(data => { if (active) setOverview(data); })
-      .catch(() => { if (active) setOverviewError('Recent drops and favorites are unavailable. Apply the included D1 migration.'); });
-    return () => { active = false; };
-  }, []);
-
-  useEffect(() => {
-    const refreshAfterMasterwork = () => {
-      void fetch('/api/game/vault/overview', { credentials: 'include' })
-        .then(response => response.ok ? response.json() as Promise<VaultOverview> : Promise.reject(new Error('Vault refresh failed')))
-        .then(data => setOverview(data))
-        .catch(() => { /* Keep existing collection data if refresh fails. */ });
-    };
-    window.addEventListener('discordiny:weapon-masterworked', refreshAfterMasterwork);
-    return () => window.removeEventListener('discordiny:weapon-masterworked', refreshAfterMasterwork);
-  }, []);
+    let active=true, busy=false, pending=false, lastFetch=0;
+    const controller=new AbortController();
+    async function refresh() {
+      if(!active)return;
+      if(busy){pending=true;return;}
+      busy=true;lastFetch=Date.now();
+      try{
+        const response=await fetch("/api/game/vault/overview",{credentials:"include",cache:"no-store",signal:controller.signal});
+        if(!response.ok)throw new Error("Vault overview unavailable");
+        const data=await response.json() as VaultOverview;
+        if(active){setOverview(data);setOverviewError("");}
+      }catch{if(active)setOverviewError("Could not refresh recent drops and favourites. Retrying automatically.");}
+      finally{busy=false;if(active&&pending){pending=false;void refresh();}}
+    }
+    const onLoot=()=>void refresh();
+    const onVisible=()=>{if(document.visibilityState==="visible"&&Date.now()-lastFetch>=30000)void refresh();};
+    void refresh();
+    window.addEventListener("discordiny:weapon-masterworked",onLoot);
+    window.addEventListener("discordiny-tracker-loot",onLoot);
+    document.addEventListener("visibilitychange",onVisible);
+    const interval=window.setInterval(onVisible,60000);
+    return()=>{active=false;controller.abort();window.clearInterval(interval);window.removeEventListener("discordiny:weapon-masterworked",onLoot);window.removeEventListener("discordiny-tracker-loot",onLoot);document.removeEventListener("visibilitychange",onVisible);};
+  },[]);
 
   // Preserve viewport when swapping collections with different weapon counts.
   useEffect(() => {
@@ -212,20 +226,20 @@ function Vault() {
       {overviewError && <small className="vault-overview-error">{overviewError}</small>}
       <div className="collections-recent-viewport" ref={recentViewportRef} aria-label="Scroll recent weapons horizontally">
       <div className="collections-recent-slots" style={{ "--recent-duration": `${Math.max(18, recentWeapons.length * 4)}s` } as React.CSSProperties}>
-        {(recentWeapons.length > 1 ? [...recentWeapons, ...recentWeapons] : recentWeapons).map((weapon, index) => {
+        {(recentLoop ? [...recentWeapons, ...recentWeapons] : recentWeapons).map((weapon, index) => {
           const adept = isAdeptFavorite(weapon.name);
           const favorite = overview?.favorites.includes(weapon.name) ?? false;
           const full = (adept ? adeptFavorites : normalFavorites).length >= 4;
           const icon = findWeaponIcon(weapon.source, weapon.name);
-          return <div key={`${weapon.name}-${index}`} className={`collections-recent-tile${adept ? " adept" : ""}`}>
-            <button type="button" className="collections-recent-open" title={weapon.name} onClick={() => jumpToWeapon(weapon)}>
+          return <div key={`${weapon.name}-${index}`} className={`collections-recent-tile${adept ? " adept" : ""}`} aria-hidden={index>=recentWeapons.length?true:undefined}>
+            <button type="button" className="collections-recent-open" tabIndex={index>=recentWeapons.length?-1:undefined} title={weapon.name} onClick={() => jumpToWeapon(weapon)}>
               {icon ? <img src={icon} onError={fallbackWeaponIconOnError} alt="" /> : <span>◆</span>}
               <span className="collections-recent-name">{weapon.name}</span>
             </button>
-            <button type="button" className={`collections-recent-fav${favorite ? " active" : ""}`} aria-label={`${favorite ? "Remove" : "Add"} ${weapon.name} ${favorite ? "from" : "to"} favourites`} disabled={favoritesBusy || (!favorite && full)} title={!favorite && full ? "Four favourites per tier" : "Toggle favourite"} onClick={() => void toggleFavorite(weapon.name)}>{favorite ? "★" : "☆"}</button>
+            <button type="button" className={`collections-recent-fav${favorite ? " active" : ""}`} tabIndex={index>=recentWeapons.length?-1:undefined} aria-label={`${favorite ? "Remove" : "Add"} ${weapon.name} ${favorite ? "from" : "to"} favourites`} disabled={favoritesBusy || (!favorite && full)} title={!favorite && full ? "Four favourites per tier" : "Toggle favourite"} onClick={() => void toggleFavorite(weapon.name)}>{favorite ? "★" : "☆"}</button>
           </div>;
         })}
-        {!recentWeapons.length && <span className="collections-recent-empty">No recent drops yet</span>}
+        {!recentWeapons.length && <span className="collections-recent-empty">{overview?"No recent drops yet":overviewError?"Recent drops unavailable":"Loading recent drops…"}</span>}
       </div>
       </div>
     </section>

@@ -2471,18 +2471,22 @@
 .director-daily-showdown .activity-dashboard-timer{font-size:.78rem;color:#ffdea0;background:#111720c9;padding:5px 8px;border:1px solid #d5ab6170;border-radius:4px}
 .director-drawer{position:fixed;top:82px;bottom:16px;width:min(460px,calc(100vw - 45px));z-index:90;transition:transform .28s ease;pointer-events:none}
 .director-drawer--left{left:0;transform:translateX(-100%);width:min(310px,calc(100vw - 45px))}
-.director-drawer--right{right:0;transform:translateX(100%)}
+.director-drawer--caches{width:min(460px,calc(100vw - 45px))}
 .director-drawer.is-open{transform:translateX(0);z-index:95}
 .director-drawer-panel{height:100%;overflow:auto;overscroll-behavior:contain;box-sizing:border-box;padding:18px;background:linear-gradient(145deg,#202b3b,#101620 75%);border:1px solid #52677e;border-radius:7px;scrollbar-width:thin;scrollbar-color:#586e87 #151e2a;pointer-events:auto}
 .director-drawer:not(.is-open) .director-drawer-panel{pointer-events:none}
 .director-drawer.is-open .director-drawer-panel{box-shadow:0 12px 38px #000b}
-/* Slim, vertically centered handles stay visible while the panels slide. */
-.director-drawer-toggle{position:absolute;top:50%;transform:translateY(-50%);width:38px;height:clamp(112px,18dvh,184px);display:grid;place-items:center;padding:0;color:#e8eef5;background:linear-gradient(90deg,#090c11ed,#06090df2);border:1px solid #8090a228;border-radius:2px;box-shadow:0 4px 16px #0005;cursor:pointer;pointer-events:auto;transition:background .16s,border-color .16s}
-.director-drawer--left .director-drawer-toggle{left:100%;border-left-color:#8090a247}
-.director-drawer--right .director-drawer-toggle{right:100%;border-right-color:#8090a247}
-.director-drawer-chevron{width:13px;height:13px;border-top:3px solid currentColor;border-right:3px solid currentColor;transform:translateX(-2px) rotate(45deg);border-radius:1px}
+/* Both handles travel as a single left-side rail; either panel can be
+   opened directly while the other is showing. Drawers stay mounted. */
+.director-drawer-rail{position:fixed;top:82px;bottom:16px;left:0;z-index:96;display:flex;flex-direction:column;justify-content:center;gap:8px;pointer-events:none;transition:left .28s ease}
+.director-drawer-rail--endgame{left:min(310px,calc(100vw - 45px))}
+.director-drawer-rail--caches{left:min(460px,calc(100vw - 45px))}
+.director-drawer-toggle{width:42px;height:clamp(72px,13dvh,128px);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;padding:4px;color:#e8eef5;background:linear-gradient(90deg,#090c11ed,#06090df2);border:1px solid #8090a247;border-radius:0 4px 4px 0;box-shadow:0 4px 16px #0005;cursor:pointer;pointer-events:auto;transition:background .16s,border-color .16s}
+.director-drawer-toggle img{width:32px;height:32px;object-fit:contain;filter:drop-shadow(0 0 5px #a0b7d047)}
+.director-drawer-toggle--caches img{filter:drop-shadow(0 0 6px #f4ba6277)}
+.director-drawer-chevron{width:10px;height:10px;border-top:2px solid currentColor;border-right:2px solid currentColor;transform:translateX(-2px) rotate(45deg);border-radius:1px}
 .director-drawer-chevron.points-left{transform:translateX(2px) rotate(-135deg)}
-.director-drawer-toggle:hover,.director-drawer-toggle:focus-visible{background:#172331;color:#fff;border-color:#acc9e7}
+.director-drawer-toggle.is-active,.director-drawer-toggle:hover,.director-drawer-toggle:focus-visible{background:#172331;color:#fff;border-color:#acc9e7}
 .director-drawer--left .director-drawer-panel{padding:12px}
 .director-drawer-panel>h2,.director-cache-heading h2{font-size:1.15rem;margin:0 0 12px;color:#e3edf8}
 .director-cache-heading{justify-content:space-between;margin-bottom:12px;gap:12px}
@@ -2502,9 +2506,9 @@
 .director-weekly-caches:disabled{opacity:.65;cursor:not-allowed}
 .director-drawer .director-weekly-pile{height:95px;max-height:95px}
 @media(max-width:850px){.activities-screen .director-header{grid-template-columns:minmax(0,1fr);gap:14px}.director-header .director-daily-showdown{grid-column:1;width:min(100%,520px);justify-self:center}}
-@media(max-width:520px){.director-drawer{width:calc(100vw - 36px)}.director-drawer--left{width:min(310px,calc(100vw - 36px))}.director-drawer-toggle{width:34px;height:clamp(100px,18dvh,160px)}.director-drawer-panel{padding:10px}.director-drawer .director-cache-icon{width:46px;height:46px}}
+@media(max-width:520px){.director-drawer-toggle{width:42px;height:clamp(68px,12dvh,110px)}.director-drawer-panel{padding:10px}.director-drawer .director-cache-icon{width:46px;height:46px}}
 @media(max-width:360px){.director-drawer .director-pinnacle-caches{grid-template-columns:minmax(0,1fr)}}
-@media(prefers-reduced-motion:reduce){.director-drawer{transition:none}}
+@media(prefers-reduced-motion:reduce){.director-drawer,.director-drawer-rail{transition:none}}
 
 .cache-vanguard{--cache-rgb:66,158,232}
 .cache-pinnacle{--cache-rgb:241,174,55}

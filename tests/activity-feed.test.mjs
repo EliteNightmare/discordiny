@@ -20,3 +20,22 @@ test("no drops still gives one completion and single drops keep their result",()
   assert.deepEqual(activityFeedRows([]),[{result:"CLEAR",name:null,adept:0}]);
   assert.deepEqual(activityFeedRows([{dropped:true,name:"Weapon",adept:false}],"WIPE"),[{result:"WIPE",name:"Weapon",adept:0}]);
 });
+
+test("tracked weapon drops keep their category but cannot merge into a website drop",async()=>{
+  const {destinyFeedType,describeFeedOrigin}=await import("../src/worker/game/activity-feed.ts");
+  const row={user_id:1,activity_type:"showdown",activity_name:"Crown of Sorrow",result:"DROP",weapon_name:"Rifle",created_at:"2026-12-21 10:00:00"};
+  const website=describeFeedOrigin(row);
+  const destiny=describeFeedOrigin({...row,activity_type:destinyFeedType("daily_showdown")});
+  assert.deepEqual(website,{activityType:"showdown",origin:"discordiny"});
+  assert.deepEqual(destiny,{activityType:"showdown",origin:"destiny2"});
+  const base={player:"Guardian",activity:row.activity_name,createdAt:row.created_at,weapon:{name:"Rifle",adept:false}};
+  assert.equal(groupFeedEvents([{...base,id:1,...website},{...base,id:2,...destiny},{...base,id:3,...destiny,weapon:{name:"Other",adept:false}}]).length,2);
+});
+test("older in-game drops are identified only by the matching confirmed paid receipt",async()=>{
+  const {describeFeedOrigin}=await import("../src/worker/game/activity-feed.ts");
+  const row={user_id:1,activity_type:"raid",activity_name:"Raid",result:"DROP",weapon_name:"Rifle",created_at:"2026-12-21 10:00:00"};
+  const paid={user_id:1,category:"raid",name:"Raid",weapon:"Rifle",paid_at:"2026-12-21T10:00:01.100Z"};
+  assert.equal(describeFeedOrigin(row,[paid]).origin,"destiny2");
+  for(const changed of [{user_id:2},{weapon:"Other"},{category:"dungeon"},{name:"Other"},{paid_at:"2026-12-21T11:00:00Z"}])assert.equal(describeFeedOrigin(row,[{...paid,...changed}]).origin,"discordiny");
+  assert.equal(describeFeedOrigin({...row,result:"CLEAR"},[paid]).origin,"discordiny");
+});

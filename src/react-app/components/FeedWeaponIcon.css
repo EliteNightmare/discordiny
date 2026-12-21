@@ -29,3 +29,12 @@
 
 .global-activity-feed .global-drop-icons{display:flex;flex-wrap:wrap;gap:4px;max-width:100%}
 .global-activity-feed .global-drop-message:has(.global-drop-icons .feed-weapon-preview:nth-child(2)){flex-direction:column;align-items:flex-start}
+
+/* Verified in-game loot has a distinct warm highlight, not an Adept badge. */
+.global-activity-feed .global-activity-event.global-destiny2-drop.global-activity-event-drop{
+  border:1px solid #a97a3cb8;border-left:3px solid #e8bc70;border-radius:7px;
+  background:linear-gradient(110deg,#5b4528b0,#22252a 85%);box-shadow:0 0 12px #ecb95524,inset 0 0 13px #dca45319;
+}
+.global-activity-feed .global-destiny2-drop .global-drop-label{color:#ffdc94;font-size:.68rem;letter-spacing:.08em}
+.global-activity-feed .global-destiny2-drop .global-drop-source{color:#e5d6b7}
+.global-activity-feed .global-destiny2-drop .global-drop-message .feed-weapon-trigger{width:35px;height:35px;border-color:#b38b51;background:#302a22}

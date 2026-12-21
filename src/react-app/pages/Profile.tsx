@@ -22,7 +22,7 @@ type ProfileResponse = {
   currencies: Record<string,number>;
   upgradeMaterials: Record<string,number>;
 };
-type FeedEvent = { id:number; player:string; avatarUrl:string|null; activity:string; activityType:string; result:string; weapon:{name:string;adept:boolean}|null; createdAt:string };
+type FeedEvent = { id:number; player:string; avatarUrl:string|null; activity:string; activityType:string; origin?:"destiny2"|"discordiny"; result:string; weapon:{name:string;adept:boolean}|null; createdAt:string };
 const DESTINATIONS = [
   ["Cosmodrome","cosmodrome"],["EDZ","edz"],["Nessus","nessus"],["Dreaming City","dreaming_city"],
   ["Moon","moon"],["Europa","europa"],["Throne World","throne_world"],["Neomuna","neomuna"],
@@ -165,7 +165,7 @@ function Profile(){
         {feedError&&<p className="profile-help">Feed temporarily unavailable. Retrying automatically.</p>}
         {groupFeedEvents(feed).slice(0,10).length>0?(
           <div className="global-activity-feed-events">
-            {groupFeedEvents(feed).slice(0,10).map(event=><article className={`global-activity-event${event.activityType === "exotic_achievement" ? " global-activity-event-exotic" : event.activityType === "legendary_achievement" ? " global-activity-event-legendary" : event.activityType === "masterwork" ? " global-activity-event-achievement" : event.weapon ? " global-activity-event-drop" : ""}${cacheKindFromFeedType(event.activityType)?" global-cache-"+cacheKindFromFeedType(event.activityType):""}`} key={event.id}>
+            {groupFeedEvents(feed).slice(0,10).map(event=><article className={`global-activity-event${event.activityType === "exotic_achievement" ? " global-activity-event-exotic" : event.activityType === "legendary_achievement" ? " global-activity-event-legendary" : event.activityType === "masterwork" ? " global-activity-event-achievement" : event.weapon ? " global-activity-event-drop" : ""}${cacheKindFromFeedType(event.activityType)?" global-cache-"+cacheKindFromFeedType(event.activityType):""}${event.origin==="destiny2"?" global-destiny2-drop":""}`} key={event.id}>
               {event.weapon && !["masterwork", "legendary_achievement", "exotic_achievement"].includes(event.activityType) ? (
                 <div className="global-drop-line">
                   <div className="global-activity-event-top">
@@ -177,7 +177,7 @@ function Profile(){
                   </div>
                   <div className="global-drop-message">
                     <div className="global-drop-icons">{event.drops.map((weapon, index) => <FeedWeaponIcon key={index} name={weapon.name} adept={weapon.adept} image={getWeaponImage(weapon.name)} />)}</div>
-                    <div className="global-drop-copy"><span className="global-drop-label">{cacheKindFromFeedType(event.activityType)?"CACHE WEAPON DROP":event.drops.length > 1 ? `WEAPON DROPS · ${event.drops.length}` : "WEAPON DROP"}</span><span className="global-drop-source">{cacheKindFromFeedType(event.activityType)?<><img className="global-cache-source-icon" src={`/api/game/cache/icon?kind=${cacheKindFromFeedType(event.activityType)}${cacheFeedIsWeekly(event.activityType)?"&weekly=1":""}`} alt=""/>{event.activity}</>:event.activity}</span></div>
+                    <div className="global-drop-copy"><span className="global-drop-label">{event.origin==="destiny2"?(event.drops.length>1?`DESTINY 2 DROPS · ${event.drops.length}`:"DESTINY 2 DROP"):cacheKindFromFeedType(event.activityType)?"CACHE WEAPON DROP":event.drops.length > 1 ? `WEAPON DROPS · ${event.drops.length}` : "WEAPON DROP"}</span><span className="global-drop-source">{cacheKindFromFeedType(event.activityType)?<><img className="global-cache-source-icon" src={`/api/game/cache/icon?kind=${cacheKindFromFeedType(event.activityType)}${cacheFeedIsWeekly(event.activityType)?"&weekly=1":""}`} alt=""/>{event.activity}</>:event.activity}</span></div>
                   </div>
                 </div>
               ) : (<>

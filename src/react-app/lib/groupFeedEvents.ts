@@ -1,4 +1,4 @@
-type Event = {id:number; player:string; avatarUrl?:string|null; activity:string; activityType:string; createdAt:string; weapon:{name:string;adept:boolean}|null};
+type Event = {id:number; player:string; avatarUrl?:string|null; activity:string; activityType:string; origin?:"destiny2"|"discordiny"; createdAt:string; weapon:{name:string;adept:boolean}|null};
 export function groupFeedEvents<T extends Event>(events: readonly T[]) {
   const groups: (T & {drops: NonNullable<T["weapon"]>[]})[] = [];
   const seen = new Set<number>();
@@ -8,7 +8,7 @@ export function groupFeedEvents<T extends Event>(events: readonly T[]) {
     if (seen.has(event.id)) continue;
     seen.add(event.id);
     const previous = groups[groups.length-1];
-    if (previous && ((isDrop(event) && isDrop(previous) && previous.activity === event.activity && previous.activityType === event.activityType) || (event.activityType === "masterwork" && previous.activityType === "masterwork" && !!event.weapon && !!previous.weapon)) && previous.player === event.player && previous.avatarUrl === event.avatarUrl && Math.abs(time(previous.createdAt)-time(event.createdAt)) <= 600000) {
+    if (previous && ((isDrop(event) && isDrop(previous) && previous.activity === event.activity && previous.activityType === event.activityType && (previous.origin??"discordiny")===(event.origin??"discordiny")) || (event.activityType === "masterwork" && previous.activityType === "masterwork" && !!event.weapon && !!previous.weapon)) && previous.player === event.player && previous.avatarUrl === event.avatarUrl && Math.abs(time(previous.createdAt)-time(event.createdAt)) <= 600000) {
       previous.drops.push(event.weapon! as NonNullable<T["weapon"]>);
     } else {
       groups.push({...event,drops: event.weapon ? [event.weapon as NonNullable<T["weapon"]>] : []});

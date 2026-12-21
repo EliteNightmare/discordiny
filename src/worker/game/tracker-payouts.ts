@@ -1,3 +1,4 @@
+import {destinyFeedType} from "./activity-feed.ts";
 import {DESTINY_LINK_CATEGORIES,isLinkCategory} from "./destiny-links.ts";
 import {ensureRules} from "./destiny-rules.ts";
 import {eligibleTrackerAccounts,ensureTrackerTables,resolveRewardMatches,tierlessBasis,mappedTierBasis,rewardMatchFor} from "./external-tracker.ts";
@@ -242,7 +243,7 @@ async function credit(db:D1Database,r:Report,user:number,result:Result,revision:
   for(const drop of result.drops){
     writes.push(db.prepare("INSERT INTO player_weapons(user_id,weapon_name,masterwork) SELECT ?,?,0 WHERE "+guard).bind(user,drop.name,claim));
     writes.push(db.prepare("INSERT INTO global_activity_feed(user_id,activity_name,activity_type,result,weapon_name,weapon_adept) SELECT ?,?,?,'DROP',?,? WHERE "+guard)
-      .bind(user,rule.name,rule.category==="daily_showdown"?"showdown":rule.category,drop.name,drop.adept?1:0,claim));
+      .bind(user,rule.name,destinyFeedType(rule.category),drop.name,drop.adept?1:0,claim));
   }
   await db.batch(writes);
   return !!await db.prepare("SELECT 1 FROM d2_tracker_payouts WHERE claim_id=?").bind(claim).first();
