@@ -6564,7 +6564,7 @@ app.get("/api/game/activities", async (c) => {
 
     activities: ACTIVITIES,
     pinnacleCaches: c.env.DISCORDINY_ENV === "beta" ? await getPinnacleProgress(c.env.DB, session.user_id, dailyResetIndex(nowSeconds)) : undefined,
-    activeEndgame: c.env.DISCORDINY_ENV === "beta" ? await c.env.DB.prepare("SELECT substr(activity,22) AS id,timestamp AS startedAt FROM player_cooldowns WHERE user_id=? AND activity GLOB '__endgame_v4_*' AND timestamp>=? ORDER BY timestamp LIMIT 1").bind(session.user_id,nowSeconds-86460).first<{id:string;startedAt:number}>() : undefined,
+    activeEndgameRuns: c.env.DISCORDINY_ENV === "beta" ? (await c.env.DB.prepare("SELECT activity,timestamp AS startedAt FROM player_cooldowns WHERE user_id=? AND activity GLOB '__endgame_v4_*' AND timestamp>=? ORDER BY timestamp").bind(session.user_id,nowSeconds-86460).all<{activity:string;startedAt:number}>()).results.map(run=>({id:run.activity.replace(/^__endgame_v4_(raid|dungeon)_/,""),startedAt:run.startedAt})) : undefined,
     featuredEndgame: c.env.DISCORDINY_ENV === "beta" ? {
       raids: getFeaturedEndgame({...ACTIVITIES.raids, ...ACTIVITIES.daily.raids}, nowSeconds),
       dungeons: getFeaturedEndgame({...ACTIVITIES.dungeons, ...ACTIVITIES.daily.dungeons}, nowSeconds),
@@ -9469,7 +9469,8 @@ app.post("/api/game/activity/run", async (c) => {
 
   // Raid/dungeon timers are checked on the Worker, not just in React.
   // A pending run is tied to the authenticated player and activity.
-  const runDurationSeconds = c.env.DISCORDINY_ENV === "beta" ? 0 : (activity.type === "raid" ? 60 : 30);
+  const encounterSeconds = activity.type === "raid" ? 20 : 10;
+  const runDurationSeconds = c.env.DISCORDINY_ENV === "beta" ? activity.encounters.length * encounterSeconds : (activity.type === "raid" ? 60 : 30);
   const betaSlots=c.env.DISCORDINY_ENV === "beta";
   const pendingPrefix = betaSlots ? `__endgame_v4_${activity.type}_` : "__endgame_pending_";
   const pendingRunKey = `${pendingPrefix}${activity.id}`;
@@ -9491,6 +9492,7 @@ app.post("/api/game/activity/run", async (c) => {
     return c.json({
       success: true, startedAt,
       durationSeconds: runDurationSeconds,
+      encounters: activity.encounters,
       remainingSeconds: Math.max(0, runDurationSeconds - (nowSeconds - startedAt)),
     });
   }
@@ -9873,6 +9875,15 @@ app.post("/api/game/activity/run", async (c) => {
 
   const writes:
     D1PreparedStatement[] = [];
+  // The pending slot can be resumed on another tab. A unique receipt inside
+  // the same atomic batch prevents both tabs from awarding the same run.
+  if(betaSlots){
+    writes.push(
+      c.env.DB.prepare("CREATE TABLE IF NOT EXISTS endgame_run_receipts_v1(user_id INTEGER NOT NULL, activity_id TEXT NOT NULL, started_at INTEGER NOT NULL, PRIMARY KEY(user_id,activity_id,started_at))"),
+      c.env.DB.prepare("INSERT INTO endgame_run_receipts_v1(user_id,activity_id,started_at) VALUES(?,?,?)").bind(session.user_id,activity.id,startedAt),
+    );
+  }
+
 
   if (c.env.DISCORDINY_ENV === "beta" && result.fullClear) {
     if (activity.type === "raid" || activity.type === "dungeon") await appendCacheClear(c.env.DB,writes,session.user_id,dailyResetIndex(Math.floor(Date.now()/1000)),activity.type,activity.id);

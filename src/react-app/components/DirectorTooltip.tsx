@@ -37,5 +37,5 @@ export function InfoHint({label,children}:{label:string;children:ReactNode}){
   return <DirectorTooltip className="director-info-hint" content={children} focusable><span className="director-info-symbol" aria-label={label}>i</span></DirectorTooltip>;
 }
 export function CompletedActivitiesHint({names,children}:{names:readonly string[];children:ReactNode}){
-  return <DirectorTooltip focusable className="director-objective-hint" content={<><strong>Distinct completions</strong>{names.length?<span className="director-tooltip-list">{names.map((name,index)=><span key={index}>✓ {name}</span>)}</span>:<span>No distinct completions yet.</span>}</>}>{children}</DirectorTooltip>;
+  return <DirectorTooltip focusable className="director-objective-hint" content={names.length?<span className="director-tooltip-list">{[...new Set(names)].map(name=><span key={name}>{name}</span>)}</span>:<span>No completions yet.</span>}>{children}</DirectorTooltip>;
 }

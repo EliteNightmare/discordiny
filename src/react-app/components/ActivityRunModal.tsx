@@ -356,7 +356,7 @@ export default function ActivityRunModal({
   const endgame=activity.type==="raid"||activity.type==="dungeon";
   const budget:Record<string,number>=activity.type==="raid"?{"Glimmer":25000,"Synthweave":1000,"Spoils of Conquest":10000,"Enhancement Core":75,"Enhancement Prism":50,"XP":75000}:{"Glimmer":40000,"Armor Plating":6000,"Synthweave":8000,"Enhancement Core":50,"Enhancement Prism":25,"XP":30000};
   const [phase, setPhase] =
-    useState<Phase>("ready");
+    useState<Phase>(["coil","contest","nether"].includes(activity.weapon_source?.trim().toLowerCase()??"")?"ready":"loading");
 
   const [payload, setPayload] =
     useState<RunResponse | null>(
@@ -578,9 +578,9 @@ export default function ActivityRunModal({
         key,
       );
 
-      clearTimers();
     };
   }, [busy,canMinimize,inline]);
+  useEffect(()=>()=>clearTimers(),[]);
 
 
   useEffect(() => {
@@ -866,8 +866,8 @@ export default function ActivityRunModal({
   /*                              BEGIN ACTIVITY                              */
   /* ------------------------------------------------------------------------ */
 
-  async function begin() {
-    if (busy) {
+  async function begin(autoStart=false) {
+    if (busy&&!autoStart) {
       return;
     }
 
@@ -895,7 +895,7 @@ export default function ActivityRunModal({
         const state=await start.json() as {success?:boolean;error?:string;remainingSeconds?:number;startedAt?:number};
         if(!start.ok||!state.success)throw new Error(state.error??"Unable to start activity");
         onEndgameStarted?.(state.startedAt??Math.floor(Date.now()/1000));
-        const until=Date.now()+(betaEndgame?0:(state.remainingSeconds??0)*1000+1200);
+        const until=Date.now()+((state.remainingSeconds??0)*1000+1200);
         while(Date.now()<until&&mounted.current){setRemaining(Math.max(0,Math.ceil((until-Date.now())/1000)));await new Promise<void>(resolve=>window.setTimeout(resolve,500));}
         if(!mounted.current)return;
         setRemaining(0);
@@ -1121,8 +1121,8 @@ export default function ActivityRunModal({
 
   const inlineStarted=useRef(false);
   useEffect(()=>{
-    if(inline&&!inlineStarted.current){inlineStarted.current=true;void begin();}
-  },[inline]);
+    if(!isCrawl&&!inlineStarted.current){inlineStarted.current=true;void begin(true);}
+  },[isCrawl]);
 
   /* ------------------------------------------------------------------------ */
   /*                                  RENDER                                  */
@@ -1214,7 +1214,7 @@ export default function ActivityRunModal({
         {/* READY                                                          */}
         {/* -------------------------------------------------------------- */}
 
-        {phase === "ready" && !inline && (
+        {phase === "ready" && isCrawl && !inline && (
           isCrawl ? (
             <div className="activity-run-vanguard-ready activity-run-crawl-ready">
               <div className="activity-run-vanguard-intro">

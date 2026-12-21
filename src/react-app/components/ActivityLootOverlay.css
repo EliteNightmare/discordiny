@@ -244,3 +244,18 @@
 .activity-loot-levelup-title{display:flex;align-items:center;justify-content:center;gap:7px}
 .activity-loot-levelup-title img{width:30px;height:30px;object-fit:contain;flex-shrink:0}
 @media(max-width:650px){.activity-loot-levelup-title img{width:22px;height:22px}}
+
+/* Reward colour represents the game that actually granted the reward. */
+#discordiny-loot-hud-root .loot-origin-discordiny .activity-loot-weapon{background:linear-gradient(90deg,#263f58f5,#202b39f2);border-left-color:#8fbbda}
+#discordiny-loot-hud-root .loot-origin-discordiny .activity-loot-weapon-art{background:#77b2df23}
+#discordiny-loot-hud-root .loot-origin-discordiny .activity-loot-weapon-details span{color:#b6dafe}
+#discordiny-loot-hud-root .loot-origin-discordiny.activity-loot-xp{border-color:#7297b78c}
+#discordiny-loot-hud-root .loot-origin-discordiny .activity-loot-xp-fill{background:linear-gradient(90deg,#4b859e,#a6d6e7)}
+#discordiny-loot-hud-root .loot-origin-discordiny .activity-loot-xp-head span,#discordiny-loot-hud-root .loot-origin-discordiny .activity-loot-levelup span{color:#b6d6e5}
+#discordiny-loot-hud-root .loot-origin-destiny2 .activity-loot-material,#discordiny-loot-hud-root .loot-origin-destiny2 .activity-loot-source{background:linear-gradient(90deg,#4a3922fa,#27231bf5);border-left-color:#e4b85b;color:#ffe9b0}
+#discordiny-loot-hud-root .loot-origin-destiny2 .activity-loot-material span,#discordiny-loot-hud-root .loot-origin-destiny2 .activity-loot-source small{color:#ffdc91}
+#discordiny-loot-hud-root .loot-origin-destiny2 .activity-loot-weapon{border-left-color:#edc570;box-shadow:0 6px 24px #d69a392b}
+#discordiny-loot-hud-root .loot-origin-destiny2.activity-loot-xp{border-color:#d6ae5eab}
+#discordiny-loot-hud-root .loot-origin-destiny2 .activity-loot-xp-fill{background:linear-gradient(90deg,#9c6f26,#ffe099)}
+#discordiny-loot-hud-root .activity-loot-material-line strong{display:block;line-height:1.35;overflow-wrap:anywhere}
+#discordiny-loot-hud-root .activity-loot-material-line strong span{font-size:inherit;font-weight:800;font-variant-numeric:tabular-nums}

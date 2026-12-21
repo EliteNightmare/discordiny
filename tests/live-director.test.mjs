@@ -45,31 +45,60 @@ test("global feed requests bypass the browser cache and coalesce concurrent read
   } finally {globalThis.fetch=original;}
 });
 
-test("cache claims are in the Director header and the obsolete Exploration control is gone",()=>{
+test("cache claims and weekly launcher are in the cache overlay, not the Director grid",()=>{
   const source=readFileSync(new URL("../src/react-app/pages/Activities.tsx",import.meta.url),"utf8");
-  const header=source.slice(source.indexOf('<header className="activities-header director-header">'),source.indexOf("</header>",source.indexOf('<header className="activities-header director-header">')));
-  assert.match(header,/\/api\/game\/pinnacle\/claim/);
-  assert.match(header,/CACHE_KINDS\.map/);
-  assert.match(header,/className="director-pinnacle-caches"[\s\S]*?<button type="button" className="director-weekly-caches" onClick/);
+  const drawer=source.slice(source.indexOf('<DirectorDrawer side="right"'),source.indexOf("</DirectorDrawer>",source.indexOf('<DirectorDrawer side="right"')));
+  assert.match(drawer,/\/api\/game\/pinnacle\/claim/);
+  assert.match(drawer,/CACHE_KINDS\.map/);
+  assert.match(drawer,/className="director-pinnacle-caches"[\s\S]*?<button type="button" className="director-weekly-caches" onClick/);
   assert.doesNotMatch(source.slice(source.indexOf('<div className="activities-layout">')),/className="director-weekly-caches"/);
-  assert.doesNotMatch(source.slice(source.indexOf('<aside\n')),/className="director-pinnacle-caches"/);
   assert.doesNotMatch(source,/SET 24H|saveClaimTimer|explore\/set-max-timer/);
 });
 
-test("weekly launcher sits with the daily cards, daily showdown occupies the announcements column and slots form the left rail",()=>{
+test("Director restores a wide main grid and overlays mounted slots and caches",()=>{
   const source=readFileSync(new URL("../src/react-app/pages/Activities.tsx",import.meta.url),"utf8");
   const css=readFileSync(new URL("../src/react-app/pages/Activities.css",import.meta.url),"utf8");
   const header=source.slice(source.indexOf('<header className="activities-header director-header">'),source.indexOf("</header>",source.indexOf('<header className="activities-header director-header">')));
-  assert.match(header,/director-pinnacle-caches[\s\S]*director-weekly-caches[\s\S]*<\/section>[\s\S]*wideDirector&&dailyShowdownCard/);
+  assert.match(header,/\{dailyShowdownCard\}/);
+  assert.match(source,/timer=\{"ROTATES IN "\+rotationTimer\(data.rotation.dailyShowdown\)\}/);
   assert.equal((source.match(/label="DAILY SHOWDOWN"/g)??[]).length,1);
-  assert.match(source,/!wideDirector&&dailyShowdownCard/);
-  assert.match(source,/className="activities-layout">[\s\S]*?<aside className="director-active-endgame"[\s\S]*?className="activities-main"/);
+  assert.match(source,/<DirectorDrawer side="left"[\s\S]*?endgameSlots\.map[\s\S]*?<EndgameSlotRunner[\s\S]*?<\/DirectorDrawer>\}\s*<div className="activities-layout">/);
+  assert.match(source,/<DirectorDrawer side="right"[\s\S]*?director-weekly-caches[\s\S]*?<\/DirectorDrawer>/);
+  assert.match(source,/aria-expanded=\{open\} aria-controls=\{id\}/);
+  assert.match(source,/inert=\{!open\} aria-hidden=\{!open\}>\{children\}/);
   assert.match(source,/className="director-empty-slot"[\s\S]*?directorySlot.current=index/);
   assert.match(source,/openEndgameActivity\(activity,slot\?\?undefined\)/);
   assert.doesNotMatch(source,/className="director-directory-button"/);
-  assert.match(css,/grid-template-columns:var\(--director-rail-width\) minmax\(0,1fr\) var\(--director-sidebar-width\)/);
-  assert.match(css,/\.director-header \.director-daily-showdown\{grid-column:3;grid-row:2;align-self:stretch\}/);
-  assert.match(css,/\.director-active-slot\{height:160px/);
+  assert.match(css,/\.director-drawer\{position:fixed/);
+  assert.match(css,/\.director-drawer--left\{left:0;transform:translateX\(-100%\)\}/);
+  assert.match(css,/\.director-drawer--right\{right:0;transform:translateX\(100%\)\}/);
+  assert.match(css,/grid-template-columns:minmax\(0,1fr\) var\(--director-sidebar-width\)/);
+  assert.doesNotMatch(css,/--director-rail-width/);
+  assert.match(css,/\.director-header \.director-daily-showdown\{grid-column:2/);
+  assert.match(css,/\.director-active-slot\{height:244px/);
   assert.match(source,/<\/aside>\s*<\/div>\s*\{data.pinnacleCaches&&<TrackerHealthNotice/);
   assert.match(source,/Math\.floor\(main\.getBoundingClientRect\(\)\.height\)/);
+});
+
+test("endgame rewards and cache progress wait for the authoritative finish time",()=>{
+  const runner=readFileSync(new URL("../src/react-app/components/EndgameSlotRunner.tsx",import.meta.url),"utf8");
+  const worker=readFileSync(new URL("../src/worker/index.ts",import.meta.url),"utf8");
+  assert.match(worker,/activity.encounters.length \* encounterSeconds/);
+  assert.match(worker,/nowSeconds - startedAt < runDurationSeconds/);
+  assert.match(runner,/if\(left>0\)\{timer=window.setTimeout\(tick,500\);return;\}/);
+  assert.match(runner,/finishRequest.current=post\("finish"\)/);
+  assert.doesNotMatch(runner,/post\("start"\)\.then\(\(\)=>post\("finish"\)\)/);
+});
+
+test("loot distinguishes the game and preserves activity names, and only crawls require confirmation",()=>{
+  const loot=readFileSync(new URL("../src/react-app/components/ActivityLootOverlay.tsx",import.meta.url),"utf8");
+  const tracker=readFileSync(new URL("../src/react-app/components/TrackerLootNotifications.tsx",import.meta.url),"utf8");
+  const modal=readFileSync(new URL("../src/react-app/components/ActivityRunModal.tsx",import.meta.url),"utf8");
+  const weekly=readFileSync(new URL("../src/react-app/components/WeeklyCaches.tsx",import.meta.url),"utf8");
+  assert.match(tracker,/origin:"destiny2"/);
+  assert.match(loot,/item.loot.source!==e.loot.source/);
+  assert.match(loot,/CountingAmount amount=\{amount\}\/> \{name\} from/);
+  assert.match(modal,/if\(!isCrawl&&!inlineStarted.current\)/);
+  assert.match(modal,/phase === "ready" && isCrawl/);
+  assert.doesNotMatch(weekly,/a.difficulties.join|DESTINY_LINK_LABELS/);
 });

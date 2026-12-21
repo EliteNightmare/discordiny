@@ -5,7 +5,6 @@ import type {CacheKind} from "../../shared/pinnacle-caches";
 import {getUiIcon,getMaterialIcon} from "../lib/uiIcons";
 import {findWeaponIcon,getWeaponImage,fallbackWeaponIconOnError} from "../lib/weaponIcons";
 import DirectorTooltip,{CompletedActivitiesHint,InfoHint} from "./DirectorTooltip";
-import {DESTINY_LINK_LABELS,type LinkCategory} from "../../shared/destiny-link-categories";
 import "./WeeklyCaches.css";
 
 type Selection={type:"weapon";name:string}|{type:"bundle";bundle:keyof typeof WEEKLY_BUNDLES}|{type:"random"};
@@ -60,7 +59,7 @@ function ChoicePanel({choice,kind,busy,onChoose}:{choice:WeeklyChoice;kind:Cache
 function ProgressLine({label,completed,required,completedActivities,eligibleActivities}:{label:string;completed:number;required:number;completedActivities?:string[];eligibleActivities?:WeeklyEligibleActivity[]}){
   const line=<span className="weekly-progress-line"><span className="weekly-progress-label"><span>{label}{(completedActivities!==undefined||eligibleActivities!==undefined)&&<span className="director-info-symbol" aria-hidden="true">i</span>}</span><b>{completed}/{required}</b></span><progress value={completed} max={required} aria-label={label}/></span>;
   if(completedActivities!==undefined)return <CompletedActivitiesHint names={completedActivities}>{line}</CompletedActivitiesHint>;
-  if(eligibleActivities!==undefined)return <DirectorTooltip className="director-objective-hint" focusable content={<><strong>Eligible saved Destiny 2 activities</strong>{eligibleActivities.length?<span className="director-tooltip-list">{eligibleActivities.map(a=><span key={a.category+":"+a.name}><b>{a.name}</b> · {DESTINY_LINK_LABELS[a.category as LinkCategory]??a.category}<small>{a.difficulties.join(", ")}</small></span>)}</span>:<span>No matching saved activity rules yet.</span>}<span>Only verified, eligible tracker payouts in these categories count.</span></>}>{line}</DirectorTooltip>;
+  if(eligibleActivities!==undefined)return <DirectorTooltip className="director-objective-hint" focusable content={eligibleActivities.length?<span className="director-tooltip-list">{[...new Set(eligibleActivities.map(a=>a.name))].sort().map(name=><span key={name}>{name}</span>)}</span>:<span>No matching activities yet.</span>}>{line}</DirectorTooltip>;
   return line;
 }
 function RewardPreview({kind}:{kind:CacheKind}){

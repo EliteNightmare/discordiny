@@ -16,5 +16,5 @@ test("Director reward symbols match the actual Beta reward engines (including ea
   assert.deepEqual(activityRewardNames("unrecognized"),[]);
   const code=readFileSync(new URL("../src/react-app/pages/Activities.tsx",import.meta.url),"utf8");
   for(const type of ["infiltration","crawl","showdown","daily_showdown"])assert.match(code,new RegExp('rewardType="'+type+'"'));
-  assert.match(code,/<DirectorTooltip className="director-activity-tooltip"/);
+  assert.match(code,/<ActivityRewardIcons type=\{rewardCategory\}\/>/);
 });

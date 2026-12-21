@@ -4,27 +4,27 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import "./ActivityLootOverlay.css";
 type Weapon = { dropped: boolean; name: string | null; adept: boolean; rarity: string | null };
-export type ActivityLootPayload = { weapons: Weapon[]; materials: Record<string, number>; xp: number; source?: string };
+export type ActivityLootPayload = { weapons: Weapon[]; materials: Record<string, number>; xp: number; source?: string; origin?: "destiny2" | "discordiny" };
 export type LevelProgress = { current: number; currentXp: number; nextXp: number; percentage: number };
 type Props = { loot: ActivityLootPayload; before: LevelProgress | null; onDone: () => void; durationMs?: number };
-type Entry = Props & { id: number };
+type Entry = Props & { id: number; revision?: number };
 const materialImages = import.meta.glob("../assets/icons/{destination-materials,dungeon-materials,raid-materials}/*.png", { eager:true, import:"default", query:"?url" }) as Record<string,string>;
 const norm = (s:string) => s.toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"");
 const asset = (images:Record<string,string>,name:string) => Object.entries(images).find(([path])=>norm(path.split("/").pop()?.replace(/\.png$/i,"") ?? "")===norm(name))?.[1];
 const rewardIcon = (name:string) => getMaterialIcon(name) ?? asset(materialImages,name);
 const fmt = (n:number) => Math.max(0,Math.round(n)).toLocaleString();
 function CountingAmount({amount}:{amount:number}) {
-  const [display,setDisplay]=useState(amount);
-  const previous=useRef(amount);
+  const [display,setDisplay]=useState(0);
+  const previous=useRef(0);
   useEffect(()=>{
     const from=previous.current;
-    previous.current=amount;
     if(from===amount) return;
     const started=performance.now();
     let frame=0;
     const animate=(now:number)=>{
       const progress=Math.min(1,(now-started)/500);
-      setDisplay(Math.round(from+(amount-from)*(1-Math.pow(1-progress,3))));
+      previous.current=Math.round(from+(amount-from)*(1-Math.pow(1-progress,3)));
+      setDisplay(previous.current);
       if(progress<1) frame=requestAnimationFrame(animate);
     };
     frame=requestAnimationFrame(animate);
@@ -89,17 +89,22 @@ function LootManager() {
       // preserving its first appearance and adding newly acquired amounts.
       const incoming={...e.loot.materials};
       const updated=items.map(item=>{
+        // An in-game receipt is acknowledged only after its own notification.
+        // Never merge different games or different named activity sources.
+        if(e.loot.origin==="destiny2"||item.loot.origin==="destiny2"||item.loot.source!==e.loot.source)return item;
         const materials={...item.loot.materials};
+        let changed=false;
         for(const [name,amount] of Object.entries(incoming)){
           if(amount>0 && materials[name]!==undefined){
             materials[name]+=amount;
             delete incoming[name];
+            changed=true;
           }
         }
-        return {...item,loot:{...item.loot,materials}};
+        return changed?{...item,revision:(item.revision??0)+1,loot:{...item.loot,materials}}:item;
       });
       const remainder={...e,loot:{...e.loot,materials:incoming}};
-      const hasNewLoot=e.loot.weapons.some(w=>w.dropped)||Object.values(incoming).some(n=>n>0)||e.loot.xp>0||!!e.loot.source;
+      const hasNewLoot=e.loot.weapons.some(w=>w.dropped)||Object.values(incoming).some(n=>n>0)||e.loot.xp>0;
       if (!hasNewLoot) queueMicrotask(e.onDone);
       return hasNewLoot?[remainder,...updated]:updated;
     });
@@ -132,18 +137,18 @@ function LootManager() {
 }
 function LootBatch({entry,expire}:{entry:Entry;expire:()=>void}) {
   const expireRef=useRef(expire);expireRef.current=expire;
-  useEffect(()=>{const t=window.setTimeout(()=>expireRef.current(),entry.durationMs ?? 9500);return ()=>window.clearTimeout(t);},[entry.id,entry.durationMs]);
+  useEffect(()=>{const t=window.setTimeout(()=>expireRef.current(),entry.durationMs ?? 9500);return ()=>window.clearTimeout(t);},[entry.id,entry.durationMs,entry.revision]);
   const weapons=entry.loot.weapons.filter(w=>w.dropped);
   const materials=Object.entries(entry.loot.materials).filter(([,n])=>Number.isFinite(n)&&n>0);
-  if(!weapons.length&&!materials.length&&!entry.loot.source)return null;
-  return <div className="activity-loot-batch">
-    {entry.loot.source&&<div className="activity-loot-source"><strong>LOOT GAINED</strong><small>{entry.loot.source}</small></div>}
+  if(!weapons.length&&!materials.length)return null;
+  return <div className={`activity-loot-batch loot-origin-${entry.loot.origin??"discordiny"}`}>
+    {entry.loot.origin==="destiny2"&&<div className="activity-loot-source"><strong>DESTINY 2 · LOOT GAINED</strong><small>{entry.loot.source}</small></div>}
     {weapons.map((w,i)=><div className="activity-loot-weapon" key={`${w.name}-${i}`} style={{animationDelay:`${i*90}ms`}}>
       <div className="activity-loot-weapon-art">{w.name&&getWeaponImage(w.name)?<img src={getWeaponImage(w.name)} onError={fallbackWeaponIconOnError} alt=""/>:<span>✦</span>}</div>
-      <div className="activity-loot-weapon-details"><span>{w.adept?"ADEPT WEAPON ACQUIRED":"WEAPON ACQUIRED"}</span><strong>{w.name}</strong><small>{w.rarity??"LEGENDARY"}</small></div>
+      <div className="activity-loot-weapon-details"><span>{w.adept?"ADEPT WEAPON ACQUIRED":"WEAPON ACQUIRED"}</span><strong>{w.name}</strong><small>{w.rarity??"LEGENDARY"}{entry.loot.source&&" · from "+entry.loot.source}</small></div>
     </div>)}
     {materials.map(([name,amount],i)=><div className="activity-loot-material" key={name} style={{animationDelay:`${(weapons.length+i)*90}ms`}}>
-      {rewardIcon(name)&&<img src={rewardIcon(name)} alt=""/>}<div><strong>{name}</strong><CountingAmount amount={amount}/></div>
+      {rewardIcon(name)&&<img src={rewardIcon(name)} alt=""/>}<div className="activity-loot-material-line"><strong><CountingAmount amount={amount}/> {name} from {entry.loot.source??"Discordiny"}</strong></div>
     </div>)}
   </div>;
 }
@@ -163,7 +168,7 @@ function XpNotice({entry}:{entry:Entry}) {
   const end=after?Math.min(100,Math.max(0,after.percentage)):start;
   const percent=fill?(gained>0&&elapsed<1?100:end):start;
   const level=elapsed>=1&&after?after.current:(before?.current??after?.current??0);
-  return <div className="activity-loot-xp">
+  return <div className={`activity-loot-xp loot-origin-${entry.loot.origin??"discordiny"}`}>
     {gained>0&&elapsed>=1&&elapsed<2&&<div className="activity-loot-levelup" role="status"><div className="activity-loot-levelup-title"><img src={getUiIcon("progression/level.png")} alt="" aria-hidden="true"/><span>LEVEL UP</span></div><strong>LEVEL {after?.current}</strong>{gained>1&&<small>+{gained} levels</small>}</div>}
     <div className="activity-loot-xp-head"><strong>LEVEL {level||"—"}</strong><span>+{fmt(entry.loot.xp)} XP</span></div>
     <div className="activity-loot-xp-track"><div className="activity-loot-xp-fill" style={{width:`${percent}%`}}/></div>

@@ -156,6 +156,7 @@ function GuardianDashboard({ user }: { user: User }) {
           })),
           materials: result.rewards ?? {},
           xp: result.xp ?? 0,
+          source:"Exploration",
         },
       });
       await Promise.all([loadExploration(), fetch("/api/game/profile?view=overview", { credentials: "include" }).then(r => r.ok ? r.json() : null).then(data => { if (data) setProfile(data); })]);
