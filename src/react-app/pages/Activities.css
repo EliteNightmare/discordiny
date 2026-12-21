@@ -2578,3 +2578,6 @@
 @media(max-width:1099px){.activities-screen .activities-layout{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:700px){.activities-screen .activities-page{padding-inline:40px}.activities-screen .activity-dashboard-card{padding:10px;min-height:104px}}
 @media(max-width:520px){.activities-screen .director-operation-columns,.activities-screen .activities-endgame-directory{grid-template-columns:minmax(0,1fr)}.activities-screen .activities-page{padding-inline:38px}.activities-screen .activities-grid-three,.activities-screen .activities-grid-two{grid-template-columns:minmax(0,1fr)}}
+
+/* Deep links from the Guardian dashboard clear the fixed navigation bar. */
+#director-daily-showdown,#director-featured-endgame,#director-featured-raids,#director-featured-dungeons,#director-fishing{scroll-margin-top:100px}

@@ -4207,11 +4207,25 @@ app.get("/api/game/profile", async (c) => {
     artifactPower +
     levelPower;
 
+  // Only public catalog metadata is cached; never cache player data in the shared edge cache.
+  const countKey = new Request(new URL("/__discordiny_cache/weapon_count_v1", c.req.url).toString());
+  const cachedCount = await caches.default.match(countKey).catch(() => undefined);
+  let totalWeaponCount: number;
+  if (cachedCount) {
+    totalWeaponCount = Number(await cachedCount.json());
+  } else {
+    const total = await c.env.DB.prepare("SELECT COUNT(*) AS count FROM weapons").first<{count:number}>();
+    totalWeaponCount = Number(total?.count ?? 0);
+    c.executionCtx.waitUntil(caches.default.put(countKey, new Response(JSON.stringify(totalWeaponCount), {
+      headers: {"Content-Type":"application/json","Cache-Control":"public, max-age=300"},
+    })).catch(() => {}));
+  }
+
   if (view === "overview") return c.json({
     authenticated: true,
     profile: {level:levelProgress.level, exp:levelProgress.totalXp, power:calculatedPower, zone:profile.zone},
     level,
-    weapons: {owned:Number(weaponSummary?.owned ?? 0), masterworked:Number(weaponSummary?.masterworked ?? 0)},
+    weapons: {owned:Number(weaponSummary?.owned ?? 0), masterworked:Number(weaponSummary?.masterworked ?? 0), total:totalWeaponCount},
   });
 
   /* =======================================================
@@ -4240,20 +4254,6 @@ app.get("/api/game/profile", async (c) => {
         avatar: string | null;
       }>();
 
-
-  // Only public catalog metadata is cached; never cache player data in the shared edge cache.
-  const countKey = new Request(new URL("/__discordiny_cache/weapon_count_v1", c.req.url).toString());
-  const cachedCount = await caches.default.match(countKey).catch(() => undefined);
-  let totalWeaponCount: number;
-  if (cachedCount) {
-    totalWeaponCount = Number(await cachedCount.json());
-  } else {
-    const total = await c.env.DB.prepare("SELECT COUNT(*) AS count FROM weapons").first<{count:number}>();
-    totalWeaponCount = Number(total?.count ?? 0);
-    c.executionCtx.waitUntil(caches.default.put(countKey, new Response(JSON.stringify(totalWeaponCount), {
-      headers: {"Content-Type":"application/json","Cache-Control":"public, max-age=300"},
-    })).catch(() => {}));
-  }
 
   const { currencyMap, upgradeMaterialMap } = await readMaterials();
 

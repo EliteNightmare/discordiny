@@ -1,19 +1,31 @@
-import { secondsUntilDailyReset } from "../../shared/daily-reset";
+import { dailyResetIndex, secondsUntilDailyReset } from "../../shared/daily-reset";
 import { useEffect, useRef, useState } from "react";
 import "./Home.css";
 import background from "../assets/background.jpg";
 import TopBar from "../components/TopBar";
 import { getDestinationBanner as imageForDestination } from "../lib/destinationBanners";
-import { getPinnacleImage } from "../lib/pinnacleBanners";
+import { getPinnacleBanner, getPinnacleImage } from "../lib/pinnacleBanners";
+import { getEndgameBanner } from "../lib/endgameBanners";
+import { getUiIcon } from "../lib/uiIcons";
+import { CACHE_DEFINITIONS, type CacheProgress } from "../../shared/pinnacle-caches";
+import type { WeeklyStatus } from "../../shared/weekly-caches";
+import { dailyCacheEntries, weeklyCacheEntries, remainingCaches, type HomeCacheEntry } from "../lib/homeCacheProgress";
 import ActivityLootOverlay, { type ActivityLootPayload, type LevelProgress } from "../components/ActivityLootOverlay";
 
 type User = { id: number; username: string; global_name: string | null; avatar: string | null };
 type Profile = {
   profile: { level: number; power: number; zone: string };
   level: { percentage: number; currentXp: number; nextXp: number };
-  weapons: { owned: number; masterworked: number };
+  weapons: { owned: number; masterworked: number; total: number };
 };
-type Exploration = { player: { destination: string; explore: { elapsedSeconds: number; maxSeconds: number } } };
+type FeaturedActivity = { id: string; name: string; type: string; weapon_source?: string };
+type Exploration = {
+  serverTime: number;
+  player: { destination: string; explore: { elapsedSeconds: number; maxSeconds: number }; showdown?: { daily: {remainingCharges:number;maxCharges:number} } };
+  rotation?: {dailyShowdown:{activity:FeaturedActivity|null;remainingSeconds:number}};
+  featuredEndgame?: { raids:FeaturedActivity[];dungeons:FeaturedActivity[];remainingSeconds:number };
+  pinnacleCaches?: CacheProgress[];
+};
 type NewsItem = { id: number; slug: string; title: string; subtitle?: string; category: string; status: string; published_at: string | null };
 function formatDuration(seconds: number) { const s = Math.max(0,Math.floor(seconds)); return `${String(Math.floor(s/3600)).padStart(2,'0')}:${String(Math.floor(s%3600/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`; }
 function DailyCountdown() {
@@ -38,16 +50,25 @@ function ActionLink({ href, children, primary = false }: { href: string; childre
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return <span className="dh-eyebrow">{children}</span>;
 }
-function FeaturedOperation({ interactive = true }: { interactive?: boolean }) {
-  const [featured,setFeatured] = useState<{slug:string;title:string;description:string;cover_url:string;theme:string}[]>([]);
-  useEffect(()=>{const controller=new AbortController();fetch('/api/event-studio',{signal:controller.signal}).then(r=>r.ok?r.json():null).then(d=>{if(!controller.signal.aborted)setFeatured((d?.events??[]).filter((e:{status:string;featured_slot:number})=>e.status==='ACTIVE'&&e.featured_slot>0).sort((a:{featured_slot:number},b:{featured_slot:number})=>a.featured_slot-b.featured_slot).slice(0,2));}).catch(()=>{});return()=>controller.abort();},[]);
-  const content = <><div className="dh-operation-header"><SectionLabel>FEATURED EVENTS</SectionLabel></div>{featured.length ? featured.map(e=><div key={e.slug} className="dh-operation-copy" style={e.cover_url ? {backgroundImage:`linear-gradient(90deg,rgba(10,13,19,.94),rgba(10,13,19,.55)),url("${e.cover_url}")`,backgroundSize:'cover',backgroundPosition:'center',padding:'12px'}:undefined}><span className="dh-muted">LIVE EVENT</span><h3>{e.title}</h3><p>{e.description}</p><a href={`/events/${e.slug}`} className="dh-operation-link">OPEN EVENT ↗</a></div>) : <div className="dh-operation-copy"><span className="dh-muted">EVENT NETWORK</span><h3>Upcoming events</h3><p>Check the event hub for scheduled operations.</p></div>}</>;
-  return interactive ? <div className="dh-operation">{content}</div> : <div className="dh-operation">{content}</div>;
+function FeaturedOperation() {
+  return <section className="dh-operation dh-home-events" aria-label="Events"><div className="dh-operation-header"><h2>EVENTS</h2><span className="dh-muted">UNAVAILABLE</span></div><div className="dh-operation-copy"><h3>Coming soon</h3></div></section>;
 }
+function CacheTrack({entries, weekly, loading, resetAt}: {entries:HomeCacheEntry[];weekly?:boolean;loading:boolean;resetAt?:number}) {
+  const remaining=remainingCaches(entries);
+  return <div className="dh-cache-track">
+    <div className="dh-track-heading"><a href={weekly?"/activities?panel=weekly":"/activities?panel=caches"}>{weekly?"Weekly caches":"Daily caches"} <span aria-hidden="true">↗</span></a><span>{remaining===null?(loading?"Loading…":"Unavailable"):`${remaining} of 4 left`}{weekly&&resetAt? ` · ${Math.max(0,Math.floor((resetAt-Date.now())/86400000))}d ${Math.max(0,Math.floor((resetAt-Date.now())/3600000))%24}h until reset`:""}</span></div>
+    <div className="dh-cache-nodes">{entries.map(entry=>{
+      const label=entry.status==="claimed"?"Claimed":entry.status==="choice"?"Choice ready":entry.status==="ready"?"Ready to open":entry.status==="unavailable"?(loading?"Loading":"Unavailable"):`${entry.completed}/${entry.required}`;
+      const percent=entry.status==="claimed"||entry.status==="choice"||entry.status==="ready"?100:entry.required?100*entry.completed/entry.required:0;
+      return <a key={entry.kind} className={`dh-cache-node dh-cache-${entry.kind} ${entry.status}`} href={weekly?"/activities?panel=weekly":"/activities?panel=caches"} title={`${weekly?"Weekly ":""}${CACHE_DEFINITIONS[entry.kind].name}: ${label}`}><img src={`/api/game/cache/icon?kind=${entry.kind}${weekly?"&weekly=1":""}`} alt=""/><strong>{CACHE_DEFINITIONS[entry.kind].name.replace(" Cache","")}</strong><div className="dh-home-meter"><i style={{width:`${percent}%`}}/></div><small>{label}</small></a>;
+    })}</div>
+  </div>;
+}
+function bannerStyle(url?:string) {return url?{backgroundImage:`linear-gradient(180deg,rgba(8,12,19,.22),rgba(8,12,19,.92)),url("${url}")`}:undefined;}
 function GuestLanding() {
   return <div className="dh-container dh-guest">
     <section className="dh-hero" aria-labelledby="dh-hero-title"><div className="dh-hero-copy"><SectionLabel>DISCORDINY // THE FRONTIER AWAITS</SectionLabel><h1 id="dh-hero-title">BECOME<br/><em>LEGEND.</em></h1><p>Explore distant destinations. Collect Legendary weapons. Conquer challenging activities. Discover the secrets of Discordiny.</p><div className="dh-actions"><ActionLink href="/api/auth/login" primary>BEGIN YOUR JOURNEY</ActionLink><ActionLink href="/about">EXPLORE THE UNIVERSE</ActionLink></div></div><div className="dh-hero-image" role="img" aria-label="Europa, a frozen destination"/><div className="dh-hero-index">01 / DISCOVER YOUR PATH</div></section>
-    <section className="dh-section dh-guest-operations" aria-labelledby="dh-guest-operations-title"><div className="dh-section-heading"><div><SectionLabel>YOUR NEXT ADVENTURE</SectionLabel><h2 id="dh-guest-operations-title">ACTIVITIES & OPERATIONS</h2></div><p>A preview of the experiences waiting for your Guardian.</p></div><div className="dh-guest-operations-grid"><div className="dh-guest-activity-card"><SectionLabel>01 / ACTIVITIES</SectionLabel><h3>ACTIVITIES</h3><p>Vanguard operations, challenging encounters, and rewards to earn.</p><span className="dh-guest-card-bottom">GUARDIAN OPERATIONS</span></div><div className="dh-guest-activity-card dh-guest-daily"><SectionLabel>02 / DAILY ROTATION</SectionLabel><h3>DAILY ACTIVITIES</h3><p>Showdowns, Dungeons and Raids rotate daily. Check back for new challenges.</p><DailyCountdown/></div><FeaturedOperation interactive={false}/></div></section>
+    <section className="dh-section dh-guest-operations" aria-labelledby="dh-guest-operations-title"><div className="dh-section-heading"><div><SectionLabel>YOUR NEXT ADVENTURE</SectionLabel><h2 id="dh-guest-operations-title">ACTIVITIES & OPERATIONS</h2></div><p>A preview of the experiences waiting for your Guardian.</p></div><div className="dh-guest-operations-grid"><div className="dh-guest-activity-card"><SectionLabel>01 / ACTIVITIES</SectionLabel><h3>ACTIVITIES</h3><p>Vanguard operations, challenging encounters, and rewards to earn.</p><span className="dh-guest-card-bottom">GUARDIAN OPERATIONS</span></div><div className="dh-guest-activity-card dh-guest-daily"><SectionLabel>02 / DAILY ROTATION</SectionLabel><h3>DAILY ACTIVITIES</h3><p>Showdowns, Dungeons and Raids rotate daily. Check back for new challenges.</p><DailyCountdown/></div><FeaturedOperation/></div></section>
     <section className="dh-section dh-experience" aria-labelledby="dh-experience-title"><div className="dh-section-heading"><div><SectionLabel>YOUR LEGEND, YOUR WAY</SectionLabel><h2 id="dh-experience-title">THE EXPERIENCE</h2></div></div><div className="dh-feature-grid"><div className="dh-feature"><span className="dh-feature-icon">◇</span><SectionLabel>01 / PROGRESSION</SectionLabel><h3>GROW YOUR GUARDIAN</h3><p>Earn experience, build Power and track your journey across the system.</p></div><div className="dh-feature"><span className="dh-feature-icon">✦</span><SectionLabel>02 / ARSENAL</SectionLabel><h3>COLLECT YOUR LEGACY</h3><p>Discover Legendary weapons, develop your loadout and build your collection.</p></div><div className="dh-feature"><span className="dh-feature-icon">⌁</span><SectionLabel>03 / EXPLORATION</SectionLabel><h3>EXPLORE THE FRONTIER</h3><p>Travel to destinations and collect offline exploration rewards.</p></div></div></section>
     <NewsPreview/>
     <section className="dh-final-cta"><SectionLabel>THE NEXT CHAPTER IS YOURS</SectionLabel><h2>YOUR LEGEND STARTS HERE.</h2><ActionLink href="/api/auth/login" primary>ENTER DISCORDINY</ActionLink></section>
@@ -60,6 +81,9 @@ function GuardianDashboard({ user }: { user: User }) {
   const [profileError, setProfileError] = useState(false);
   const [retry, setRetry] = useState(0);
   const [exploration, setExploration] = useState<Exploration | null>(null);
+  const [weekly,setWeekly] = useState<WeeklyStatus|null>(null);
+  const [weeklyLoading,setWeeklyLoading] = useState(true);
+  const [activityLoading,setActivityLoading] = useState(true);
   const [explorationError, setExplorationError] = useState("");
   const [claiming, setClaiming] = useState(false);
   const [travelOpen, setTravelOpen] = useState(false);
@@ -84,8 +108,11 @@ function GuardianDashboard({ user }: { user: User }) {
   }, []);
   useEffect(() => {
     const refresh=()=>setRetry(n=>n+1);
+    const visibleRefresh=()=>{if(document.visibilityState==="visible")refresh();};
     window.addEventListener("discordiny-tracker-loot",refresh);
-    return ()=>window.removeEventListener("discordiny-tracker-loot",refresh);
+    document.addEventListener("visibilitychange",visibleRefresh);
+    const interval=window.setInterval(visibleRefresh,60000);
+    return ()=>{window.removeEventListener("discordiny-tracker-loot",refresh);document.removeEventListener("visibilitychange",visibleRefresh);window.clearInterval(interval);};
   },[]);
   async function loadExploration(signal?: AbortSignal) {
     const response = await fetch("/api/game/activities", { credentials: "include", signal });
@@ -96,7 +123,7 @@ function GuardianDashboard({ user }: { user: User }) {
   }
   useEffect(() => {
     const controller = new AbortController();
-    loadExploration(controller.signal).catch(() => { if (!controller.signal.aborted) setExplorationError("Exploration status unavailable. Open Activities to check your rewards."); });
+    loadExploration(controller.signal).catch(() => { if (!controller.signal.aborted) setExplorationError("Exploration status unavailable. Open Activities to check your rewards."); }).finally(()=>{if(!controller.signal.aborted)setActivityLoading(false);});
     return () => controller.abort();
   }, [retry]);
   useEffect(() => {
@@ -172,6 +199,15 @@ function GuardianDashboard({ user }: { user: User }) {
       .catch(() => { if (!controller.signal.aborted) setProfileError(true); });
     return () => controller.abort();
   }, [retry]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    fetch("/api/game/weekly-cache/status",{credentials:"include",cache:"no-store",signal:controller.signal})
+      .then(r=>r.ok?r.json() as Promise<WeeklyStatus>:null)
+      .then(result=>{if(!controller.signal.aborted)setWeekly(result);})
+      .catch(()=>{if(!controller.signal.aborted)setWeekly(null);})
+      .finally(()=>{if(!controller.signal.aborted)setWeeklyLoading(false);});
+    return ()=>controller.abort();
+  },[retry]);
   const displayName = user.global_name || user.username;
   const zone = exploration?.player.destination || profile?.profile.zone || "Cosmodrome";
   const elapsed = Math.min(exploration?.player.explore.maxSeconds ?? 86400, (exploration?.player.explore.elapsedSeconds ?? 0) + elapsedTick);
@@ -181,31 +217,71 @@ function GuardianDashboard({ user }: { user: User }) {
   const minutes = Math.floor((elapsed % 3600) / 60);
   const seconds = Math.floor(elapsed % 60);
   const explorationTime = `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
-  return <div className="dh-container dh-dashboard">
-    <section className="dh-dashboard-heading"><div><SectionLabel>DISCORDINY // GUARDIAN COMMAND CENTER</SectionLabel><h1>WELCOME BACK, <span>{displayName}</span></h1><p>Your journey continues. Choose your next move.</p></div><a className="dh-profile-link" href="/profile">VIEW GUARDIAN ↗</a></section>
-    {profileError ? <div className="dh-error" role="alert">Guardian data couldn't be loaded. <button type="button" onClick={() => setRetry(value => value + 1)}>RETRY</button></div> : null}
-    <div className="dh-stats" aria-label="Guardian statistics"><div className="dh-stat"><SectionLabel>GUARDIAN POWER</SectionLabel><strong>{profile ? profile.profile.power.toLocaleString() : "—"}</strong><span>COMBINED POWER</span></div><div className="dh-stat"><SectionLabel>GUARDIAN LEVEL</SectionLabel><strong>{profile?.profile.level ?? "—"}</strong><span className="dh-xp-count">{profile ? `${profile.level.currentXp.toLocaleString()} / ${profile.level.nextXp.toLocaleString()} XP` : "LOADING XP"}</span><div className="dh-level-track"><div style={{ width: `${Math.min(100, Math.max(0, profile?.level.percentage ?? 0))}%` }} /></div></div><div className="dh-stat"><SectionLabel>WEAPONS COLLECTED</SectionLabel><strong>{profile?.weapons.owned ?? "—"}</strong><span>{profile ? `${profile.weapons.masterworked} MASTERWORKED` : "LOADING ARSENAL"}</span></div></div>
-    <div className="dh-dashboard-grid"><div className="dh-dashboard-main"><section className="dh-current-destination exploration-rewards" style={{ backgroundImage: `linear-gradient(100deg,rgba(8,11,17,.57),rgba(8,11,17,.14)),url('${imageForDestination(zone)}')` }}>
+  const collectionPercent=profile?.weapons.total?Math.min(100,100*profile.weapons.owned/profile.weapons.total):0;
+  const cacheDay=dailyResetIndex(exploration?.serverTime??Math.floor(Date.now()/1000));
+  const daily=dailyCacheEntries(exploration?.pinnacleCaches,cacheDay);
+  const olderReady=exploration?.pinnacleCaches?.filter(c=>c.day<cacheDay&&c.ready&&!c.claimed).length??0;
+  const weeklyEntries=weeklyCacheEntries(weekly);
+  const showdown=exploration?.rotation?.dailyShowdown.activity;
+  const charges=exploration?.player.showdown?.daily;
+  const featured=exploration?.featuredEndgame;
+  return <div className="dh-container dh-dashboard dh-home-dashboard">
+    <header className="dh-home-heading"><h1>Welcome back, <span>{displayName}</span></h1><a href="/activities">OPEN DIRECTOR ↗</a></header>
+    {profileError && <div className="dh-error" role="alert">Guardian data couldn't be loaded. <button type="button" onClick={()=>setRetry(n=>n+1)}>RETRY</button></div>}
+    <div className="dh-home-overview">
+      <a href="/profile" className="dh-home-panel dh-profile-shortcut">
+        <div className="dh-home-panel-heading"><h2>YOUR GUARDIAN</h2><span>Profile ↗</span></div>
+        <div className="dh-profile-metrics">
+          <div><img src={getUiIcon("progression/power.png")} alt=""/><span>Power<strong>{profile?.profile.power.toLocaleString()??"—"}</strong></span></div>
+          <div><img src={getUiIcon("progression/level.png")} alt=""/><span>Level<strong>{profile?.profile.level??"—"}</strong></span></div>
+        </div>
+        <div className="dh-profile-xp"><span>Level progress</span><strong>{profile?`${Math.floor(profile.level.percentage)}%`:"—"}</strong></div><div className="dh-home-meter"><i style={{width:`${Math.max(0,Math.min(100,profile?.level.percentage??0))}%`}}/></div>
+        <div className="dh-collection-heading"><img src={getUiIcon("general/weapon.png")} alt=""/><span>Weapon collection<strong>{profile?`${profile.weapons.owned.toLocaleString()} / ${profile.weapons.total?.toLocaleString()??"—"}`:"—"}</strong></span><b>{profile?.weapons.total?`${collectionPercent.toFixed(1)}%`:"—"}</b></div>
+        <div className="dh-home-meter"><i style={{width:`${collectionPercent}%`}}/></div>
+      </a>
+      <section className="dh-home-panel dh-home-caches"><div className="dh-home-panel-heading"><h2>CACHE PROGRESSION</h2><DailyCountdown/></div>
+        <CacheTrack entries={daily} loading={activityLoading}/>
+        {olderReady>0&&<a href="/activities?panel=caches" className="dh-pending-choice">{olderReady} previous daily {olderReady===1?"cache":"caches"} ready to claim ↗</a>}
+        <CacheTrack entries={weeklyEntries} weekly loading={weeklyLoading} resetAt={weekly?.resetAt}/>
+        {!!weekly?.pending.length&&<a href="/activities?panel=weekly" className="dh-pending-choice">{weekly.pending.length} weekly weapon {weekly.pending.length===1?"choice":"choices"} awaiting selection ↗</a>}
+      </section>
+    </div>
+    <nav className="dh-home-shortcuts" aria-label="Quick access">
+      <a href="/activities"><span className="dh-shortcut-symbol" aria-hidden="true">◇</span><strong>Activities</strong><span>↗</span></a>
+      <a className="dh-fishing-shortcut" href="/activities#director-fishing" style={bannerStyle(fishBackground)}><div><strong>Fishing</strong><small>Coming soon</small></div><span>↗</span></a>
+      {([{name:"Vault",href:"/vault",icon:"general/weapon.png"},{name:"Armory",href:"/armory",icon:"general/armor.png"},{name:"Artifacts",href:"/artifacts",icon:"general/artifact.png"}] as const).map(item=><a key={item.name} href={item.href}><img src={getUiIcon(item.icon)} alt=""/><strong>{item.name}</strong><span>↗</span></a>)}
+    </nav>
+    <div className="dh-home-rotations">
+      <section className="dh-current-destination exploration-rewards dh-home-exploration" style={{ backgroundImage: `linear-gradient(100deg,rgba(8,11,17,.87),rgba(8,11,17,.35)),url('${imageForDestination(zone)}')` }}>
       <div className="dh-exploration-content">
-        <SectionLabel>EXPLORATION REWARDS // CURRENT DESTINATION</SectionLabel>
-        <div className="dh-destination-title-row"><h2>{profile ? zone : "CONNECTING..."}</h2>
+        <SectionLabel>EXPLORATION</SectionLabel>
+        <div className="dh-destination-title-row"><h2>{exploration || profile ? zone : "CONNECTING..."}</h2>
           <div className="activity-travel dh-travel" ref={travelRef}>
             <button type="button" className="activity-travel-button" disabled={!exploration || traveling} aria-expanded={travelOpen} aria-haspopup="true" onClick={() => setTravelOpen(open => !open)}>
               {traveling ? "TRAVELING..." : "TRAVEL"}{!traveling && <span className={`activity-travel-arrow ${travelOpen ? "open" : ""}`}>▼</span>}
             </button>
             {travelOpen && <div className="activity-travel-menu">{DESTINATIONS.map(destination => <button key={destination} type="button" className={["activity-travel-option",destination === zone ? "active" : "",destination === "Plaguelands" ? "plaguelands" : ""].filter(Boolean).join(" ")} onClick={() => void travel(destination)}><span>{destination}</span>{destination === zone && <small>CURRENT</small>}</button>)}</div>}
           </div></div>
-        <p>Rewards accumulate while exploring your current destination, up to 24 hours.</p>
-        <div className="dh-exploration-time"><strong>{exploration ? explorationTime : "--:--:--"}</strong><span> / 24h</span></div>
+        <p>Rewards accumulate while exploring, up to {Math.round(maxSeconds/3600)} hours.</p>
+        <div className="dh-exploration-time"><strong>{exploration ? explorationTime : "--:--:--"}</strong><span> / {Math.round(maxSeconds/3600)}h</span></div>
         <div className="exploration-progress"><div className="exploration-progress-fill" style={{ width: `${explorePercentage}%` }}><span /></div></div>
         <div className="dh-exploration-footer"><span>{exploration ? (explorePercentage >= 100 ? "MAXIMUM REWARDS READY" : "EXPLORING") : "LOADING EXPLORATION"} · {Math.floor(explorePercentage)}%</span>
           <button type="button" className="exploration-claim-button" disabled={!exploration || claiming || elapsed < 300} onClick={() => void claimExploration()}>{claiming ? "CLAIMING..." : "CLAIM"}</button>
         </div>
         {explorationError && <p className="dh-exploration-message" role="alert">{explorationError}</p>}
         {claimMessage && <p className="dh-exploration-message" role="status">{claimMessage}</p>}
-        <button className="dh-offline-activities" type="button" disabled title="Coming soon">CLAIM OFFLINE ACTIVITIES · COMING SOON</button>
       </div>
-    </section><div className="dh-quick-section"><div className="dh-section-heading"><div><SectionLabel>GUARDIAN NETWORK</SectionLabel><h2>QUICK ACCESS</h2></div></div><div className="dh-quick-grid"><a href="/activities"><span>⚔</span><strong>ACTIVITIES</strong><small>ENTER AN OPERATION</small></a><a href="/vault"><span>◇</span><strong>THE VAULT</strong><small>MANAGE YOUR WEAPONS</small></a><a href="/armory"><span>✦</span><strong>ARMORY</strong><small>VIEW THE ARSENAL</small></a><button type="button" className="dh-fishing fishing-activity-card" style={{backgroundImage: `linear-gradient(180deg,rgba(4,8,14,.18),rgba(4,8,14,.48) 58%,rgba(4,8,14,.9)),url("${fishBackground ?? ""}")`}} aria-label="Fishing — coming soon" title="Fishing is coming soon"><span className="fishing-bubbles" aria-hidden="true">{Array.from({length:14},(_,index)=><i key={index}/>)}</span><span className="fishing-activity-card-content"><span className="fishing-activity-eyebrow">PLAY CATCH</span><strong>FISHING</strong><small>COMING SOON</small></span><span className="fishing-activity-status">SOON</span></button></div></div></div><aside className="dh-dashboard-side"><FeaturedOperation /><div className="dh-side-panel"><SectionLabel>NETWORK UPDATES</SectionLabel><h3>STAY INFORMED</h3><p>Discover the latest updates, changes and stories from Discordiny.</p><a href="/patchnotes" className="dh-text-link">PATCH NOTES ↗</a><a href="/articles" className="dh-text-link">LATEST ARTICLES ↗</a></div>{terminalUnlocked && <div className="dh-side-panel dh-side-terminal"><SectionLabel>UNKNOWN SIGNAL</SectionLabel><p className="dh-terminal-lines">&gt; CONNECTION AVAILABLE<br />&gt; AWAITING INPUT _</p><a href="https://terminal.discordiny.com" className="dh-text-link">OPEN TERMINAL ↗</a></div>}</aside></div>
+    </section>
+      <a className="dh-home-showdown dh-home-panel" href="/activities#director-daily-showdown" style={bannerStyle(getPinnacleBanner(showdown?.weapon_source))}>
+        <div className="dh-home-panel-heading"><h2>DAILY SHOWDOWN</h2><DailyCountdown/></div>
+        <div className="dh-showdown-copy"><h3>{showdown?.name??(activityLoading?"Loading…":"Unavailable")}</h3>{charges&&<div className="dh-showdown-charges"><span>{charges.remainingCharges} / {charges.maxCharges} charges</span><div>{Array.from({length:charges.maxCharges},(_,i)=><i key={i} className={i<charges.remainingCharges?"full":""}/>)}</div></div>}<span className="dh-home-link-label">VIEW SHOWDOWN ↗</span></div>
+      </a>
+    </div>
+    <section className="dh-home-featured"><div className="dh-home-panel-heading"><h2>FEATURED ENDGAME</h2><DailyCountdown/></div>
+      {featured?<div className="dh-featured-grid">{(["raids","dungeons"] as const).flatMap(kind=>featured[kind].map(activity=><a key={activity.id} href={`/activities#director-featured-${kind}`} className="dh-featured-card" style={bannerStyle(getEndgameBanner(activity.weapon_source))}><span>{kind==="raids"?"RAID":"DUNGEON"}</span><div><h3>{activity.name}</h3><small>2× materials ↗</small></div></a>))}</div>:<div className="dh-home-panel">{activityLoading?"Loading featured activities…":"Featured activities unavailable."}</div>}
+    </section>
+    <div className="dh-home-lower"><FeaturedOperation/><section className="dh-home-panel dh-home-news"><h2>NEWS & UPDATES</h2><a href="/patchnotes">Patch notes ↗</a><a href="/articles">Latest articles ↗</a></section></div>
+    {terminalUnlocked && <a className="dh-terminal-fab" href="https://terminal.discordiny.com" aria-label="Open Terminal" title="Open Terminal"><span aria-hidden="true">&gt;_</span> TERMINAL</a>}
     {lootDrop && (
       <ActivityLootOverlay
         key={lootDrop.id}
@@ -214,7 +290,7 @@ function GuardianDashboard({ user }: { user: User }) {
         onDone={() => setLootDrop(current => current?.id === lootDrop.id ? null : current)}
       />
     )}
-    <footer className="dh-footer"><span>DISCORDINY // GUARDIAN ONLINE</span><div><a href="/about">ABOUT</a><a href="/patchnotes">PATCH NOTES</a><a href="/events">EVENTS</a></div></footer>
+    <footer className="dh-footer"><span>DISCORDINY // GUARDIAN ONLINE</span><div><a href="/about">ABOUT</a><a href="/patchnotes">PATCH NOTES</a><a href="/articles">ARTICLES</a></div></footer>
   </div>;
 }
 export default function Home() {

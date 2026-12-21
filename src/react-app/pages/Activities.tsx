@@ -898,6 +898,22 @@ export default function Activities() {
       setDirectorDrawer("endgame");
     }
   },[data]);
+  // Homepage links open the relevant Director pane without beginning an activity.
+  const followedHomeLink = useRef(false);
+  useEffect(() => {
+    if (!data || loading || followedHomeLink.current) return;
+    followedHomeLink.current = true;
+    const panel = new URLSearchParams(window.location.search).get("panel");
+    if (data.pinnacleCaches && (panel === "caches" || panel === "weekly")) {
+      setDirectorDrawer("caches");
+      if (panel === "weekly") setWeeklyOpen(true);
+    }
+    const target = window.location.hash.slice(1);
+    if (["director-daily-showdown","director-featured-endgame","director-featured-raids","director-featured-dungeons","director-fishing"].includes(target)) {
+      const frame = window.requestAnimationFrame(() => document.getElementById(target)?.scrollIntoView({block:"start"}));
+      return () => window.cancelAnimationFrame(frame);
+    }
+  }, [data, loading]);
   const [timedActivities, setTimedActivities] = useState<Activity[]>([]);
   const [timedProgress, setTimedProgress] = useState<Record<string, { remaining: number; percentage: number; checkpoints: number; total: number }>>({});
   const timedStorageKey = "discordiny:timed-activities:v2";
@@ -1771,7 +1787,7 @@ export default function Activities() {
   const visibleGlobalActivityEvents = groupFeedEvents(weaponDropEvents).slice(0, 10);
 
   const dailyShowdownCard = (
-    <section className="director-daily-showdown" aria-label="Daily Showdown">
+    <section id="director-daily-showdown" className="director-daily-showdown" aria-label="Daily Showdown">
                   <ActivityCard
                     label="DAILY SHOWDOWN" rewardType="daily_showdown"
                     timer={"ROTATES IN "+rotationTimer(data.rotation.dailyShowdown)}
@@ -2136,7 +2152,7 @@ export default function Activities() {
 
                 <button
                   type="button"
-                  className="fishing-activity-card"
+                  id="director-fishing" className="fishing-activity-card"
                   style={{
                     backgroundImage: `
                       linear-gradient(
@@ -2329,9 +2345,9 @@ export default function Activities() {
               </div>
               {/* DESTINATION DUNGEON / RAID */}
               {data.endgameDirectory ? (
-                <section className="activities-section activities-endgame-directory">
+                <section id="director-featured-endgame" className="activities-section activities-endgame-directory">
                   {(["raids", "dungeons"] as const).map(kind => (
-                    <div key={kind} className="activities-endgame-group">
+                    <div key={kind} id={`director-featured-${kind}`} className="activities-endgame-group">
                     <div className="activities-section-heading"><h2>{kind === "raids" ? "Raids" : "Dungeons"}</h2><p className="activities-heading-timer"><AnimatedClock />{formatRotationTime(Math.max(0, (data.featuredEndgame?.remainingSeconds ?? 0) - clock))}</p></div>
                     <div className="activities-grid activities-grid-three">
                       {data.featuredEndgame?.[kind].map(activity => <ActivityCard key={activity.id} label={endgameSlots.some(a=>a?.id===activity.id)?"IN SLOT":"FEATURED · 2× MATERIALS"} disabled={endgameSlots.some(a=>a?.id===activity.id)||endgameSlots.filter(a=>a?.type===activity.type).length>=2} activity={activity} featured backgroundImage={getActivityBanner(activity)} onClick={() => openEndgameActivity(activity)} />)}

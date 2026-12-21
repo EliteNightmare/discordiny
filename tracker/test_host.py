@@ -119,6 +119,35 @@ class HostTests(unittest.TestCase):
             service.tick(1,lambda *_ ,**__: FakeProcess())
             self.assertFalse(path.exists())
 
+    def test_entry_point_conflict_uses_individual_upserts_without_stopping_bot(self):
+        import asyncio
+        import sys
+        import types
+        from unittest.mock import AsyncMock, Mock
+
+        class HTTPException(Exception):
+            def __init__(self,code):
+                self.code=code
+
+        fake_discord=types.SimpleNamespace(Client=object,HTTPException=HTTPException,
+            app_commands=types.SimpleNamespace(),Object=lambda id:id)
+        spec=importlib.util.spec_from_file_location("discord_bot_test",pathlib.Path(__file__).with_name("discord_bot.py"))
+        module=importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules,{"discord":fake_discord}):
+            spec.loader.exec_module(module)
+            commands=[Mock(),Mock()]
+            for command,name in zip(commands,["discordiny","tracker"]):
+                command.to_dict.return_value={"name":name}
+            tree=types.SimpleNamespace(sync=AsyncMock(side_effect=[HTTPException(50240),commands]),
+                get_commands=Mock(return_value=commands),copy_global_to=Mock())
+            http=types.SimpleNamespace(upsert_global_command=AsyncMock())
+            client=types.SimpleNamespace(sync_global=True,guild_id=1234,application_id=99,tree=tree,http=http)
+            asyncio.run(module.DiscordinyClient.setup_hook(client))
+            self.assertEqual(http.upsert_global_command.await_count,2)
+            self.assertEqual(http.upsert_global_command.await_args_list[0].kwargs["payload"],{"name":"discordiny"})
+            tree.copy_global_to.assert_called_once_with(guild=1234)
+            self.assertEqual(tree.sync.await_count,2)
+
     @unittest.skipUnless(importlib.util.find_spec("discord"),"discord.py is not installed")
     def test_discord_commands_register_without_privileged_intents(self):
         from discord_bot import DiscordinyClient

@@ -31,16 +31,36 @@ class DiscordinyClient(discord.Client):
         self.tree.command(name="tracker",description="Check the Beta Destiny 2 collector connection")(self.tracker_status)
 
     async def setup_hook(self):
-        # This runs once per startup (not on every gateway reconnection).
-        # Global sync intentionally replaces the legacy global command set.
+        # Never let command registration failure take down the gateway or collector.
         if self.sync_global:
-            synced = await self.tree.sync()
-            LOG.info("Synced %s global commands", len(synced))
+            try:
+                synced = await self.tree.sync()
+                LOG.info("Synced %s global commands", len(synced))
+            except discord.HTTPException as error:
+                if error.code == 50240:
+                    # An Activity Entry Point cannot be removed by bulk overwrite.
+                    # Upsert only our two chat-input commands; preserve the Entry
+                    # Point and any other existing commands.
+                    try:
+                        for command in self.tree.get_commands():
+                            await self.http.upsert_global_command(
+                                self.application_id, payload=command.to_dict(self.tree)
+                            )
+                        LOG.info("Synced Discordiny slash commands without changing the Entry Point")
+                    except discord.HTTPException as fallback_error:
+                        LOG.warning("Individual command sync failed (Discord code %s); continuing online", fallback_error.code)
+                    except (AttributeError, TypeError) as fallback_error:
+                        LOG.warning("Individual command sync unavailable (%s); continuing online", type(fallback_error).__name__)
+                else:
+                    LOG.warning("Global command sync failed (Discord code %s); continuing online", error.code)
         if self.guild_id is not None:
-            guild = discord.Object(id=self.guild_id)
-            self.tree.copy_global_to(guild=guild)
-            synced = await self.tree.sync(guild=guild)
-            LOG.info("Synced %s test-server commands", len(synced))
+            try:
+                guild = discord.Object(id=self.guild_id)
+                self.tree.copy_global_to(guild=guild)
+                synced = await self.tree.sync(guild=guild)
+                LOG.info("Synced %s test-server commands", len(synced))
+            except discord.HTTPException as error:
+                LOG.warning("Test-server command sync failed (Discord code %s); continuing online", error.code)
 
     async def on_ready(self):
         LOG.info("Discord gateway connected as %s", self.user)
