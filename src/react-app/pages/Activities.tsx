@@ -525,9 +525,10 @@ function AnimatedClock() {
 }
 
 function DirectorDrawer({side,id,label,open,onToggle,children}:{side:"left"|"right";id:string;label:string;open:boolean;onToggle:()=>void;children:ReactNode}){
-  const arrow=(side==="left")===open?"‹":"›";
+  const pointsLeft=(side==="left")===open;
+  const toggleLabel=(open?"Close ":"Open ")+label;
   return <aside className={`director-drawer director-drawer--${side}${open?" is-open":""}`} aria-label={label}>
-    <button type="button" className="director-drawer-toggle" aria-expanded={open} aria-controls={id} aria-label={(open?"Close ":"Open ")+label} onClick={onToggle}><span aria-hidden="true">{arrow}</span><small>{label}</small></button>
+    <button type="button" className="director-drawer-toggle" aria-expanded={open} aria-controls={id} aria-label={toggleLabel} title={toggleLabel} onClick={onToggle}><span className={`director-drawer-chevron${pointsLeft?" points-left":""}`} aria-hidden="true"/></button>
     <div id={id} className="director-drawer-panel" inert={!open} aria-hidden={!open}>{children}</div>
   </aside>;
 }
