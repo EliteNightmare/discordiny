@@ -14,11 +14,11 @@ type GameObjective={key:string;categories:string[];label:string;required:number}
 type WeeklyDefinition={name:string;icon:string;website:WebsiteObjective[];game:GameObjective[]};
 export const WEEKLY_DEFINITIONS:Record<CacheKind,WeeklyDefinition>={
   raid:{name:"Weekly Raid Cache",icon:"RaidCacheBundle.png",website:[
-    {key:"raid",label:"Raid clears",required:15,count:"total"},
+    {key:"raid",label:"Raid clears",required:7,count:"total"},
     {key:"raid",label:"Different raids",required:5,count:"unique"},
   ],game:[{key:"raid",categories:["raid"],label:"Destiny 2 raid clear",required:1}]},
   dungeon:{name:"Weekly Dungeon Cache",icon:"DungeonCacheBundle.png",website:[
-    {key:"dungeon",label:"Dungeon clears",required:25,count:"total"},
+    {key:"dungeon",label:"Dungeon clears",required:12,count:"total"},
     {key:"dungeon",label:"Different dungeons",required:7,count:"unique"},
   ],game:[{key:"dungeon",categories:["dungeon"],label:"Destiny 2 dungeon clear",required:1}]},
   vanguard:{name:"Weekly Vanguard Cache",icon:"VanguardCacheBundle.png",website:[
@@ -26,9 +26,7 @@ export const WEEKLY_DEFINITIONS:Record<CacheKind,WeeklyDefinition>={
     {key:"fireteam_ops",label:"Fireteam Ops clears",required:15,count:"total"},
     {key:"arena_ops",label:"Arena Ops clears",required:8,count:"total"},
   ],game:[
-    {key:"solo_ops",categories:["solo_ops"],label:"Destiny 2 Solo Ops",required:5},
-    {key:"fireteam_ops",categories:["fireteam_ops"],label:"Destiny 2 Fireteam Ops",required:7},
-    {key:"arena_ops",categories:["arena_ops"],label:"Destiny 2 Arena Ops",required:2},
+    {key:"vanguard",categories:["solo_ops","fireteam_ops","arena_ops"],label:"Destiny 2 Vanguard Ops clears",required:10},
   ]},
   pinnacle:{name:"Weekly Pinnacle Cache",icon:"PinnacleCacheBundle.png",website:[
     {key:"infiltration",label:"Infiltration clears",required:10,count:"total"},

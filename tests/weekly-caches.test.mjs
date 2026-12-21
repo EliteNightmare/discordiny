@@ -89,15 +89,34 @@ test("total and unique website objectives and each paid PGCR quota are independe
     assert.equal(missing.completed,missing.required-1,kind);
     assert.equal(v.ready,false);
     assert.equal(await openWeeklyCache(db,user,week,kind,now),null);
-    if(kind==="vanguard"){
-      game(sqlite,"solo_ops");game(sqlite,"fireteam_ops");
-      assert.equal(get(await readWeeklyStatus(db,user,now),kind).ready,false,"Extra other Ops cannot replace Arena Ops");
-    }
     game(sqlite,WEEKLY_DEFINITIONS[kind].game.at(-1).categories.at(-1));
     assert.equal(get(await readWeeklyStatus(db,user,now),kind).ready,true,kind);
   }
   assert.equal(get(await readWeeklyStatus(db,user,week+WEEK_MS),"raid").ready,false);
   sqlite.close();
+});
+test("Vanguard accepts 10 verified clears of any Ops category or combination; no other activity, account or week can contribute",async()=>{
+  const categories=["solo_ops","fireteam_ops","arena_ops"];
+  assert.deepEqual(WEEKLY_DEFINITIONS.vanguard.website.map(o=>o.required),[10,15,8]);
+  for(const sequence of [...categories.map(category=>Array(10).fill(category)),Array.from({length:10},(_,i)=>categories[i%3])]){
+    const {db,sqlite}=database();
+    await website(db,"vanguard");
+    for(const category of sequence.slice(0,9))game(sqlite,category);
+    game(sqlite,"raid");game(sqlite,"dungeon");game(sqlite,"crawl");
+    game(sqlite,"solo_ops",week-1);game(sqlite,"fireteam_ops",week+WEEK_MS);game(sqlite,"arena_ops",now,8);
+    let status=get(await readWeeklyStatus(db,user,now),"vanguard");
+    assert.equal(status.inGame.length,1);
+    assert.deepEqual(status.inGame[0],{key:"vanguard",label:"Destiny 2 Vanguard Ops clears",required:10,completed:9,eligibleActivities:[]});
+    assert.equal(status.ready,false);
+    assert.equal(await openWeeklyCache(db,user,week,"vanguard",now),null);
+    game(sqlite,sequence[9]);
+    status=get(await readWeeklyStatus(db,user,now),"vanguard");
+    assert.equal(status.inGame[0].completed,10);
+    assert.equal(status.ready,true);
+    assert.ok(await openWeeklyCache(db,user,week,"vanguard",now));
+    assert.equal(await openWeeklyCache(db,user,week,"vanguard",now),null);
+    sqlite.close();
+  }
 });
 test("weekly repeated same-day runs count towards total but do not inflate unique progress; old recorded rows survive",async()=>{
   const {db,sqlite}=database();
@@ -303,12 +322,16 @@ test("weekly requirements use one in-game raid and dungeon, distinct tooltips us
   const rids=ids(pools.raid,2);await clear(db,"raid",rids[0]);await clear(db,"raid",rids[0],now+1);await clear(db,"raid",rids[1]);
   const s=await readWeeklyStatus(db,user,now);
   const raid=get(s,"raid");
+  assert.deepEqual(WEEKLY_DEFINITIONS.raid.website.map(o=>o.required),[7,5]);
+  assert.deepEqual(WEEKLY_DEFINITIONS.dungeon.website.map(o=>o.required),[12,7]);
   assert.equal(raid.inGame[0].required,1);
   assert.equal(get(s,"dungeon").inGame[0].required,1);
   assert.deepEqual(raid.website.find(o=>o.count==="unique").completedActivities,rids.map(id=>pools.raid[id].name).sort((a,b)=>a.localeCompare(b)));
   assert.equal(raid.website.find(o=>o.count==="unique").completed,2);
-  assert.deepEqual(get(s,"vanguard").inGame.find(o=>o.key==="solo_ops").eligibleActivities,[{name:"K1 Logistics",category:"solo_ops",difficulties:["Master","Standard"]}]);
-  assert.deepEqual(get(s,"vanguard").inGame.find(o=>o.key==="arena_ops").eligibleActivities,[]);
+  assert.deepEqual(get(s,"vanguard").inGame[0].eligibleActivities,[
+    {name:"A fireteam activity",category:"fireteam_ops",difficulties:["Expert"]},
+    {name:"K1 Logistics",category:"solo_ops",difficulties:["Master","Standard"]},
+  ]);
   assert.deepEqual(get(s,"pinnacle").inGame[0].eligibleActivities,[{name:"The Warrior",category:"crawl",difficulties:["Master"]}]);
   sqlite.close();
 });
