@@ -223,8 +223,8 @@ const activityKey=(r:ActivityKey)=>JSON.stringify([r.reference_hash,r.director_h
 const targetName=(category:string|null,activityId:string|null)=>
   activityId&&isLinkCategory(category)?LINK_TARGETS[category].find(t=>t.id===activityId)?.name??activityId:null;
 
-// Exact numeric matches alone can verify a payout signature. For unmatched reports, show
-// identifier-based suggestions irrespective of whether the tier is missing.
+// Find exact activity pairs and related identifiers for unmatched reports. Only
+// the full pair (plus mode) can establish a group for automatic rewards.
 async function candidateRules(db:D1Database,recent:Pick<RecentEvidence,"rule_id"|"reference_hash"|"director_hash"|"mode">[]){
   const wanted=[...new Map(recent.filter(r=>r.rule_id===null)
     .map(r=>[activityKey(r),{reference_hash:r.reference_hash,director_hash:r.director_hash,mode:r.mode}])).values()];
@@ -259,8 +259,8 @@ async function candidateRules(db:D1Database,recent:Pick<RecentEvidence,"rule_id"
   return matches;
 }
 
-// Mirror the catalogue's parent-name grouping but only for configuration
-// display: a name, even an exact one, is not proof of PGCR identity or tier.
+// Mirror the catalogue's parent-name grouping. A submitted name alone is
+// never proof: payouts based on the name independently verify the Manifest.
 function baseActivityName(name:string|null){
   let base=(name??"").trim(),previous="";
   while(previous!==base){
@@ -387,14 +387,24 @@ function savedSettingsByName(rules:ConfiguredRule[],recent:Pick<RecentEvidence,"
 }
 
 type TierlessReport=NamedActivity & {membership:string;instance:string;tier:number|null;rule_id:string|null};
-export type TierlessMatch={
+type TierlessMatch={
   match_status:"named_difficulty"|"difficulty_unmapped"|"difficulty_ambiguous"|"lowest_difficulty"|"default_ambiguous"|"customize_unknown";
   detected_difficulty:string|null;automatic_preview:ConfiguredRule|null;difficulty_options:ConfiguredRule[];
 };
+type MappedTierBasis="mapped_tier_pair"|"mapped_tier_manifest";
+type MappedTierMatch={
+  match_status:"mapped_tier"|"difficulty_unmapped"|"difficulty_ambiguous";
+  detected_difficulty:string;automatic_preview:ConfiguredRule|null;difficulty_options:ConfiguredRule[];
+  mapped_basis:MappedTierBasis|null;
+};
+export type RewardMatch=TierlessMatch|MappedTierMatch;
+export function mappedTierBasis(match:RewardMatch|null|undefined):MappedTierBasis|null{
+  return match?.match_status==="mapped_tier"&&match.automatic_preview?match.mapped_basis:null;
+}
 const tierlessKey=(r:Pick<TierlessReport,"membership"|"instance">)=>JSON.stringify([r.membership,r.instance]);
 const observationName=(name:string)=>name.trim().toLowerCase().replace(/\s+/g," ");
 type TierlessBasis="manifest"|"lowest";
-export function tierlessBasis(match:TierlessMatch|null|undefined):TierlessBasis|null{
+export function tierlessBasis(match:RewardMatch|null|undefined):TierlessBasis|null{
   return match?.automatic_preview?(match.match_status==="named_difficulty"?"manifest":match.match_status==="lowest_difficulty"?"lowest":null):null;
 }
 
@@ -423,20 +433,43 @@ function resolveTierless(report:TierlessReport,pair:Candidate[],named:SavedSetti
   return {match_status:automatic_preview?"lowest_difficulty":"default_ambiguous",detected_difficulty:null,automatic_preview,difficulty_options:options};
 }
 
-export async function resolveTierlessMatches(db:D1Database,reports:TierlessReport[]){
-  const matches=new Map<string,TierlessMatch|null>();
-  const wanted=reports.filter(r=>r.tier===null&&hasNameEvidence(r));
+// The owner-confirmed 6–11 PGCR tiers are authoritative. Resolve the saved
+// activity group independently of difficulty, then select its existing rule.
+// Related hashes and reward-target aliases alone cannot identify a group.
+function resolveMappedTier(report:TierlessReport,pair:Candidate[],named:SavedSetting[],groups:Map<string,ConfiguredRule[]>):MappedTierMatch|null{
+  const detected=difficultyForTier(report.tier);
+  if(!detected||report.rule_id!==null)return null;
+  if(!validSignature(report))return {match_status:"difficulty_unmapped",detected_difficulty:detected,automatic_preview:null,difficulty_options:[],mapped_basis:null};
+  const activity=groupRulesFor(pair,hasNameEvidence(report)?named:[],groups);
+  const options=rulesForDetectedDifficulty(activity.rules,detected,report.tier);
+  const automatic_preview=activity.keys.length===1&&options.length===1?options[0]:null;
+  const pairGroups=new Set(pair.map(rewardGroupKey));
+  // Name-based matches (including names resolving a shared hash pair) must
+  // be revalidated against Bungie's actual activity definition before credit.
+  const mapped_basis=automatic_preview
+    ?pairGroups.size===1&&pairGroups.has(rewardGroupKey(automatic_preview))?"mapped_tier_pair":"mapped_tier_manifest"
+    :null;
+  return {match_status:automatic_preview?"mapped_tier":activity.keys.length>1||options.length>1?"difficulty_ambiguous":"difficulty_unmapped",
+    detected_difficulty:detected,automatic_preview,difficulty_options:options,mapped_basis};
+}
+
+export async function resolveRewardMatches(db:D1Database,reports:TierlessReport[]){
+  const matches=new Map<string,RewardMatch|null>();
+  const wanted=reports.filter(r=>r.tier===null?hasNameEvidence(r):r.rule_id===null&&!!difficultyForTier(r.tier));
   if(!wanted.length)return matches;
   const [possible,rules]=await Promise.all([candidateRules(db,wanted),configuredTrackerRules(db)]);
   const settings=savedSettingsByName(rules,wanted),groups=new Map<string,ConfiguredRule[]>();
   for(const rule of rules){const key=rewardGroupKey(rule),list=groups.get(key)??[];list.push(rule);groups.set(key,list);}
-  for(const r of wanted)matches.set(tierlessKey(r),resolveTierless(r,[...(possible.get(activityKey(r))?.pair.values()??[])],settings.get(normalizedActivityName(r.activity_name))??[],groups));
+  for(const r of wanted){
+    const pair=[...(possible.get(activityKey(r))?.pair.values()??[])],named=settings.get(normalizedActivityName(r.activity_name))??[];
+    matches.set(tierlessKey(r),resolveMappedTier(r,pair,named,groups)??resolveTierless(r,pair,named,groups));
+  }
   return matches;
 }
-export function tierlessMatchFor(matches:Map<string,TierlessMatch|null>,report:Pick<TierlessReport,"membership"|"instance">){
+export function rewardMatchFor(matches:Map<string,RewardMatch|null>,report:Pick<TierlessReport,"membership"|"instance">){
   return matches.get(tierlessKey(report))??null;
 }
-export async function recordTierlessObservation(db:D1Database,report:TierlessReport,match:TierlessMatch){
+export async function recordTierlessObservation(db:D1Database,report:TierlessReport,match:RewardMatch){
   const basis=tierlessBasis(match),rule=match.automatic_preview;
   if(!basis||!rule||report.tier!==null||!hasNameEvidence(report))throw Error("Invalid tierless observation");
   await db.prepare(`INSERT OR IGNORE INTO d2_grouped_reward_tierless_observations
@@ -508,7 +541,7 @@ export async function assignTrackerSignature(env:TrackerEnv,body:unknown){
   if(!evidence)return {status:404,error:"PGCR evidence not found"} as const;
   if(evidence.tier===null){
     const report={...evidence,membership:body.membership,instance:body.instance,rule_id:null};
-    const match=tierlessMatchFor(await resolveTierlessMatches(db,[report]),report);
+    const match=rewardMatchFor(await resolveRewardMatches(db,[report]),report);
     if(!match||!tierlessBasis(match)||match.automatic_preview?.rule_id!==body.ruleId)
       return {status:409,error:"Tierless registration requires a unique matching named or default difficulty. Review the saved activity."} as const;
     await recordTierlessObservation(db,report,match);
@@ -605,24 +638,32 @@ export async function trackerStatus(env:TrackerEnv,instance?:string){
     }
 
 
+    const mapped=resolveMappedTier(r,pair,named,groups);
+    if(mapped){
+      const rule=mapped.automatic_preview;
+      const review=rule&&r.review==="unmapped"
+        ?rule.requires_fresh===1&&r.fresh!==1?(r.fresh===null?"fresh_unknown":"checkpoint"):"eligible_preview"
+        :r.review;
+      return {...r,...mapped,review,manual_preview:null,ignored_manual_preview:priorManual,candidates:[],saved_settings:[],
+        target_name:rule?.target_name??targetName(r.category,r.activity_id)};
+    }
+
     // Exact known-tier signature wins. Otherwise, a difficulty explicitly
     // named by a PGCR's manifest definition narrows the preview to the
     // owner's corresponding difficulty. Require the exact hash pair or the
     // same Bungie parent activity name; a target-only name is not enough.
     // These are preview matches, not new verified payout signatures.
     if(!exact&&detected_difficulty){
-      const activity=groupRulesFor(pair,named,groups);
       // Preserve the conservative Manifest-only candidate matching behavior.
-      const sourceRules=tierLabel?activity.rules:[...new Map([
+      const sourceRules=[...new Map([
         ...pair.map(c=>byRule.get(c.rule_id)).filter((rule):rule is ConfiguredRule=>!!rule),
         ...named.filter(rule=>rule.name_basis==="activity"),
       ].map(rule=>[rule.rule_id,rule])).values()];
       const difficultyMatchesList=rulesForDetectedDifficulty(sourceRules,detected_difficulty,r.tier);
-      const groupAmbiguous=!!tierLabel&&activity.keys.length>1;
-      const automatic_preview=difficultyMatchesList.length===1&&!groupAmbiguous?difficultyMatchesList[0]:null;
+      const automatic_preview=difficultyMatchesList.length===1?difficultyMatchesList[0]:null;
       // Do not display a prior tier-less manual mapping or unrelated
       // difficulty once the actual activity definition states a label.
-      return {...r,match_status:automatic_preview?(tierLabel?"mapped_tier":"named_difficulty"):difficultyMatchesList.length||groupAmbiguous?"difficulty_ambiguous":"difficulty_unmapped",
+      return {...r,match_status:automatic_preview?"named_difficulty":difficultyMatchesList.length?"difficulty_ambiguous":"difficulty_unmapped",
         detected_difficulty,automatic_preview,difficulty_options:difficultyMatchesList,
         manual_preview:null,ignored_manual_preview:priorManual,candidates:[],saved_settings:[],
         target_name:targetName(r.category,r.activity_id)};
@@ -661,7 +702,7 @@ export async function trackerStatus(env:TrackerEnv,instance?:string){
   });
   const evidence=matchedEvidence.map(r=>{
     const usable=validSignature(r),can_assign=usable&&r.rule_id===null;
-    const named=can_assign?(settings.get(normalizedActivityName(r.activity_name))??[]):[];
+    const named=can_assign&&hasNameEvidence(r)?(settings.get(normalizedActivityName(r.activity_name))??[]):[];
     const pair=can_assign?[...(possible.get(activityKey(r))?.pair.values()??[])]:[];
     const activity=groupRulesFor(pair,named,groups);
     const assignment_options=can_assign&&(!difficultyForTier(r.tier)||activity.keys.length===1)?(r.detected_difficulty?rulesForDetectedDifficulty(activity.rules,r.detected_difficulty,r.tier):activity.rules):[];

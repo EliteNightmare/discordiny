@@ -17,6 +17,7 @@ type ActivityDraft={name:string;sourceCategory:string;category:Category|"";activ
 type Target={id:string;name:string;source:string};
 type Config={targets:Record<Category,Target[]>;rules:Rule[];legacyMappings:Legacy[];payoutsEnabled:boolean};
 const defaults=(category:Category|""):Rewards=>({multiplier:category==="raid"?2:1,rolls:category==="raid"?2:1,fresh:category==="raid"||category==="dungeon"});
+const mappedTier=(name:string)=>[6,7,8,9,10,11].find(tier=>difficultyMatchesTier(name,tier));
 const rewardLabel=(r:Rewards)=>r.multiplier+"× regular rewards · "+r.rolls+" weapon rolls · "+(r.fresh?"Fresh clear":"Completion");
 const keyOf=(s:BungieSignature)=>bungieSignatureKey(s);
 const unique=(values:BungieSignature[])=>[...new Map(values.map(s=>[keyOf(s),s])).values()];
@@ -161,9 +162,10 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  <label>Discordiny activity<select value={draft.activityId??""} disabled={!draft.category||busy} onChange={e=>patch({activityId:e.target.value||null})}><option value="">General category (shared weapon pool)</option>{draft.category&&config.targets[draft.category].map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
  </div>
  <h3>Difficulty rewards</h3>
+ <p className="destiny-link-muted">Tiers 6–11 automatically use the matching saved difficulty. Exact PGCR signature selection is optional for these tiers.</p>
  <datalist id="destiny-difficulty-options">{difficultyOptions(optionCategory).map(name=><option key={name} value={name}/>)}</datalist>
  {draft.difficulties.map(r=><article className="destiny-difficulty-card" key={r.key}>
- <div className="destiny-link-row"><div><strong>{!r.difficulty||technicalLabel(r.difficulty)?"Choose difficulty":r.difficulty}</strong><small>{r.signatures.length?"Verified completion evidence":"Draft — awaiting verified evidence"}</small></div>{r.id===null&&draft.difficulties.length>1&&<button type="button" disabled={busy} onClick={()=>patch({difficulties:draft.difficulties.filter(d=>d.key!==r.key)})}>Remove</button>}</div>
+ <div className="destiny-link-row"><div><strong>{!r.difficulty||technicalLabel(r.difficulty)?"Choose difficulty":r.difficulty}</strong><small>{mappedTier(r.difficulty)?"Auto-match tier "+mappedTier(r.difficulty):r.signatures.length?"Verified completion evidence":"No exact signatures assigned"}</small></div>{r.id===null&&draft.difficulties.length>1&&<button type="button" disabled={busy} onClick={()=>patch({difficulties:draft.difficulties.filter(d=>d.key!==r.key)})}>Remove</button>}</div>
  <div className="destiny-link-fields">
  <label>Difficulty name<input list="destiny-difficulty-options" placeholder="Choose or enter difficulty" maxLength={100} value={technicalLabel(r.difficulty)?"":r.difficulty} disabled={busy} onChange={e=>patchRow(r.key,{difficulty:e.target.value})}/></label>
  <label>Reward multiplier<input type="number" min="0" max="100" step="any" disabled={busy} value={Number.isNaN(r.multiplier)?"":r.multiplier} onChange={e=>patchRow(r.key,{multiplier:e.target.valueAsNumber})}/></label>
@@ -172,12 +174,12 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  </div>
  {r.signatures.some(s=>difficultyForTier(s.tier)&&!difficultyMatchesTier(r.difficulty,s.tier))&&<p className="destiny-link-error">One or more selected PGCR tiers do not belong to this difficulty. Move those signatures to the correct difficulty before saving.</p>}
  <details className="destiny-advanced"><summary>Advanced details ({r.signatures.length} selected)</summary>
- <p className="destiny-link-muted">Choose only evidence belonging to this difficulty. A signature can belong to one reward rule.</p>
+ <p className="destiny-link-muted">Optional for tiers 6–11. Choose only evidence belonging to this difficulty. A signature can belong to one reward rule.</p>
  {unique([...draft.available,...r.signatures]).map(s=>{const key=keyOf(s),checked=r.signatures.some(v=>keyOf(v)===key),owner=owners.get(key),other=draft.difficulties.some(d=>d.key!==r.key&&d.signatures.some(v=>keyOf(v)===key)),external=owner&&!draft.difficulties.some(d=>d.id===owner);
  return <label className="destiny-signature" key={key}><small>Director {s.director_hash||"—"} · Reference {s.reference_hash||"—"} · Mode {s.mode} · Tier {s.tier}{difficultyForTier(s.tier)?" ("+difficultyForTier(s.tier)+")":""}{external?" · Linked elsewhere":other?" · Assigned to another difficulty":""}</small><input type="checkbox" checked={checked} disabled={busy||!!external||other||(!checked&&total>=60)} onChange={()=>toggle(r.key,s)}/></label>;})}
  </details></article>)}
  <div className="destiny-link-controls"><button type="button" disabled={busy||draft.difficulties.length>=15} onClick={()=>patch({difficulties:[...draft.difficulties,blank(draft.category)]})}>Add difficulty</button>{legacyHash&&<button type="button" disabled={busy} onClick={()=>{setLegacyHash(undefined);setLegacySeed(null);}}>Show all groups</button>}</div>
- {draft.available.length>total&&<p className="destiny-link-muted">Some identifiers are unresolved. You can assign them manually from Advanced details, or leave them pending.</p>}
+ {draft.available.length>total&&<p className="destiny-link-muted">Unassigned identifiers can use automatic difficulty matching when the activity group is unique. Exact signatures can still be assigned in Advanced details.</p>}
  <div className="destiny-link-controls"><button type="button" disabled={!valid||busy} onClick={async()=>{const rules=draft.difficulties.map(({key,...r})=>({...r,name:draft.name,category:draft.category,activityId:draft.activityId}));if(await write({action:"save-activity",rules},"Activity and difficulty rewards saved.")){setDraft(null);setLegacyHash(undefined);}}}>{busy?"Saving…":"Save activity"}</button><button type="button" disabled={busy} onClick={()=>{setDraft(null);setLegacyHash(undefined);}}>Cancel</button></div>
  </section>}
  {tab==="browse"&&legacyHash&&!draft&&<div className="destiny-link-controls"><button type="button" onClick={()=>{setLegacyHash(undefined);setLegacySeed(null);}}>Clear legacy filter</button></div>}
@@ -200,7 +202,7 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  </summary>
  <div className="destiny-group-details">
  <div className="destiny-saved-actions"><button type="button" disabled={busy||!!draft} onClick={()=>edit({name:rules[0].name,sourceCategory:"",category:rules[0].category,activityId:rules[0].activityId,difficulties:rules.map(fromRule),available:unique(rules.flatMap(r=>r.signatures))})}>Edit activity</button></div>
- {rules.map(r=><div className="destiny-link-row" key={r.id}><div><strong>{technicalLabel(r.difficulty)?"Needs difficulty review":r.difficulty}</strong><small>{rewardLabel(r)} · {r.signatures.length?"Verified signatures: "+r.signatures.length:"Draft · no verified PGCR signatures"}</small></div><button type="button" disabled={busy||!!draft} onClick={()=>void write({action:"remove",id:r.id},"Difficulty removed.")}>Remove</button></div>)}
+ {rules.map(r=><div className="destiny-link-row" key={r.id}><div><strong>{technicalLabel(r.difficulty)?"Needs difficulty review":r.difficulty}</strong><small>{rewardLabel(r)} · {mappedTier(r.difficulty)?"Auto-match tier "+mappedTier(r.difficulty):r.signatures.length?"Verified signatures: "+r.signatures.length:"No exact signatures assigned"}</small></div><button type="button" disabled={busy||!!draft} onClick={()=>void write({action:"remove",id:r.id},"Difficulty removed.")}>Remove</button></div>)}
  </div></details>)}
  </section>)}
  </section>}

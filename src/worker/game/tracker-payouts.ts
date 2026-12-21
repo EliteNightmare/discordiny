@@ -1,6 +1,6 @@
 import {DESTINY_LINK_CATEGORIES,isLinkCategory} from "./destiny-links.ts";
 import {ensureRules} from "./destiny-rules.ts";
-import {eligibleTrackerAccounts,ensureTrackerTables,resolveTierlessMatches,tierlessBasis,tierlessMatchFor} from "./external-tracker.ts";
+import {eligibleTrackerAccounts,ensureTrackerTables,resolveRewardMatches,tierlessBasis,mappedTierBasis,rewardMatchFor} from "./external-tracker.ts";
 import {currentPower,currentUserId,rejection,rewardPlan,selectRule,simulateCompletion,type SimulationEnv,type Report,type Result} from "./tracker-simulation.ts";
 import {difficultyForTier} from "../../shared/destiny-tier.ts";
 import {readPoolOwnership,OWNED_NAME_SQL,sqliteNameKeys} from "./weapon-ownership.ts";
@@ -180,7 +180,7 @@ async function bungie(env:PayoutEnv,path:string,pgcr=false){
 }
 // Never trust the machine token or locally submitted fields as proof of
 // entitlement. The Worker independently reads Bungie's actual PGCR.
-export async function verifyPayoutEvidence(env:PayoutEnv,r:Report){
+export async function verifyPayoutEvidence(env:PayoutEnv,r:Report,verifyManifestName=false){
   if(!/^[1-9]\d{0,19}$/.test(r.instance)||r.period<PAYOUT_CUTOFF||r.completed!==1)return false;
   const p=await bungie(env,"Destiny2/Stats/PostGameCarnageReport/"+r.instance+"/",true);
   const d=object(p.activityDetails),period=typeof p.period==="string"?Date.parse(p.period):NaN;
@@ -194,9 +194,10 @@ export async function verifyPayoutEvidence(env:PayoutEnv,r:Report){
     return typeof info.membershipId==="string"&&`${info.membershipType}:${info.membershipId}`===r.membership&&
       String(e.characterId)===r.character&&completed===1;
   }))return false;
-  // Known numeric tiers are authoritative. All other difficulties depend on
-  // real Manifest names, never a tracker-supplied label or manual preview.
-  if(r.tier===null||!difficultyForTier(r.tier)){
+  // Known numeric tiers are authoritative for difficulty. If the mapped
+  // activity group depended on its name, independently verify that name
+  // too. Tierless and other non-mapped difficulties retain their checks.
+  if(verifyManifestName||r.tier===null||!difficultyForTier(r.tier)){
     if(!r.name_hash||!r.activity_name)return false;
     for(const h of new Set([r.reference_hash,r.director_hash])){
       if(!/^[1-9]\d{0,9}$/.test(h))continue;
@@ -290,14 +291,14 @@ export async function processTrackerPayouts(env:PayoutEnv,instance?:string,limit
            LEFT JOIN d2_grouped_reward_signatures s ON s.reference_hash=e.reference_hash AND s.director_hash=e.director_hash AND s.mode=e.mode AND s.tier=e.tier
            LEFT JOIN d2_grouped_reward_rules r ON r.id=s.rule_id WHERE e.membership=? AND e.instance=?`).bind(r.membership,r.instance).first<Report>();
         if(!current||current.version!==r.version||current.period<PAYOUT_CUTOFF)throw new PayoutFailure("rule_lookup:evidence_changed");
-        const matches=await resolveTierlessMatches(db,[current]),match=tierlessMatchFor(matches,current);
+        const matches=await resolveRewardMatches(db,[current]),match=rewardMatchFor(matches,current),mapped=mappedTierBasis(match);
         const rule=selectRule(match?.automatic_preview??current);
         ruleName=rule?.name??null;difficulty=rule?.difficulty??null;
         reason=rejection(current,rule,match,true);
         if(!reason&&rule){
           stage="evidence_verification";
           if(!enabled.has(rule.category))reason="category_disabled";
-          else if(!await verifyPayoutEvidence(env,current))reason="bungie_evidence_mismatch";
+          else if(!await verifyPayoutEvidence(env,current,mapped==="mapped_tier_manifest"))reason="bungie_evidence_mismatch";
           else{
             stage="account_lookup";
             const user=await currentUserId(env,current.membership);
@@ -313,7 +314,7 @@ export async function processTrackerPayouts(env:PayoutEnv,instance?:string,limit
               else{
                 const owned=unique.some(w=>w.name.trim()&&!/\s*\(adept\)\s*$/i.test(w.name))?await readPoolOwnership(db,user,unique):{results:[]};
                 const result=simulateCompletion(rule,unique,owned.results.map(w=>w.weapon_name),power);
-                result.matchBasis=tierlessBasis(match)??"exact_signature";result.policyVersion=tierlessBasis(match)?2:1;
+                result.matchBasis=mapped??tierlessBasis(match)??"exact_signature";result.policyVersion=mapped?3:tierlessBasis(match)?2:1;
                 result.evidence={reference_hash:current.reference_hash,director_hash:current.director_hash,mode:current.mode,tier:current.tier,fresh:current.fresh,eligible_from:current.eligible_from};
                 // Recheck the live invitation/account registry after network IO.
                 stage="account_recheck";

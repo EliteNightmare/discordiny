@@ -20,7 +20,7 @@ type Status = {
   recent:Evidence[];
 };
 const labels:Record<string,string> = {
-  history_only:"Historical · preview only", incomplete:"Incomplete", unknown_difficulty:"Unknown difficulty · review required",unmapped:"No matching rule",
+  history_only:"Before enrollment · see payouts", incomplete:"Incomplete", unknown_difficulty:"Unknown difficulty · review required",unmapped:"No matching rule",
   difficulty_conflict:"Difficulty conflict · review required",fresh_unknown:"Fresh start unverified",checkpoint:"Checkpoint · rejected",eligible_preview:"Eligible preview",
 };
 const categories:Record<string,string>=DESTINY_LINK_LABELS;
@@ -49,6 +49,7 @@ function EvidenceRow({r,onReviewRule,previewRules,previewLinksEnabled,signatureA
   const assignmentChoice=assignmentOptions.find(rule=>rule.rule_id===selectedAssignment);
   const canAssign=signatureAssignmentEnabled&&r.can_assign&&r.tier!==null;
   const tierlessMatch=r.tier===null&&!!r.tierless_basis&&!!automatic;
+  const mappedMatch=r.match_status==="mapped_tier"&&!!automatic;
   const canConfigureTierless=signatureAssignmentEnabled&&r.tier===null&&!!r.activity_group_name&&!automatic&&r.match_status!=="customize_unknown";
 
   const candidates=r.candidates??[],saved=r.saved_settings??[];
@@ -61,9 +62,9 @@ function EvidenceRow({r,onReviewRule,previewRules,previewLinksEnabled,signatureA
       </div>
       <span className={r.review==="eligible_preview"?"destiny-link-notice":"destiny-link-muted"}>{(r.review==="unknown_difficulty"||r.review==="unmapped")&&automatic?(r.match_status==="lowest_difficulty"?"Default difficulty · preview":"Difficulty matched · preview"):labels[r.review]??r.review}</span>
     </div>
-    {automatic?<><p className="destiny-tracker-match-label destiny-link-notice">{r.match_status==="lowest_difficulty"?"Lowest configured difficulty · simulation match":r.match_status==="mapped_tier"?"PGCR tier "+r.tier+" → "+detected+" · preview only":r.match_status==="group_tier"?"PGCR tier matched to saved difficulty · preview only":tierlessMatch?"Manifest difficulty · simulation match":"Automatically matched difficulty · preview only"}</p>
+    {automatic?<><p className="destiny-tracker-match-label destiny-link-notice">{r.match_status==="lowest_difficulty"?"Lowest configured difficulty · simulation match":r.match_status==="mapped_tier"?"PGCR tier "+r.tier+" → "+detected+" · automatic reward match":r.match_status==="group_tier"?"PGCR tier matched to saved difficulty · preview only":tierlessMatch?"Manifest difficulty · simulation match":"Automatically matched difficulty · preview only"}</p>
       <RewardPreview rule={automatic}/>
-      <small className="destiny-link-muted">{r.match_status==="lowest_difficulty"?"Bungie did not report a difficulty. Your policy selects the lowest saved difficulty in this activity group.":r.match_status==="mapped_tier"?"Your tier mapping identifies Tier "+r.tier+" as "+detected+". The corresponding saved reward rule is shown automatically. This exact signature is not assigned.":r.match_status==="group_tier"?"Bungie reported tier "+r.tier+"; it corresponds to "+automatic.difficulty+" in this group's saved assignments. This exact signature is not assigned.":"Bungie activity definition identifies "+detected+"; only the corresponding saved difficulty is shown. "+(r.tier===null?"Numeric PGCR tier was not supplied.":"The exact numeric-tier signature is not assigned.")} {tierlessMatch?"Actual payouts require independent Bungie verification and enabled payout controls.":"No payout can be authorized."}</small>
+      <small className="destiny-link-muted">{r.match_status==="lowest_difficulty"?"Bungie did not report a difficulty. Your policy selects the lowest saved difficulty in this activity group.":r.match_status==="mapped_tier"?"Your tier mapping identifies Tier "+r.tier+" as "+detected+". The matching saved reward rule is selected automatically. No manual tier assignment is needed.":r.match_status==="group_tier"?"Bungie reported tier "+r.tier+"; it corresponds to "+automatic.difficulty+" in this group's saved assignments. This exact signature is not assigned.":"Bungie activity definition identifies "+detected+"; only the corresponding saved difficulty is shown. "+(r.tier===null?"Numeric PGCR tier was not supplied.":"The exact numeric-tier signature is not assigned.")} {tierlessMatch||mappedMatch?"Actual payouts require independent Bungie verification, eligibility and enabled payout controls.":"No payout can be authorized."}</small>
       <div className="destiny-link-controls"><button type="button" onClick={()=>onReviewRule(automatic.rule_name)}>Review saved activity</button>
         {tierlessMatch&&(r.tierless_registered?<small className="destiny-link-notice">Tierless signature registered</small>:<button type="button" disabled={busy} onClick={()=>void onAssign(r,automatic.rule_id)}>Register tierless signature</button>)}
       </div>
@@ -95,12 +96,12 @@ function EvidenceRow({r,onReviewRule,previewRules,previewLinksEnabled,signatureA
       <small className="destiny-link-muted">These are the settings you saved, not an automatic reward match. A matching activity name alone cannot establish the difficulty.</small>
       {saved.map(rule=><div key={rule.rule_id}>
         <RewardPreview rule={rule}/>
-        <small>{rule.name_basis==="target"?"Same Discordiny target name":"Same Bungie activity name"} · {rule.signature_count===0?"Draft: no PGCR signatures assigned":rule.signature_count+" assigned signature"+(rule.signature_count===1?"":"s")+", none verifies this report"}</small>
+        <small>{rule.name_basis==="target"?"Same Discordiny target name":"Same Bungie activity name"} · {rule.signature_count===0?"No exact PGCR signatures assigned":rule.signature_count+" assigned signature"+(rule.signature_count===1?"":"s")+", none verifies this report"}</small>
         <div className="destiny-link-controls"><button type="button" onClick={()=>onReviewRule(rule.rule_name)}>Review saved activity</button></div>
       </div>)}
     </div>}
     {canAssign&&<details className="destiny-advanced destiny-tracker-preview-link">
-      <summary>{r.difficulty_source==="tier"?"Save exact Tier "+r.tier+" signature ("+detected+")":"Assign reported tier "+r.tier+" to a saved difficulty"}</summary>
+      <summary>{r.difficulty_source==="tier"?"Save exact Tier "+r.tier+" signature ("+detected+") · optional":"Assign reported tier "+r.tier+" to a saved difficulty"}</summary>
       <p>{r.difficulty_source==="tier"?"The difficulty is already identified by your tier mapping. You may optionally save this exact observed PGCR signature to its reward rule.":"These are the identifiers observed in this PGCR, including the numeric tier. Choose the real difficulty you played. This assignment applies only to the exact signature."}</p>
       {assignmentOptions.length>0?<><div className="destiny-link-fields"><label>Saved difficulty<select aria-label="Assign reported tier" value={selectedAssignment} onChange={e=>setAssignment(e.target.value)} disabled={busy}>
         <option value="">Select the played difficulty</option>

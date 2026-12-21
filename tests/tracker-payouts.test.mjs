@@ -265,3 +265,82 @@ test("linked K1 Logistics Customize can pay Solo Ops; diagnostic distinguishes B
   assert.equal((await processTrackerPayouts(env,noPool.instance)).paid,0);
  }finally{globalThis.fetch=original;Math.random=random;}
 });
+
+test("mapped tiers automatically pay saved difficulties, with verified group identity and no signature registration",async()=>{
+ const {env,sql,access}=fixture();
+ const a=(await eligibleTrackerAccounts(env)).find(a=>a.membership_type===3);
+ await ensureRules(env.DB);
+ const labels=["Standard","Advanced","Expert","Master","Grandmaster","Ultimate"];
+ const rules=labels.map((difficulty,i)=>parseRule({...base,id:null,difficulty,multiplier:i+1,rolls:0,signatures:[]}));
+ assert.ok(rules.every(Boolean));
+ await saveGroupedRules(env.DB,rules);
+ const period=new Date(Date.now()+1000).toISOString();
+ const report={membership:a.membership,version:a.version,character:"55555",period,completed:true,fresh:true,
+  reference_hash:"123",director_hash:"456",mode:82,display_mode:82,outcome:null,name_hash:"123",activity_name:"Prophecy: Customize"};
+ const mapped=labels.map((_,i)=>({...report,instance:String(92000+i),tier:i+6}));
+ const extra=[
+  {...report,instance:"92006",tier:9,reference_hash:"789",director_hash:"987",name_hash:"789"}, // spoofed Manifest
+  {...report,instance:"92007",tier:9,reference_hash:"654",director_hash:"321",name_hash:"654",fresh:false}, // checkpoint
+  {...report,instance:"92008",tier:12}, // unmapped tier
+  {...report,instance:"92009",tier:9,reference_hash:"111",director_hash:"222",name_hash:"111",activity_name:"Different activity"}, // no group match
+  {...report,instance:"92010",tier:8,reference_hash:"333",director_hash:"444",name_hash:null,activity_name:null}, // pair only
+  {...report,instance:"92011",tier:9,reference_hash:"333",director_hash:"444",name_hash:"333",activity_name:"Other Activity"}, // conflicting group
+  {...report,instance:"92012",tier:9,reference_hash:"555",director_hash:"666",name_hash:"555",activity_name:"Ambiguous Activity"}, // duplicate groups
+  {...report,instance:"92013",tier:9,reference_hash:"777",director_hash:"888",name_hash:"777",activity_name:"Missing Difficulty"}, // only Standard saved
+  {...report,instance:"92014",tier:9,reference_hash:"999",director_hash:"111",name_hash:"999"}, // real PGCR different numeric tier
+ ];
+ const rows=[...mapped,...extra];
+ assert.equal((await ingestTracker(env,rows,[])).accepted.length,rows.length);
+ assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM d2_grouped_reward_signatures").get().n,0);
+ // A saved rule with a signature for one tier identifies a different tier's
+ // activity group; the selected reward still comes from the mapped label.
+ sql.prepare("INSERT INTO d2_grouped_reward_signatures VALUES('333','444',82,6,?)").run(rules[0].id);
+ const insert=sql.prepare("INSERT INTO d2_grouped_reward_rules VALUES(?,?,?,?,?,?,?,?,?)");
+ insert.run("other","Other Activity","Master","dungeon","proph",9,0,1,"today");
+ insert.run("amb1","Ambiguous Activity","Master","dungeon","proph",9,0,1,"today");
+ insert.run("amb2","Ambiguous Activity","Master","raid",null,9,0,1,"today");
+ insert.run("missing","Missing Difficulty","Standard","dungeon","proph",1,0,1,"today");
+ const realFetch=globalThis.fetch;
+ let manifestCalls=0,pgcrCalls=0;
+ globalThis.fetch=async url=>{
+  if(url.includes("Manifest/")){
+   manifestCalls++;
+   const hash=Number(url.match(/DestinyActivityDefinition\/(\d+)\//)[1]);
+   return Response.json({ErrorCode:1,Response:{hash,displayProperties:{name:hash===789?"Not Prophecy":"Prophecy: Customize"}}});
+  }
+  pgcrCalls++;
+  const id=url.match(/CarnageReport\/(\d+)\//)[1],row=rows.find(r=>r.instance===id);
+  return Response.json({ErrorCode:1,Response:{period:row.period,activityDetails:{instanceId:id,referenceId:Number(row.reference_hash),directorActivityHash:Number(row.director_hash),mode:row.mode},
+   activityDifficultyTier:id==="92014"?8:row.tier,activityWasStartedFromBeginning:row.fresh,
+   entries:[{characterId:row.character,player:{destinyUserInfo:{membershipId:a.membership_id,membershipType:a.membership_type}},values:{completed:{basic:{value:1}}}}]}});
+ };
+ try{
+  for(const [i,row] of mapped.entries()){
+   assert.equal((await simulateTrackerBatch(env,row.instance)).errors,0);
+   const sim=(await readTrackerSimulations(env,row.instance)).rows[0].result;
+   assert.equal(sim.matchBasis,"mapped_tier_manifest");assert.equal(sim.rule.difficulty,labels[i]);assert.equal(sim.policyVersion,3);
+   assert.equal((await processTrackerPayouts(env,row.instance)).paid,1);
+   const payout=(await readPayoutStatus(env)).entries.find(e=>e.instance===row.instance).result;
+   assert.equal(payout.rule.id,rules[i].id);assert.equal(payout.rule.difficulty,labels[i]);assert.equal(payout.rule.multiplier,i+1);
+   assert.equal(payout.xp,30000*(i+1));assert.equal(payout.matchBasis,"mapped_tier_manifest");assert.equal(payout.policyVersion,3);
+   assert.equal((await processTrackerPayouts(env,row.instance)).paid,0);
+  }
+  assert.equal(manifestCalls,6);assert.equal(pgcrCalls,6);
+  assert.equal((await processTrackerPayouts(env,"92010")).paid,1);
+  assert.equal(manifestCalls,6); // verified exact hash pair + mode is sufficient
+  assert.equal((await readPayoutStatus(env)).entries.find(e=>e.instance==="92010").result.matchBasis,"mapped_tier_pair");
+  for(const [id,reason] of [["92006","bungie_evidence_mismatch"],["92007","checkpoint"],["92008","unverified_signature"],["92009","unverified_signature"],
+    ["92011","unverified_signature"],["92012","unverified_signature"],["92013","unverified_signature"],["92014","bungie_evidence_mismatch"]]){
+   const result=await processTrackerPayouts(env,id);
+   assert.equal(result.paid,0,id);assert.equal(result.checks[0].reason,reason,id);
+  }
+  assert.equal((await readPayoutStatus(env)).paid,7);
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM d2_grouped_reward_signatures").get().n,1);
+  const firstLoot=await claimTrackerLoot(env,42);
+  assert.equal(firstLoot.entries.length,5);
+  await acknowledgeTrackerLoot(env,42,firstLoot.lease);
+  const remainingLoot=await claimTrackerLoot(env,42);
+  assert.equal(remainingLoot.entries.length,2);
+  assert.equal(new Set([...firstLoot.entries,...remainingLoot.entries].map(e=>e.instance)).size,7);
+ }finally{globalThis.fetch=realFetch;sql.close();access.close();}
+});

@@ -85,7 +85,7 @@ test("persistent simulations are immutable, safely recheck skips, deduplicate pl
  const r={membership:a.membership,version:a.version,instance:"11111",character:"55555",period:new Date(Date.now()+1000).toISOString(),
   completed:true,fresh:true,reference_hash:"123",director_hash:"456",mode:82,tier:9,display_mode:82,outcome:null,name_hash:"123",activity_name:"Prophecy: Customize"};
  const reports=[r,{...r,instance:"11112",fresh:false},{...r,instance:"11113",fresh:null},{...r,instance:"11114",tier:null},{...r,instance:"11115",completed:false},
-  {...r,instance:"11116",period:"2020-01-01T00:00:00.000Z"},{...r,instance:"11117",tier:8},{...r,instance:"11118",reference_hash:"789",director_hash:"789",name_hash:"789"},
+  {...r,instance:"11116",period:"2020-01-01T00:00:00.000Z"},{...r,instance:"11117",tier:8},{...r,instance:"11118",reference_hash:"789",director_hash:"789",name_hash:"789",activity_name:"Unconfigured Activity"},
   {...r,membership:other.membership,version:other.version},{...r,instance:"11119",membership:invited.membership,version:invited.version}];
  assert.equal((await ingestTracker(env,reports,[])).accepted.length,reports.length);
  const rule=parseRule({...base,id:null,signatures:[{reference_hash:"123",director_hash:"456",mode:82,tier:9}]});

@@ -411,7 +411,7 @@ test("plain activity names use lowest configured label, Customize requires real 
  assert.equal(byId.get("60003").ignored_manual_preview.rule_id,advanced);
  assert.equal(byId.get("60004").automatic_preview.rule_id,expert);
  assert.equal(byId.get("60004").match_status,"mapped_tier");
- assert.equal(byId.get("60004").review,"unmapped");
+ assert.equal(byId.get("60004").review,"eligible_preview");
  assert.equal(byId.get("60005").automatic_preview.rule_id,advanced);
  assert.equal(byId.get("60006").match_status,"group_tier_unmapped");
  assert.equal(byId.get("60006").automatic_preview,null);
@@ -553,7 +553,8 @@ test("all six mapped tiers select only the correct group's saved rewards without
   assert.equal(row.automatic_preview.rule_id,"mapped"+i);
   assert.equal(row.automatic_preview.multiplier,i+1);
   assert.equal(row.rule_id,null);
-  assert.equal(row.review,"unmapped");
+  assert.equal(row.review,"eligible_preview");
+  assert.equal(row.mapped_basis,"mapped_tier_manifest");
   assert.deepEqual(row.assignment_options.map(r=>r.rule_id),["mapped"+i]);
  }
  assert.equal(byId.get("80006").automatic_preview.rule_id,"only-normal");
@@ -621,7 +622,7 @@ test("Solo, Fireteam and Arena Ops can save and preview difficulty rewards from 
   assert.equal(other.automatic_preview.category,e.category);
   assert.equal(other.automatic_preview.target_name,e.name);
   assert.equal(other.automatic_preview.multiplier,e.multiplier);
-  assert.equal(other.review,"unmapped");
+  assert.equal(other.review,"eligible_preview");
  }
  sql.close();access.close();
 });

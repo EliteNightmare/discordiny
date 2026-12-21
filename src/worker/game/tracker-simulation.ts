@@ -2,7 +2,7 @@ import { difficultyForTier,difficultyMatchesTier } from "../../shared/destiny-ti
 import { ACTIVITIES } from "./activities.ts";
 import { isLinkCategory,validTarget,validRewards,LINK_TARGETS,type LinkCategory } from "./destiny-links.ts";
 import { ensureRules } from "./destiny-rules.ts";
-import { ensureTrackerTables,eligibleTrackerAccounts,reportedDifficulty,difficultyMatches,resolveTierlessMatches,tierlessMatchFor,tierlessBasis,recordTierlessObservation,type TierlessMatch } from "./external-tracker.ts";
+import { ensureTrackerTables,eligibleTrackerAccounts,reportedDifficulty,difficultyMatches,resolveRewardMatches,rewardMatchFor,tierlessBasis,mappedTierBasis,recordTierlessObservation,type RewardMatch } from "./external-tracker.ts";
 import { betaEndgameCompletionBudget,rollBetaVanguardRewards } from "./beta-rewards.ts";
 import { rollInfiltrationRewards,INFILTRATION_XP } from "./infiltration.ts";
 import { rollCrawlRewards,CRAWL_XP } from "./crawl.ts";
@@ -22,7 +22,7 @@ export type Report={
 };
 export type Rule={id:string;name:string;difficulty:string;category:LinkCategory;activityId:string|null;multiplier:number;rolls:number;fresh:boolean};
 export type Result={
-  policyVersion:1|2;matchBasis?:"exact_signature"|"manifest"|"lowest";rule:Rule;xp:number;rewards:Record<string,number>;rollAttempts:number;
+  policyVersion:1|2|3;matchBasis?:"exact_signature"|"manifest"|"lowest"|"mapped_tier_pair"|"mapped_tier_manifest";rule:Rule;xp:number;rewards:Record<string,number>;rollAttempts:number;
   drops:{name:string;rarity:string|null;adept:boolean}[];weaponSources:string[];weaponPoolEmpty?:boolean;
   encounters:number;showdownPower:number|null;targetName:string|null;
   evidence?:{reference_hash:string;director_hash:string;mode:number;tier:number|null;fresh:number|null;eligible_from:string};
@@ -52,7 +52,7 @@ export function selectRule(r:Pick<Report,"rule_id"|"rule_name"|"difficulty"|"cat
   return {id:r.rule_id,name:r.rule_name,difficulty:r.difficulty,category:r.category,activityId:r.activity_id,
     multiplier:r.multiplier!,rolls:r.rolls!,fresh:r.requires_fresh===1};
 }
-export function rejection(r:Report,rule:Rule|null,match:TierlessMatch|null,backfill=false){
+export function rejection(r:Report,rule:Rule|null,match:RewardMatch|null,backfill=false){
   if(!backfill&&r.period<r.eligible_from)return "historical";
   if(r.completed!==1)return "incomplete";
   if(r.tier===null){
@@ -64,7 +64,7 @@ export function rejection(r:Report,rule:Rule|null,match:TierlessMatch|null,backf
     }
     if(!rule)return "invalid_rule";
   }else{
-    if(!r.rule_id)return "unverified_signature";
+    if(!r.rule_id&&!mappedTierBasis(match))return "unverified_signature";
     if(!rule)return "invalid_rule";
     const tierLabel=difficultyForTier(r.tier),label=tierLabel??reportedDifficulty(r);
     if(label&&!(tierLabel?difficultyMatchesTier(rule.difficulty,r.tier):difficultyMatches(rule.difficulty,label,rule.category)))return "difficulty_conflict";
@@ -174,18 +174,17 @@ export async function simulateTrackerBatch(env:SimulationEnv,instance?:string,li
     LEFT JOIN d2_grouped_reward_signatures s ON s.reference_hash=e.reference_hash AND s.director_hash=e.director_hash AND s.mode=e.mode AND s.tier=e.tier
     LEFT JOIN d2_grouped_reward_rules r ON r.id=s.rule_id
     WHERE ${where} ORDER BY e.period DESC,e.instance DESC LIMIT ?`).bind(...(instance?[instance]:[]),Math.min(10,Math.max(1,limit))).all<Report>();
-  // Only prospective, completed tierless reports need group resolution.
-  // The matcher never accepts a manual preview or invents a numeric tier.
-  const tierlessMatches=await resolveTierlessMatches(db,rows.results.filter(r=>r.tier===null&&r.completed===1&&r.period>=r.eligible_from));
+  // Resolve prospective completed reports using the same policy as payouts.
+  const matches=await resolveRewardMatches(db,rows.results.filter(r=>r.completed===1&&r.period>=r.eligible_from));
   const userIds=new Map<string,number|null>();
   const catalogs=new Map<string,WeaponCatalogEntry[]>();
   const powers=new Map<number,number|null>();
   let errors=0;
   for(const r of rows.results){
     try{
-      const tierless=tierlessMatchFor(tierlessMatches,r),basis=tierlessBasis(tierless);
-      const rule=selectRule(tierless?.automatic_preview??r);
-      let reason=rejection(r,rule,tierless),userId:number|null=null,payload:Result|null=null;
+      const match=rewardMatchFor(matches,r),basis=tierlessBasis(match),mapped=mappedTierBasis(match);
+      const rule=selectRule(match?.automatic_preview??r);
+      let reason=rejection(r,rule,match),userId:number|null=null,payload:Result|null=null;
       const account=roster.get(r.membership);
       if(!reason&&(!account||account.version!==r.version||r.period<account.eligible_from))reason="inactive_enrollment";
       if(!reason&&rule){
@@ -210,10 +209,11 @@ export async function simulateTrackerBatch(env:SimulationEnv,instance?:string,li
             if(!reason){
               const {results}=catalog.some(w=>w.name.trim()&&!/\s*\(adept\)\s*$/i.test(w.name))?await readPoolOwnership(db,userId,catalog):{results:[]};
               payload=simulateCompletion(rule,catalog,results.map(w=>w.weapon_name),power);
-              payload.matchBasis=basis??"exact_signature";
-              if(basis&&tierless){
+              payload.matchBasis=mapped??basis??"exact_signature";
+              if(mapped)payload.policyVersion=3;
+              if(basis&&match){
                 payload.policyVersion=2;
-                await recordTierlessObservation(db,r,tierless);
+                await recordTierlessObservation(db,r,match);
               }
               payload.evidence={reference_hash:r.reference_hash,director_hash:r.director_hash,mode:r.mode,tier:r.tier,fresh:r.fresh,eligible_from:r.eligible_from};
             }

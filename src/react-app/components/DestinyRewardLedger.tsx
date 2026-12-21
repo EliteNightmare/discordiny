@@ -3,7 +3,7 @@ import {DESTINY_LINK_LABELS,type LinkCategory} from "../../shared/destiny-link-c
 
 type Result={rule:{id:string;name:string;difficulty:string;category:LinkCategory;activityId:string|null;multiplier:number;rolls:number;fresh:boolean};
   xp:number;rewards:Record<string,number>;rollAttempts:number;weaponPoolEmpty?:boolean;drops:{name:string;rarity:string|null;adept:boolean}[];
-  weaponSources:string[];encounters:number;showdownPower:number|null;policyVersion:number;matchBasis?:"exact_signature"|"manifest"|"lowest";targetName?:string|null;
+  weaponSources:string[];encounters:number;showdownPower:number|null;policyVersion:number;matchBasis?:"exact_signature"|"manifest"|"lowest"|"mapped_tier_pair"|"mapped_tier_manifest";targetName?:string|null;
   evidence?:{reference_hash:string;director_hash:string;mode:number;tier:number|null;fresh:number|null;eligible_from:string}};
 type Entry={membership:string;instance:string;period:string;activity_name:string|null;tier:number|null;
   status:"simulated"|"skipped";reason:string|null;result:Result|null;processed_at:string};
@@ -16,7 +16,7 @@ const reasons:Record<string,string>={
   tierless_unknown:"No verified activity name and unique saved difficulty — configure this activity first",
   tierless_ambiguous:"Multiple saved rules or activity groups match — review the configuration",
   tierless_unmapped:"Reported difficulty has no matching saved reward rule",
-  unverified_signature:"No verified reward signature — save the exact PGCR signature in Python tracker",
+  unverified_signature:"No unambiguous saved activity and difficulty — review the saved rules",
   invalid_rule:"Saved rule or activity target is invalid",
   difficulty_conflict:"Saved difficulty conflicts with the PGCR",
   fresh_unknown:"Fresh completion could not be verified",
@@ -83,7 +83,7 @@ export default function DestinyRewardLedger(){
         {row.result?<div className="destiny-tracker-rule">
           <strong>{row.result.rule.name} · {row.result.rule.difficulty}</strong>
           <div>{DESTINY_LINK_LABELS[row.result.rule.category]} · {row.result.targetName??"Shared category pool"} · {row.result.rule.multiplier}× rewards · {row.result.rule.fresh?"Fresh clear required":"Any completed run"}</div>
-          {row.result.matchBasis&&row.result.matchBasis!=="exact_signature"&&<div className="destiny-link-notice">{row.result.matchBasis==="manifest"?"Tierless · named difficulty":"Tierless · lowest configured difficulty"} · simulation only</div>}
+          {row.result.matchBasis&&row.result.matchBasis!=="exact_signature"&&<div className="destiny-link-notice">{row.result.matchBasis.startsWith("mapped_tier_")?"Automatic numeric tier match":row.result.matchBasis==="manifest"?"Tierless · named difficulty":"Tierless · lowest configured difficulty"} · simulation only</div>}
           <div className="destiny-simulation-rewards"><span><b>{format(row.result.xp)}</b> XP</span>{Object.entries(row.result.rewards).map(([name,value])=><span key={name}><b>{format(value)}</b> {name}</span>)}</div>
           {row.result.weaponPoolEmpty?<div className="destiny-link-muted">No weapon pool available · XP and regular rewards simulated.</div>:<div><b>{row.result.rollAttempts}</b> weapon roll attempts · <b>{row.result.drops.length}</b> simulated drops</div>}
           {!!row.result.drops.length&&<ul>{row.result.drops.map(drop=><li key={drop.name}>{drop.name}</li>)}</ul>}
