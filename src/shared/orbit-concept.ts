@@ -1,53 +1,103 @@
-// Preview-only types and arithmetic. Never used by the live exploration claim.
-export type OrbitId="inner"|"central"|"outer";
-export type OrbitDestination={name:string;source:string};
-export type OrbitDefinition={
-  id:OrbitId;name:string;level:number;
-  destinations:OrbitDestination[];
-  materialMultiplier:number;
-  weaponRollsPerInterval:number;
+// Private design simulator. No gameplay mutations, live timers, or database writes.
+export const ORBIT_IDS=["inner","central","outer"] as const;
+export type OrbitId=typeof ORBIT_IDS[number];
+export const CRATE_RARITIES=["uncommon","rare","legendary"] as const;
+export type CrateRarity=typeof CRATE_RARITIES[number];
+export const CRATE_KINDS=["weapon","currency","armor","random"] as const;
+export type CrateKind=typeof CRATE_KINDS[number];
+export type OrbitDestination={name:string;source:string;level:number};
+export type OrbitDefinition={id:OrbitId;name:string;destinations:OrbitDestination[];rarityOdds:Record<CrateRarity,number>};
+export type OrbitConceptData={level:number;orbits:OrbitDefinition[];capHours:number;crateSeconds:number;engramHours:number;tokenHours:number;bonusEngramChance:number};
+export type CrateCounts=Record<CrateRarity,Record<CrateKind,number>>;
+export type OrbitStock={crates:CrateCounts;engrams:Record<OrbitId,number>;tokens:number};
+export type OrbitPreviewState={
+  level:number;completed:string[];elapsedSeconds:number;crateWork:number;
+  engramProgress:Record<OrbitId,number>;seed:number;stock:OrbitStock;
 };
-export type OrbitBaseReward={name:string;maximum:number;minLevel:number};
-export type OrbitConceptData={
-  level:number;orbits:OrbitDefinition[];baseRewards:OrbitBaseReward[];
-  capHours:number;weaponHours:number;tokenHours:number;
-};
-export type OrbitPreviewState={level:number;elapsedHours:number};
-export type OrbitPreviewReward={
-  orbit:OrbitDefinition|null;destinations:OrbitDestination[];
-  resources:Record<string,number>;weaponRolls:number;tokens:number;bonusChance:number;
-};
-const boundedHours=(data:OrbitConceptData,hours:number)=>Math.max(0,Math.min(data.capHours,Number.isFinite(hours)?hours:0));
 const safeLevel=(level:number)=>Math.max(0,Math.floor(Number.isFinite(level)?level:0));
-export function createOrbitPreview(data:OrbitConceptData,level=data.level,hours=16):OrbitPreviewState{
-  return {level:safeLevel(level),elapsedHours:boundedHours(data,hours)};
+const safeSeconds=(seconds:number)=>Number.isFinite(seconds)?Math.max(0,Math.floor(seconds)):0;
+export function emptyOrbitStock():OrbitStock{
+  const row=()=>({weapon:0,currency:0,armor:0,random:0});
+  return {crates:{uncommon:row(),rare:row(),legendary:row()},engrams:{inner:0,central:0,outer:0},tokens:0};
+}
+export function createOrbitPreview(data:OrbitConceptData,level=data.level):OrbitPreviewState{
+  return {level:safeLevel(level),completed:[],elapsedSeconds:0,crateWork:0,engramProgress:{inner:0,central:0,outer:0},seed:123456789,stock:emptyOrbitStock()};
 }
 export function changeOrbitPreviewLevel(state:OrbitPreviewState,level:number):OrbitPreviewState{
-  // Advancing the orbit never resets the shared exploration timer.
   return {...state,level:safeLevel(level)};
 }
-export function advanceOrbitPreview(data:OrbitConceptData,state:OrbitPreviewState,hours:number):OrbitPreviewState{
-  return {...state,elapsedHours:boundedHours(data,state.elapsedHours+Math.max(0,Number.isFinite(hours)?hours:0))};
+// Previous orbit must be fully unlocked before visiting the next one. Reaching
+// the level alone is never sufficient; each destination needs its own objective.
+export function orbitUnlocks(data:OrbitConceptData,state:OrbitPreviewState){
+  let previousComplete=true;
+  const groups=data.orbits.map(orbit=>{
+    const accessible=previousComplete;
+    const destinations=orbit.destinations.map(destination=>{
+      const levelReady=state.level>=destination.level;
+      const objectiveComplete=state.completed.includes(destination.source);
+      return {...destination,levelReady,objectiveComplete,available:accessible&&levelReady,unlocked:accessible&&levelReady&&objectiveComplete};
+    });
+    const unlocked=destinations.filter(destination=>destination.unlocked);
+    previousComplete=accessible&&unlocked.length===destinations.length;
+    return {orbit,destinations,unlocked,accessible};
+  });
+  const active=groups.filter(group=>group.unlocked.length>0);
+  return {groups,active,orbit:active[active.length-1]?.orbit??null,destinations:active.flatMap(group=>group.unlocked)};
 }
-export function summarizeOrbitPreview(data:OrbitConceptData,state:OrbitPreviewState):OrbitPreviewReward{
-  const unlocked=data.orbits.filter(orbit=>state.level>=orbit.level);
-  const orbit=unlocked[unlocked.length-1]??null;
-  const destinations=unlocked.flatMap(tier=>tier.destinations);
-  const hours=boundedHours(data,state.elapsedHours);
-  const resources:Record<string,number>={};
-  if(orbit){
-    for(const reward of data.baseRewards){
-      if(state.level<reward.minLevel)continue;
-      // Preserve the live game's XP rate and material unlock levels in this proposal.
-      const multiplier=reward.name==="XP"?1:orbit.materialMultiplier;
-      const amount=Math.floor(reward.maximum*multiplier*hours/data.capHours);
-      if(amount>0)resources[reward.name]=amount;
-    }
+export function toggleOrbitObjective(data:OrbitConceptData,state:OrbitPreviewState,source:string):OrbitPreviewState{
+  const destination=orbitUnlocks(data,state).groups.flatMap(group=>group.destinations).find(row=>row.source===source);
+  if(!destination)return state;
+  if(destination.objectiveComplete)return {...state,completed:state.completed.filter(id=>id!==source)};
+  if(!destination.available)return state;
+  return {...state,completed:[...state.completed,source]};
+}
+export function completeAvailableObjectives(data:OrbitConceptData,state:OrbitPreviewState):OrbitPreviewState{
+  let next=state;
+  for(const orbit of data.orbits)for(const destination of orbit.destinations){
+    if(!next.completed.includes(destination.source))next=toggleOrbitObjective(data,next,destination.source);
   }
-  return {
-    orbit,destinations,resources,
-    weaponRolls:orbit?Math.floor(hours/data.weaponHours)*orbit.weaponRollsPerInterval:0,
-    tokens:orbit?Math.floor(hours/data.tokenHours):0,
-    bonusChance:orbit&&hours<data.capHours?Math.pow((hours%data.weaponHours)/data.weaponHours,4):0,
-  };
+  return next;
+}
+export function crateTotal(stock:OrbitStock,rarity?:CrateRarity){
+  const rarities:readonly CrateRarity[]=rarity?[rarity]:CRATE_RARITIES;
+  return rarities.reduce<number>((sum,key)=>sum+CRATE_KINDS.reduce((n,kind)=>n+stock.crates[key][kind],0),0);
+}
+export function stockTotal(stock:OrbitStock){
+  return crateTotal(stock)+ORBIT_IDS.reduce((sum,id)=>sum+stock.engrams[id],0)+stock.tokens;
+}
+function copyStock(stock:OrbitStock):OrbitStock{
+  return {crates:{uncommon:{...stock.crates.uncommon},rare:{...stock.crates.rare},legendary:{...stock.crates.legendary}},engrams:{...stock.engrams},tokens:stock.tokens};
+}
+export function advanceOrbitPreview(data:OrbitConceptData,state:OrbitPreviewState,seconds:number):OrbitPreviewState{
+  const access=orbitUnlocks(data,state),count=access.destinations.length;
+  const elapsed=Math.min(safeSeconds(seconds),Math.max(0,data.capHours*3600-state.elapsedSeconds));
+  if(!access.orbit||!count||!elapsed)return state;
+  const stock=copyStock(state.stock),engramProgress={...state.engramProgress};
+  let seed=state.seed;
+  const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  // Every unlocked destination contributes two minutes of work per crate.
+  // Aggregate work smooths the simultaneous drops and never re-rolls when upgrading.
+  const work=state.crateWork+elapsed*count;
+  const rolls=Math.floor(work/data.crateSeconds);
+  const odds=access.orbit.rarityOdds;
+  for(let i=0;i<rolls;i++){
+    const roll=random()*100;
+    const rarity:CrateRarity=roll<odds.uncommon?"uncommon":roll<odds.uncommon+odds.rare?"rare":"legendary";
+    const kind=CRATE_KINDS[Math.floor(random()*CRATE_KINDS.length)];
+    stock.crates[rarity][kind]++;
+    // Rare bonus engrams are independent of the guaranteed timer.
+    for(const group of access.active)if(random()<data.bonusEngramChance)stock.engrams[group.orbit.id]++;
+  }
+  const engramInterval=data.engramHours*3600;
+  for(const group of access.active){
+    const id=group.orbit.id,total=engramProgress[id]+elapsed;
+    stock.engrams[id]+=Math.floor(total/engramInterval);
+    engramProgress[id]=total%engramInterval;
+  }
+  const tokenInterval=data.tokenHours*3600;
+  stock.tokens+=Math.floor((state.elapsedSeconds+elapsed)/tokenInterval)-Math.floor(state.elapsedSeconds/tokenInterval);
+  return {...state,stock,seed,elapsedSeconds:state.elapsedSeconds+elapsed,crateWork:work%data.crateSeconds,engramProgress};
+}
+export function claimOrbitPreview(state:OrbitPreviewState):OrbitPreviewState{
+  return {...state,elapsedSeconds:0,crateWork:0,engramProgress:{inner:0,central:0,outer:0},stock:emptyOrbitStock()};
 }
