@@ -26,37 +26,40 @@ export function createOrbitPreview(data:OrbitConceptData,level=data.level):Orbit
 export function changeOrbitPreviewLevel(state:OrbitPreviewState,level:number):OrbitPreviewState{
   return {...state,level:safeLevel(level)};
 }
-// Previous orbit must be fully unlocked before visiting the next one. Reaching
-// the level alone is never sufficient; each destination needs its own objective.
+// The destination chain is sequential, including within each orbit. Only
+// the first incomplete step can be completed; higher level alone cannot skip it.
 export function orbitUnlocks(data:OrbitConceptData,state:OrbitPreviewState){
   let previousComplete=true;
   const groups=data.orbits.map(orbit=>{
     const accessible=previousComplete;
-    const destinations=orbit.destinations.map(destination=>{
+    const destinations=orbit.destinations.slice().sort((a,b)=>a.level-b.level).map(destination=>{
       const levelReady=state.level>=destination.level;
       const objectiveComplete=state.completed.includes(destination.source);
-      return {...destination,levelReady,objectiveComplete,available:accessible&&levelReady,unlocked:accessible&&levelReady&&objectiveComplete};
+      const available=previousComplete&&levelReady;
+      const unlocked=available&&objectiveComplete;
+      previousComplete=unlocked;
+      return {...destination,levelReady,objectiveComplete,available,unlocked,orbitId:orbit.id};
     });
     const unlocked=destinations.filter(destination=>destination.unlocked);
-    previousComplete=accessible&&unlocked.length===destinations.length;
     return {orbit,destinations,unlocked,accessible};
   });
   const active=groups.filter(group=>group.unlocked.length>0);
-  return {groups,active,orbit:active[active.length-1]?.orbit??null,destinations:active.flatMap(group=>group.unlocked)};
+  const nextObjective=groups.flatMap(group=>group.destinations).find(destination=>!destination.unlocked)??null;
+  return {groups,active,orbit:active[active.length-1]?.orbit??null,destinations:active.flatMap(group=>group.unlocked),nextObjective};
 }
 export function toggleOrbitObjective(data:OrbitConceptData,state:OrbitPreviewState,source:string):OrbitPreviewState{
-  const destination=orbitUnlocks(data,state).groups.flatMap(group=>group.destinations).find(row=>row.source===source);
-  if(!destination)return state;
-  if(destination.objectiveComplete)return {...state,completed:state.completed.filter(id=>id!==source)};
-  if(!destination.available)return state;
-  return {...state,completed:[...state.completed,source]};
-}
-export function completeAvailableObjectives(data:OrbitConceptData,state:OrbitPreviewState):OrbitPreviewState{
-  let next=state;
-  for(const orbit of data.orbits)for(const destination of orbit.destinations){
-    if(!next.completed.includes(destination.source))next=toggleOrbitObjective(data,next,destination.source);
+  const access=orbitUnlocks(data,state);
+  const ordered=access.groups.flatMap(group=>group.destinations);
+  const index=ordered.findIndex(row=>row.source===source);
+  if(index<0)return state;
+  // Resetting an earlier objective in a test also invalidates all later
+  // completions, preventing stale flags from skipping newly gated objectives.
+  if(ordered[index].objectiveComplete){
+    const removed=new Set(ordered.slice(index).map(row=>row.source));
+    return {...state,completed:state.completed.filter(id=>!removed.has(id))};
   }
-  return next;
+  if(access.nextObjective?.source!==source||!access.nextObjective.available)return state;
+  return {...state,completed:[...state.completed,source]};
 }
 export function crateTotal(stock:OrbitStock,rarity?:CrateRarity){
   const rarities:readonly CrateRarity[]=rarity?[rarity]:CRATE_RARITIES;

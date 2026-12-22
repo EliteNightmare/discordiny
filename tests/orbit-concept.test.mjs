@@ -3,11 +3,21 @@ import assert from "node:assert/strict";
 import {Hono} from "hono";
 import {readFileSync} from "node:fs";
 import {registerOrbitConceptRoutes} from "../src/worker/orbit-concept.routes.ts";
-import {createOrbitPreview,changeOrbitPreviewLevel,advanceOrbitPreview,orbitUnlocks,toggleOrbitObjective,completeAvailableObjectives,claimOrbitPreview,crateTotal,stockTotal} from "../src/shared/orbit-concept.ts";
+import {createOrbitPreview,changeOrbitPreviewLevel,advanceOrbitPreview,orbitUnlocks,toggleOrbitObjective,claimOrbitPreview,crateTotal,stockTotal} from "../src/shared/orbit-concept.ts";
 import {getExplorationCrateIcon,getExplorationEngramIcon} from "../src/react-app/lib/explorationIcons.ts";
 import {VAULT_CATEGORIES} from "../src/shared/vault-categories.ts";
 import {totalXpForLevel} from "../src/worker/game/level.ts";
 
+// Test setup completes each eligible step in the same order as the UI.
+function completeAvailableObjectives(data,state){
+  let next=state;
+  while(orbitUnlocks(data,next).nextObjective?.available){
+    const previous=next;
+    next=toggleOrbitObjective(data,next,orbitUnlocks(data,next).nextObjective.source);
+    if(next===previous)break;
+  }
+  return next;
+}
 function fixture(){
   const app=new Hono(),owners=new WeakMap();
   let reads=0,assets=0;
@@ -59,6 +69,7 @@ test("destination unlocks require both level and simulated objective, and each o
   const {request}=fixture();const data=await (await request("/api/dev/orbit-concept")).json();
   let state=createOrbitPreview(data,1);
   assert.equal(orbitUnlocks(data,state).destinations.length,0);
+  assert.equal(orbitUnlocks(data,state).nextObjective.source,"cosmodrome");
   assert.equal(advanceOrbitPreview(data,state,7200),state);
   state=toggleOrbitObjective(data,state,"moon");
   assert.deepEqual(state.completed,[]);
@@ -68,6 +79,8 @@ test("destination unlocks require both level and simulated objective, and each o
   state=changeOrbitPreviewLevel(state,75);
   assert.equal(orbitUnlocks(data,state).destinations.length,1);
   assert.equal(toggleOrbitObjective(data,state,"nessus"),state);
+  assert.equal(orbitUnlocks(data,state).nextObjective.source,"edz");
+  assert.equal(toggleOrbitObjective(data,state,"moon"),state,"Cannot skip EDZ even with sufficient level");
   for(const id of ["edz","moon","plaguelands"])state=toggleOrbitObjective(data,state,id);
   assert.equal(orbitUnlocks(data,state).destinations.length,4);
   state=toggleOrbitObjective(data,state,"nessus");
@@ -76,10 +89,28 @@ test("destination unlocks require both level and simulated objective, and each o
   state=completeAvailableObjectives(data,state);
   assert.equal(orbitUnlocks(data,state).orbit.id,"outer");
   assert.equal(orbitUnlocks(data,state).destinations.length,10);
+  assert.equal(orbitUnlocks(data,state).nextObjective,null);
   state=toggleOrbitObjective(data,state,"cosmodrome");
-  assert.equal(orbitUnlocks(data,state).orbit.id,"inner");
-  assert.equal(orbitUnlocks(data,state).destinations.length,3);
-  assert.equal(orbitUnlocks(data,toggleOrbitObjective(data,state,"cosmodrome")).destinations.length,10);
+  assert.equal(orbitUnlocks(data,state).orbit,null);
+  assert.equal(orbitUnlocks(data,state).destinations.length,0);
+  assert.equal(state.completed.length,0);
+  assert.equal(orbitUnlocks(data,toggleOrbitObjective(data,state,"cosmodrome")).destinations.length,1);
+});
+test("every higher destination is gated by the lowest unfinished objective, including inside the same orbit",async()=>{
+  const {request}=fixture();const data=await (await request("/api/dev/orbit-concept")).json();
+  const ordered=data.orbits.flatMap(orbit=>orbit.destinations);
+  let state=createOrbitPreview(data,100);
+  for(let i=0;i<ordered.length;i++){
+    const current=ordered[i],access=orbitUnlocks(data,state);
+    assert.equal(access.nextObjective.source,current.source);
+    assert.equal(access.destinations.length,i);
+    assert.deepEqual(access.groups.flatMap(group=>group.destinations).filter(d=>d.available&&!d.unlocked).map(d=>d.source),[current.source]);
+    for(const future of ordered.slice(i+1))assert.equal(toggleOrbitObjective(data,state,future.source),state);
+    state=toggleOrbitObjective(data,state,current.source);
+  }
+  assert.equal(orbitUnlocks(data,state).nextObjective,null);
+  const low=createOrbitPreview(data,0);assert.equal(orbitUnlocks(data,low).nextObjective.available,false);
+  assert.equal(toggleOrbitObjective(data,low,ordered[0].source),low);
 });
 test("crate cadence scales per destination, tiers restrict rarity, and upgrades never reroll accrued drops",async()=>{
   const {request}=fixture();const data=await (await request("/api/dev/orbit-concept")).json();
@@ -162,7 +193,9 @@ test("Direct preview requests use Worker-first assets protection and the authent
   const ui=read("src/react-app/pages/OrbitConcept.tsx");
   assert.match(ui,/fetch\("\/api\/dev\/orbit-concept"/);
   assert.doesNotMatch(ui,/api\/game\/explore\/claim/);
-  assert.match(ui,/<ExplorationCard data=\{data\} state=\{state\} onClaim=\{claim\}/);
+  assert.match(ui,/<ExplorationCard key=\{resetKey\} data=\{data\} state=\{state\} onClaim=\{claim\}/);
+  assert.match(ui,/<NextObjective data=\{data\} state=\{state\} onComplete=\{onComplete\}/);
+  assert.doesNotMatch(ui,/Complete available objectives|function Destinations|orbit-destination-grid|orbit-panel/);
   assert.match(ui,/getExplorationCrateIcon/);
   assert.match(ui,/getExplorationEngramIcon/);
   assert.match(ui,/Simulate completion/);
