@@ -14,8 +14,8 @@ function orbit(id:OrbitId,name:string,sources:[string,number][],rarityOdds:Recor
 // Proposed milestone levels and rates are adjustable; objectives are simulated.
 const ORBITS:OrbitDefinition[]=[
   orbit("inner","Inner Orbit",[["cosmodrome",1],["edz",5],["moon",10],["plaguelands",15]],{uncommon:100,rare:0,legendary:0}),
-  orbit("central","Central Orbit",[["nessus",25],["dreaming city",30],["europa",40]],{uncommon:75,rare:25,legendary:0}),
-  orbit("outer","Outer Orbit",[["neomuna",50],["throne world",60],["pale heart",75]],{uncommon:55,rare:35,legendary:10}),
+  orbit("central","Central Orbit",[["nessus",25],["dreaming city",30],["europa",40]],{uncommon:100,rare:50,legendary:0}),
+  orbit("outer","Outer Orbit",[["neomuna",50],["throne world",60],["pale heart",75]],{uncommon:100,rare:100,legendary:35}),
 ];
 const privateHeaders={"Cache-Control":"private, no-store","Vary":"Cookie","X-Robots-Tag":"noindex, nofollow"};
 

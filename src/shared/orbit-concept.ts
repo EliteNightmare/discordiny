@@ -75,16 +75,20 @@ export function advanceOrbitPreview(data:OrbitConceptData,state:OrbitPreviewStat
   const stock=copyStock(state.stock),engramProgress={...state.engramProgress};
   let seed=state.seed;
   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
-  // Every unlocked destination contributes two minutes of work per crate.
+  // Every unlocked destination contributes two minutes of work per drop cycle.
   // Aggregate work smooths the simultaneous drops and never re-rolls when upgrading.
   const work=state.crateWork+elapsed*count;
   const rolls=Math.floor(work/data.crateSeconds);
   const odds=access.orbit.rarityOdds;
   for(let i=0;i<rolls;i++){
-    const roll=random()*100;
-    const rarity:CrateRarity=roll<odds.uncommon?"uncommon":roll<odds.uncommon+odds.rare?"rare":"legendary";
-    const kind=CRATE_KINDS[Math.floor(random()*CRATE_KINDS.length)];
-    stock.crates[rarity][kind]++;
+    // Independent rarity rolls: higher tiers add crates rather than replacing
+    // the guaranteed lower rarities. Each awarded crate rolls its own type.
+    for(const rarity of CRATE_RARITIES){
+      const chance=odds[rarity];
+      if(chance<=0||(chance<100&&random()*100>=chance))continue;
+      const kind=CRATE_KINDS[Math.floor(random()*CRATE_KINDS.length)];
+      stock.crates[rarity][kind]++;
+    }
     // Rare bonus engrams are independent of the guaranteed timer.
     for(const group of access.active)if(random()<data.bonusEngramChance)stock.engrams[group.orbit.id]++;
   }

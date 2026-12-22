@@ -44,6 +44,7 @@ test("orbit prototype route and data are owner-only, Beta-only and never cached"
   const data=await response.json();assert.equal(data.level,147);
   assert.deepEqual(data.orbits.map(orbit=>orbit.id),["inner","central","outer"]);
   assert.deepEqual(data.orbits.flatMap(orbit=>orbit.destinations.map(d=>d.level)),[1,5,10,15,25,30,40,50,60,75]);
+  assert.deepEqual(data.orbits.map(orbit=>orbit.rarityOdds),[{uncommon:100,rare:0,legendary:0},{uncommon:100,rare:50,legendary:0},{uncommon:100,rare:100,legendary:35}]);
   assert.equal(data.tokenHours,6);assert.equal(data.engramHours,8);assert.equal(data.crateSeconds,120);
   const sources=data.orbits.flatMap(orbit=>orbit.destinations.map(destination=>destination.source));
   const actual=VAULT_CATEGORIES.find(category=>category.slug==="destinations").activities.map(activity=>activity.weaponSource);
@@ -90,14 +91,33 @@ test("crate cadence scales per destination, tiers restrict rarity, and upgrades 
   const old=state.stock;
   state=completeAvailableObjectives(data,changeOrbitPreviewLevel(state,40));
   assert.deepEqual(state.stock,old);
-  state=advanceOrbitPreview(data,state,3600);assert.equal(crateTotal(state.stock),331);
-  assert.ok(crateTotal(state.stock,"rare")>0);assert.equal(crateTotal(state.stock,"legendary"),0);
+  state=advanceOrbitPreview(data,state,3600);
+  assert.equal(crateTotal(state.stock,"uncommon"),331);
+  const rareBeforeOuter=crateTotal(state.stock,"rare");
+  assert.ok(rareBeforeOuter>70&&rareBeforeOuter<140,"Central rares are extra 50% rolls");
+  assert.equal(crateTotal(state.stock),331+rareBeforeOuter);
+  assert.equal(crateTotal(state.stock,"legendary"),0);
   assert.equal(state.stock.engrams.outer,0);
   state=completeAvailableObjectives(data,changeOrbitPreviewLevel(state,75));
   state=advanceOrbitPreview(data,state,3600);
-  assert.equal(crateTotal(state.stock),631);assert.ok(crateTotal(state.stock,"legendary")>0);
+  assert.equal(crateTotal(state.stock,"uncommon"),631);
+  assert.equal(crateTotal(state.stock,"rare"),rareBeforeOuter+300);
+  const legendary=crateTotal(state.stock,"legendary");
+  assert.ok(legendary>70&&legendary<140,"Outer legendaries are extra 35% rolls");
+  assert.equal(crateTotal(state.stock),631+rareBeforeOuter+300+legendary);
   assert.ok(crateTotal(state.stock,"uncommon")>=crateTotal(old,"uncommon"));
   assert.equal(crateTotal(old),121);
+});
+test("each Outer drop cycle guarantees two crates even when the Legendary roll fails",async()=>{
+  const {request}=fixture();const data=await (await request("/api/dev/orbit-concept")).json();
+  let state=completeAvailableObjectives(data,createOrbitPreview(data,75));
+  for(let i=0;i<100;i++){
+    const before=state.stock;
+    state=advanceOrbitPreview(data,state,12);
+    assert.equal(crateTotal(state.stock,"uncommon")-crateTotal(before,"uncommon"),1);
+    assert.equal(crateTotal(state.stock,"rare")-crateTotal(before,"rare"),1);
+    assert.ok([2,3].includes(crateTotal(state.stock)-crateTotal(before)));
+  }
 });
 test("guaranteed six-hour tokens and eight-hour engrams accrue independently; no retroactive or locked-tier rewards",async()=>{
   const {request}=fixture();const data={...await (await request("/api/dev/orbit-concept")).json(),bonusEngramChance:0};
