@@ -13,10 +13,12 @@ declare global {
     ACCESS_DB?: D1Database;
     DISCORDINY_ENV?: string;
     ASSETS_BUCKET: R2Bucket;
+    ASSETS?: Fetcher;
   }
 }
 
-import { Hono } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
+import { registerOrbitConceptRoutes } from "./orbit-concept.routes";
 import { registerTrackerRoutes, registerTrackerOwnerRoutes, registerTrackerLootRoutes } from "./tracker.routes";
 import { processTrackerPayouts } from "./game/tracker-payouts";
 import { ensureTrackerTables, readTrackerContact } from "./game/external-tracker";
@@ -117,7 +119,7 @@ const betaPlayerRequests = new WeakMap<Request,number>();
 
 // Beta gameplay is isolated. Access is checked against the production invitation
 // registry; beta account IDs must never confer administrator privileges.
-app.use("/api/*", async (c, next) => {
+const requireBetaAccess: MiddlewareHandler<{Bindings:Env}> = async (c, next) => {
   if (c.env.DISCORDINY_ENV !== "beta") return next();
   const path = c.req.path;
   // The machine endpoints have their own secret authentication.
@@ -149,7 +151,11 @@ app.use("/api/*", async (c, next) => {
   if (!invited) return c.json({ error: "A beta invitation is required" }, 403);
   betaPlayerRequests.set(c.req.raw,session.user_id);
   return next();
-});
+};
+app.use("/api/*",requireBetaAccess);
+app.use("/activities/orbits",requireBetaAccess);
+app.use("/activities/orbits/*",requireBetaAccess);
+registerOrbitConceptRoutes(app,request=>betaOwnerRequests.has(request)?betaPlayerRequests.get(request)??null:null);
 
 
 registerBetaPatchnoteRoutes(app,request=>betaPlayerRequests.has(request),request=>betaOwnerRequests.has(request));

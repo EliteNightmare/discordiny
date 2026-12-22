@@ -1878,6 +1878,7 @@ export default function Activities() {
                   Click an activity to engage.
                 </p>
                 {data.canManageDestinyLinks && <button className="destiny-link-entry" type="button" onClick={()=>setDestinyManagerOpen(true)}>Destiny 2 Activity Linking</button>}
+                {data.canManageDestinyLinks && <button className="destiny-link-entry" type="button" onClick={()=>window.location.assign("/activities/orbits")}>Orbital Exploration Concept</button>}
                 {data.canManageDestinyLinks && destinyManagerOpen && <DestinyActivityManager onClose={()=>setDestinyManagerOpen(false)}/>}
                 </div>
                 {dailyShowdownCard}
