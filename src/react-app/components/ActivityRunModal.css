@@ -1581,6 +1581,23 @@ to {
     width:min(720px,100%);min-width:0;max-width:100%;
     max-height:calc(100dvh - 24px);
   }
+  .activity-run-backdrop .activity-run-stamp{
+    /* Vanguard results use a grid, whose children otherwise stretch. */
+    display:inline-flex;width:max-content;max-width:100%;
+    justify-self:start;align-self:start;white-space:nowrap;
+    padding:5px 9px;margin-top:8px;
+  }
+  .activity-run-backdrop .activity-run-vanguard-result>.activity-run-stamp{margin-top:0}
+  .activity-run-backdrop .activity-run-stats{
+    /* A short Guardian name shouldn't reserve a full-width stat row. */
+    display:flex;flex-wrap:wrap;width:fit-content;max-width:100%;
+    gap:6px;margin-bottom:16px;border:0;background:transparent;overflow:visible;
+  }
+  .activity-run-backdrop .activity-run-stats>div{
+    flex:0 1 auto;min-width:0;max-width:100%;
+    padding:8px 11px;border:1px solid rgba(255,255,255,.12);border-radius:7px;
+    overflow-wrap:anywhere;
+  }
   .activity-run-backdrop .activity-run-header{gap:12px}
   .activity-run-backdrop .activity-run-header>div{min-width:0}
   .activity-run-backdrop .activity-run-header h2,

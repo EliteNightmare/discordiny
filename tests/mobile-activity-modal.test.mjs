@@ -65,3 +65,14 @@ test("mobile width and secret priority are scoped to full-screen activity modals
  assert.match(lootCss,/@media\(max-width:720px\)\{\s*#discordiny-loot-hud-root.is-behind-secret\{\s*position:fixed;inset:0;z-index:4999;pointer-events:none/);
  assert.match(lootCss,/#discordiny-loot-hud-root \*\{pointer-events:none!important\}/);
 });
+
+test("mobile result stamps hug their label instead of stretching across the Vanguard grid",()=>{
+ const css=read("components/ActivityRunModal.css");
+ assert.match(css,/\.activity-run-backdrop \.activity-run-stamp\{[^}]*width:max-content;max-width:100%;[^}]*justify-self:start;align-self:start;white-space:nowrap;[^}]*padding:5px 9px/);
+});
+
+test("mobile Guardian stats are content-sized and wrap on narrow screens",()=>{
+ const css=read("components/ActivityRunModal.css");
+ assert.match(css,/\.activity-run-backdrop \.activity-run-stats\{[^}]*display:flex;flex-wrap:wrap;width:fit-content;max-width:100%/);
+ assert.match(css,/\.activity-run-backdrop \.activity-run-stats>div\{[^}]*flex:0 1 auto;min-width:0;max-width:100%;[^}]*overflow-wrap:anywhere/);
+});
