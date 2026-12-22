@@ -296,3 +296,14 @@
   #discordiny-loot-hud-root .activity-loot-material{animation:none;transition:opacity .15s linear}
   #discordiny-loot-hud-root .activity-loot-material.is-fading{transform:none}
 }
+
+/* Only mobile secret phases demote the HUD from the browser's top layer.
+   Keep the shared counters alive, but behind the normal modal (z-index 5000).
+   Notifications are presentation-only: no descendant may intercept taps. */
+@media(max-width:720px){
+  #discordiny-loot-hud-root.is-behind-secret{
+    position:fixed;inset:0;z-index:4999;pointer-events:none;
+  }
+  #discordiny-loot-hud-root,
+  #discordiny-loot-hud-root *{pointer-events:none!important}
+}

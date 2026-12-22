@@ -3,6 +3,7 @@ import { getWeaponImage, fallbackWeaponIconOnError } from "../lib/weaponIcons";
 import { useEffect, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {mergeMaterialNotices,expireMaterialNotice,MATERIAL_IDLE_MS,MATERIAL_FADE_MS,type MaterialNotice} from "../lib/lootMaterialFeed";
+import { MOBILE_ACTIVITY_QUERY, SECRET_PRIORITY_SELECTOR, setLootHudLayer } from "../lib/lootHudLayer";
 import "./ActivityLootOverlay.css";
 type Weapon = { dropped: boolean; name: string | null; adept: boolean; rarity: string | null };
 export type ActivityLootPayload = { weapons: Weapon[]; materials: Record<string, number>; xp: number; source?: string; origin?: "destiny2" | "discordiny" };
@@ -37,22 +38,12 @@ function CountingAmount({amount}:{amount:number}) {
 let root:Root|null = null;
 let hudHost:HTMLDivElement|null = null;
 
-// A manual popover puts the non-interactive HUD in the browser's top layer
-// rather than behind a native modal dialog, without dismissing or focusing it.
+// Keep the HUD above dialogs except while mobile secret controls need priority.
+function secretHasPriority(mobile=window.matchMedia(MOBILE_ACTIVITY_QUERY).matches) {
+  return mobile&&!!document.querySelector(SECRET_PRIORITY_SELECTOR);
+}
 function raiseLootHud(reorder=false) {
-  const host=hudHost;
-  if(!host||typeof host.showPopover!=="function")return;
-  try {
-    host.setAttribute("popover","manual");
-    if(host.matches(":popover-open")){
-      if(!reorder)return;
-      host.hidePopover();
-    }
-    host.showPopover();
-  } catch {
-    // Keep the normal fixed-position HUD on browsers without usable popovers.
-    host.removeAttribute("popover");
-  }
+  if(hudHost)setLootHudLayer(hudHost,secretHasPriority(),reorder);
 }
 function hideLootHud() {
   try{if(hudHost?.matches(":popover-open"))hudHost.hidePopover();}catch{/* fallback HUD */}
@@ -110,15 +101,22 @@ function LootManager() {
   useEffect(()=>{
     if(!hasLoot){hideLootHud();return;}
     raiseLootHud();
+    const mobile=window.matchMedia(MOBILE_ACTIVITY_QUERY);
     let dialogs=Array.from(document.querySelectorAll("dialog[open]"));
-    const observer=new MutationObserver(()=>{
+    let secretPriority=secretHasPriority(mobile.matches);
+    const syncLayer=()=>{
       const next=Array.from(document.querySelectorAll("dialog[open]"));
-      if(next.length===dialogs.length&&next.every((dialog,index)=>dialog===dialogs[index]))return;
+      const priority=secretHasPriority(mobile.matches);
+      const dialogsChanged=next.length!==dialogs.length||next.some((dialog,index)=>dialog!==dialogs[index]);
+      if(!dialogsChanged&&priority===secretPriority)return;
       dialogs=next;
-      raiseLootHud(true);
-    });
-    observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:["open"]});
-    return ()=>observer.disconnect();
+      secretPriority=priority;
+      raiseLootHud(dialogsChanged);
+    };
+    const observer=new MutationObserver(syncLayer);
+    observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:["open","data-secret-priority"]});
+    mobile.addEventListener("change",syncLayer);
+    return ()=>{observer.disconnect();mobile.removeEventListener("change",syncLayer);};
   },[hasLoot]);
   return <div className="activity-loot-hud" aria-live="polite">
     <div className="activity-loot-batch-rail">

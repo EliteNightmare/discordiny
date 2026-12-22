@@ -3,6 +3,7 @@ import {
   useEffect,
   useRef,
   type PointerEvent as ReactPointerEvent,
+  type CSSProperties,
   useState,
 } from "react";
 
@@ -1121,6 +1122,7 @@ export default function ActivityRunModal({
   return (
     <div
       className={inline?"activity-run-inline":"activity-run-backdrop"}
+      data-secret-priority={!inline&&!!crawlRunId&&(phase==="encounters"||phase==="secret")&&(result?.secret?.challenge?.type==="nether"||result?.secret?.challenge?.type==="contest")?"true":undefined}
       onMouseDown={(event) => {
         if (
           event.target ===
@@ -1594,11 +1596,11 @@ export default function ActivityRunModal({
                     aria-label="Destroy eye"
                     style={{
                       pointerEvents: "auto",
-                      left: `${eye.x}%`,
-                      top: `${eye.y}%`,
+                      "--nether-eye-x": `${eye.x}%`,
+                      "--nether-eye-y": `${eye.y}%`,
                       transform:
                         `translate(-50%, -50%) rotate(${eye.rotation}deg)`,
-                    }}
+                    } as CSSProperties}
                     onClick={() => {
                       if (netherResolvingRef.current || clickedEyes.includes(eye.id)) return;
                       const next = [...clickedEyes, eye.id];
