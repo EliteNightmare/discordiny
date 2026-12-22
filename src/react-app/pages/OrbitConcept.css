@@ -116,3 +116,101 @@
 .orbit-opened-weapons small{font-size:.6rem;color:#aab9c8}
 @container(max-width:480px){.orbit-opened-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @container(max-width:320px){.orbit-opened-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.orbit-opened-weapons{grid-template-columns:1fr}}
+
+/* Bulk cargo opening. One short animated reveal, regardless of crate count. */
+.orbit-sim-tools{margin:0;min-inline-size:0}
+.orbit-cargo-opening{
+  --opening-rgb:157,174,195;
+  position:relative;isolation:isolate;overflow:hidden;min-height:217px;
+  display:grid;place-items:center;align-content:center;gap:12px;
+  border:1px solid rgba(var(--opening-rgb),.55);border-radius:6px;
+  background:radial-gradient(ellipse at 50% 42%,rgba(var(--opening-rgb),.22),#111924 62%,#080d13 100%);
+}
+.orbit-cargo-opening.uncommon,.orbit-cargo-opening.inner{--opening-rgb:142,216,172}
+.orbit-cargo-opening.rare,.orbit-cargo-opening.central{--opening-rgb:116,188,234}
+.orbit-cargo-opening.legendary,.orbit-cargo-opening.outer{--opening-rgb:204,152,245}
+.orbit-cargo-opening.token{--opening-rgb:245,196,104}
+.orbit-opening-horizon{
+  position:absolute;z-index:-1;left:8%;right:8%;top:54%;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(var(--opening-rgb),.7),transparent);
+  box-shadow:0 0 38px 9px rgba(var(--opening-rgb),.1);
+}
+.orbit-opening-rays{
+  position:absolute;z-index:-1;left:50%;top:45%;width:235px;aspect-ratio:1;
+  background:repeating-conic-gradient(from 13deg,transparent 0deg 24deg,rgba(var(--opening-rgb),.18) 30deg 32deg,transparent 35deg 45deg);
+  mask-image:radial-gradient(circle,#000 15%,transparent 69%);opacity:0;
+  animation:orbit-opening-rays 1.85s ease-out both;
+}
+.orbit-opening-art{
+  position:relative;width:115px;height:115px;z-index:2;
+  filter:drop-shadow(0 5px 12px rgba(var(--opening-rgb),.4));
+  animation:orbit-opening-charge 1.85s cubic-bezier(.2,.7,.25,1) both;
+}
+.orbit-opening-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;will-change:transform,opacity}
+.orbit-opening-lid{
+  clip-path:polygon(0 0,100% 0,100% 29%,50% 44%,0 30%);
+  animation:orbit-opening-lid 1.85s cubic-bezier(.16,.84,.27,1) both;
+}
+.orbit-opening-base{
+  clip-path:polygon(0 30%,50% 44%,100% 29%,100% 100%,0 100%);
+  animation:orbit-opening-base 1.85s cubic-bezier(.16,.84,.27,1) both;
+}
+.orbit-opening-single{animation:orbit-opening-base 1.85s ease-out both}
+.orbit-opening-flare{
+  position:absolute;left:50%;top:45%;width:130px;aspect-ratio:1;z-index:3;pointer-events:none;
+  background:radial-gradient(circle,#fff 0%,rgba(var(--opening-rgb),.88) 13%,rgba(var(--opening-rgb),.32) 36%,transparent 71%);
+  animation:orbit-opening-flare 1.85s ease-out both;
+}
+.orbit-opening-ring{
+  position:absolute;left:50%;top:45%;width:95px;aspect-ratio:1;border:1px solid rgb(var(--opening-rgb));border-radius:50%;
+  box-shadow:0 0 12px rgba(var(--opening-rgb),.65),inset 0 0 8px rgba(var(--opening-rgb),.45);
+  animation:orbit-opening-ring 1.85s ease-out both;
+}
+.orbit-opening-particles{position:absolute;left:50%;top:45%;z-index:4;pointer-events:none}
+.orbit-opening-particles i{
+  position:absolute;inset:0;width:3px;height:7px;border-radius:4px;
+  background:#fff;box-shadow:0 0 7px 2px rgb(var(--opening-rgb));
+  animation:orbit-opening-spark 1.85s ease-out both;
+}
+.orbit-opening-caption{position:relative;z-index:5;display:grid;justify-items:center;gap:4px}
+.orbit-opening-caption strong{font-size:.85rem;letter-spacing:.1em;color:rgb(var(--opening-rgb));text-transform:uppercase}
+.orbit-opening-caption small{font-size:.67rem;color:#c3d1de}
+.orbit-concept-shell .orbit-opening-skip{position:absolute;right:8px;top:8px;z-index:6;background:#141e2b9e;padding:4px 8px;font-size:.66rem}
+@keyframes orbit-opening-charge{
+  0%{transform:translateY(12px) scale(.72);opacity:0}
+  18%{transform:translateY(-2px) scale(1);opacity:1}
+  33%{transform:translate(-3px,-4px) rotate(-2deg)}
+  40%{transform:translate(3px,-6px) rotate(2deg)}
+  48%{transform:translate(-2px,-8px) rotate(-1deg);filter:drop-shadow(0 0 20px rgb(var(--opening-rgb))) brightness(1.24)}
+  57%{transform:translate(0,-9px) scale(1.08);filter:drop-shadow(0 0 25px rgb(var(--opening-rgb))) brightness(1.5)}
+  100%{transform:translate(0,-8px) scale(1.08);opacity:1}
+}
+@keyframes orbit-opening-lid{0%,56%{transform:none;opacity:1}82%{transform:translateY(-45px) rotate(-9deg);opacity:.85}100%{transform:translateY(-66px) rotate(-14deg);opacity:0}}
+@keyframes orbit-opening-base{0%,56%{transform:none;opacity:1}84%{transform:translateY(16px) scale(.85);opacity:.55}100%{transform:translateY(26px) scale(.7);opacity:0}}
+@keyframes orbit-opening-flare{0%,50%{transform:translate(-50%,-50%) scale(.12);opacity:0}64%{transform:translate(-50%,-50%) scale(1.17);opacity:.9}100%{transform:translate(-50%,-50%) scale(2.4);opacity:0}}
+@keyframes orbit-opening-ring{0%,54%{transform:translate(-50%,-50%) scale(.2);opacity:0}65%{opacity:.9}100%{transform:translate(-50%,-50%) scale(2.75);opacity:0}}
+@keyframes orbit-opening-rays{0%,49%{transform:translate(-50%,-50%) rotate(-12deg) scale(.3);opacity:0}67%{opacity:.6;transform:translate(-50%,-50%) rotate(1deg) scale(1)}100%{transform:translate(-50%,-50%) rotate(19deg) scale(1.35);opacity:0}}
+@keyframes orbit-opening-spark{0%,56%{transform:rotate(var(--spark-angle)) translateY(0);opacity:0}65%{opacity:1}100%{transform:rotate(var(--spark-angle)) translateY(calc(-1 * var(--spark-distance)));opacity:0}}
+.orbit-opened-grid>div,.orbit-weapon-drop{animation:orbit-reward-reveal .36s cubic-bezier(.2,.8,.25,1) both;animation-delay:var(--reveal-delay,0ms)}
+@keyframes orbit-reward-reveal{from{opacity:0;transform:translateY(7px) scale(.97)}to{opacity:1;transform:none}}
+.orbit-weapon-reveal{display:grid;gap:5px;min-width:0}
+.orbit-weapon-reveal>header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.orbit-weapon-reveal>header b{font-size:.76rem;color:#d9e7f2}
+.orbit-weapon-reveal>header small{font-size:.64rem;color:#aab9c8}
+.orbit-opened-weapons{grid-template-columns:repeat(2,minmax(0,1fr));max-height:252px}
+.orbit-opened-weapons>div{min-height:63px;padding:5px;gap:7px;border-color:#8059a67a;background:linear-gradient(120deg,#30233b80,#101720 70%)}
+.orbit-opened-weapons>div.adept{border-color:#d8b26099;background:linear-gradient(120deg,#49381488,#101720 72%);box-shadow:inset 0 0 10px #d8b26012}
+.orbit-opened-weapons img{width:53px;height:53px;object-fit:contain;flex:0 0 auto;border-radius:3px}
+.orbit-opened-weapons b{font-size:.72rem}
+.orbit-opened-weapons small{font-size:.61rem}
+.orbit-opened-weapons small.orbit-adept-label{color:#e6c982;font-weight:700;letter-spacing:.07em}
+@container(max-width:400px){.orbit-opened-weapons{grid-template-columns:1fr}}
+@container(max-width:320px){
+  .orbit-cargo-opening{min-height:187px}
+  .orbit-opening-art{width:95px;height:95px}
+  .orbit-opened-weapons img{width:45px;height:45px}
+}
+@media(prefers-reduced-motion:reduce){
+  .orbit-cargo-opening *,.orbit-opened-grid>div,.orbit-weapon-drop{animation:none!important;transform:none}
+  .orbit-opening-rays,.orbit-opening-ring,.orbit-opening-flare,.orbit-opening-particles{display:none}
+}

@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import {Hono} from "hono";
 import {readFileSync} from "node:fs";
 import {registerOrbitConceptRoutes} from "../src/worker/orbit-concept.routes.ts";
-import {createOrbitPreview,changeOrbitPreviewLevel,advanceOrbitPreview,orbitUnlocks,toggleOrbitObjective,claimOrbitPreview,crateTotal,stockTotal} from "../src/shared/orbit-concept.ts";
+import {emptyOrbitStock,createOrbitPreview,changeOrbitPreviewLevel,advanceOrbitPreview,orbitUnlocks,toggleOrbitObjective,claimOrbitPreview,crateTotal,stockTotal} from "../src/shared/orbit-concept.ts";
 import {simulateOrbitClaim,originalOrbitClaim,expectedCrateContents} from "../src/shared/orbit-crate-rewards.ts";
-import {getExplorationCrateIcon,getExplorationEngramIcon} from "../src/react-app/lib/explorationIcons.ts";
+import {getExplorationCrateIcon,getExplorationEngramIcon,getExplorationOpeningVisual} from "../src/react-app/lib/explorationIcons.ts";
 import {VAULT_CATEGORIES} from "../src/shared/vault-categories.ts";
 import {totalXpForLevel} from "../src/worker/game/level.ts";
 
@@ -279,4 +279,39 @@ test("engrams use exactly their own orbit pool, never repeat weapons, and conver
   const missing=simulateOrbitClaim({...data,weapons:[]},state,[]);
   assert.equal(missing.engramTokens,0);
   assert.deepEqual(missing.unopened,{inner:3,central:2,outer:2});
+});
+
+test("cargo opening uses the highest collected rarity and actual crate type, with engram and token fallbacks",()=>{
+  const stock=emptyOrbitStock();
+  stock.tokens=1;
+  assert.deepEqual(getExplorationOpeningVisual(stock),{type:"token",tone:"token",url:null});
+  stock.engrams.inner=2;
+  stock.engrams.outer=1;
+  assert.deepEqual(getExplorationOpeningVisual(stock),{type:"engram",tone:"outer",url:getExplorationEngramIcon("outer")});
+  stock.crates.uncommon.random=100;
+  assert.deepEqual(getExplorationOpeningVisual(stock),{type:"crate",tone:"uncommon",url:getExplorationCrateIcon("uncommon","random")});
+  stock.crates.rare.currency=2;
+  assert.deepEqual(getExplorationOpeningVisual(stock),{type:"crate",tone:"rare",url:getExplorationCrateIcon("rare","currency")});
+  stock.crates.legendary.weapon=3;
+  stock.crates.legendary.armor=5;
+  assert.deepEqual(getExplorationOpeningVisual(stock),{type:"crate",tone:"legendary",url:getExplorationCrateIcon("legendary","armor")});
+});
+
+test("cargo opening locks repeat claims and reveals every engram weapon using its actual source and variant artwork",()=>{
+  const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
+  const ui=read("src/react-app/pages/OrbitConcept.tsx");
+  const css=read("src/react-app/pages/OrbitConcept.css");
+  assert.match(ui,/findWeaponIcon\(weapon.source,weapon.name\)/);
+  assert.match(ui,/getWeaponImage\(weapon.name\)/);
+  assert.match(ui,/receipt.weapons.map\(\(weapon,index\)/);
+  assert.match(ui,/<WeaponRevealIcon weapon=\{weapon\}/);
+  assert.match(ui,/weapon.adept\?"orbit-weapon-drop adept"/);
+  assert.match(ui,/if\(openingLock.current\|\|!stockTotal\(state.stock\)\)return/);
+  assert.match(ui,/disabled=\{opening\}/);
+  assert.match(ui,/opening&&receipt\?<CargoOpening/);
+  assert.match(ui,/window.clearTimeout\(timer\)/);
+  assert.match(ui,/onClick=\{onFinish\}>Skip/);
+  assert.match(css,/@keyframes orbit-opening-lid/);
+  assert.match(css,/@keyframes orbit-opening-flare/);
+  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
 });
