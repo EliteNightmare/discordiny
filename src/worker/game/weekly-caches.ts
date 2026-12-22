@@ -25,7 +25,7 @@ function websiteUnion() {
 const websitePools:Record<string,Readonly<Record<string,{name:string}>>>={
   raid:{...ACTIVITIES.raids,...ACTIVITIES.daily.raids},dungeon:{...ACTIVITIES.dungeons,...ACTIVITIES.daily.dungeons},
   solo_ops:ACTIVITIES.solo_ops,fireteam_ops:ACTIVITIES.fireteam_ops,arena_ops:ACTIVITIES.arena_ops,
-  infiltration:ACTIVITIES.infiltrations,showdown:ACTIVITIES.showdowns,daily_showdown:ACTIVITIES.daily.showdowns,crawl_secret:ACTIVITIES.crawls,
+  infiltration:ACTIVITIES.infiltrations,showdown:ACTIVITIES.showdowns,crawl_secret:ACTIVITIES.crawls,
 };
 async function configuredActivities(db:D1Database):Promise<WeeklyEligibleActivity[]>{
   if(!await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='d2_grouped_reward_rules'").first())return [];

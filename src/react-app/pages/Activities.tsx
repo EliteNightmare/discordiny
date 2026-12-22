@@ -1,3 +1,4 @@
+import ExplorationTokenReward from "../components/ExplorationTokenReward";
 import {WEAPON_TOKEN,DAILY_WEAPON_TOKENS,CACHE_WEAPON_TOOLTIP,WEAPON_TOKEN_TOOLTIP} from "../../shared/weapon-tokens";
 import DirectorTooltip,{CompletedActivitiesHint} from "../components/DirectorTooltip";
 import {activityRewardNames} from "../../shared/activity-reward-preview";
@@ -64,6 +65,7 @@ type ActivitiesResponse = {
 
     explore: {
       lastClaim: number;
+      tokenIntervalSeconds?: number;
       elapsedSeconds: number;
       maxSeconds: number;
       percentage: number;
@@ -2145,6 +2147,7 @@ export default function Activities() {
                     </div>
 
                     
+                    {data.player.explore.tokenIntervalSeconds&&<ExplorationTokenReward elapsedSeconds={exploreElapsed}/>}
                   </div>
 
                   <div className="exploration-claim-actions">

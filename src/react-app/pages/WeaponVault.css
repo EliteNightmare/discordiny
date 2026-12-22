@@ -1246,8 +1246,18 @@
   white-space: nowrap;
 }
 
-.weapon-vault-item-info .vault-token-cost{display:flex;align-items:center;justify-content:center;gap:4px;color:#d9ecf8;font-weight:700}
-.vault-token-cost img{width:20px;height:20px;object-fit:contain}
+.weapon-vault-item-locked:has(.vault-token-cost){opacity:1;cursor:pointer}
+.weapon-vault-item-info .vault-token-cost{display:inline-flex;align-items:center;justify-content:center;gap:5px;width:max-content;max-width:100%;box-sizing:border-box;padding:3px 6px;margin-top:3px;background:#203d50;border:1px solid #79adc8a6;border-radius:4px;color:#f0f9ff;font-size:12px;font-weight:800;letter-spacing:0;line-height:1;white-space:nowrap;text-transform:none}
+.vault-token-cost img{width:23px;height:23px;object-fit:contain;flex:0 0 auto}
+.vault-token-cost b{font-size:inherit;font-weight:800}
+.weapon-vault-item[role="button"]:hover .vault-token-cost,.weapon-vault-item[role="button"]:focus-visible .vault-token-cost{background:#35617a;border-color:#bfebff}
+.vault-screen .collections-weapon-content .weapon-vault-item-info .vault-token-cost{font-size:12px!important;letter-spacing:0!important}
+@media(max-width:600px){.vault-screen .collections-weapon-content .weapon-vault-item-info .vault-token-cost{font-size:10px!important;padding:2px 4px;gap:3px}.vault-token-cost img{width:19px;height:19px}}
 .vault-token-purchase{display:grid;gap:12px;padding:12px 0}
 .vault-token-purchase>div{display:flex;align-items:center;justify-content:center;gap:8px;color:#d9ecf8}
 .vault-token-purchase img{width:36px;height:36px;object-fit:contain}
+/* The favourite column is empty for locked weapons; give the price its
+   space instead, especially within the two-column mobile collection grid. */
+.weapon-vault-item-locked:has(.vault-token-cost) .weapon-vault-item-info{opacity:1}
+.vault-screen .collections-weapon-content .weapon-vault-item-locked:has(.vault-token-cost){grid-template-columns:52px minmax(0,1fr)!important}
+@media(max-width:800px){.vault-screen .collections-weapon-content .weapon-vault-item-locked:has(.vault-token-cost){grid-template-columns:42px minmax(0,1fr)!important}}

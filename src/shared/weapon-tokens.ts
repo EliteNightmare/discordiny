@@ -12,7 +12,7 @@ export const WEAPON_TOKEN_COST = {
   endgame:{normal:5,adept:10},
 } as const;
 export type TokenWeaponCategory = keyof typeof WEAPON_TOKEN_COST;
-export const WEAPON_TOKEN_TOOLTIP = "Weapon Tokens: Obtain these from Daily and Weekly caches. Spend them in the Vault to unlock any regular activity weapon of your choice. Exchange them for upgrade materials in the Token Store.";
+export const WEAPON_TOKEN_TOOLTIP = "Weapon Tokens: Obtain these from Daily and Weekly caches and exploration. Spend them in the Vault to unlock any regular activity weapon of your choice. Exchange them for upgrade materials in the Token Store.";
 export const CACHE_WEAPON_TOOLTIP = "Each roll can grant an unowned weapon from the full cache category pool. While normal weapons remain, there is a 20% Adept chance. Once all normal weapons are owned, each roll has a 30% chance of an unowned Adept, otherwise it grants 3 extra Weapon Tokens. Empty rolls also grant 3 extra tokens.";
 
 export const TOKEN_STORE_OFFERS = [

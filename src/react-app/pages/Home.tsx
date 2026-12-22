@@ -1,3 +1,5 @@
+import ExplorationTokenReward from "../components/ExplorationTokenReward";
+import {invalidateProfileSnapshot} from "../lib/profileRequest";
 import { dailyResetIndex, secondsUntilDailyReset } from "../../shared/daily-reset";
 import { useEffect, useRef, useState } from "react";
 import "./Home.css";
@@ -21,7 +23,7 @@ type Profile = {
 type FeaturedActivity = { id: string; name: string; type: string; weapon_source?: string };
 type Exploration = {
   serverTime: number;
-  player: { destination: string; explore: { elapsedSeconds: number; maxSeconds: number }; showdown?: { daily: {remainingCharges:number;maxCharges:number} } };
+  player: { destination: string; explore: { elapsedSeconds: number; maxSeconds: number; tokenIntervalSeconds?:number }; showdown?: { daily: {remainingCharges:number;maxCharges:number} } };
   rotation?: {dailyShowdown:{activity:FeaturedActivity|null;remainingSeconds:number}};
   featuredEndgame?: { raids:FeaturedActivity[];dungeons:FeaturedActivity[];remainingSeconds:number };
   pinnacleCaches?: CacheProgress[];
@@ -168,6 +170,7 @@ function GuardianDashboard({ user }: { user: User }) {
       const response = await fetch("/api/game/explore/claim", { method: "POST", credentials: "include" });
       const result = await response.json() as { success?: boolean; error?: string; destination?: string; elapsedSeconds?: number; xp?: number; weapon?: { dropped?: boolean; name?: string | null }; weapons?: Array<{name:string;rarity:string|null;adept:boolean}>; rewards?: Record<string, number> };
       if (!response.ok || !result.success) throw new Error(result.error || "Unable to claim exploration rewards");
+      invalidateProfileSnapshot();
       const weapons = result.weapons ?? (result.weapon?.dropped && result.weapon.name
         ? [{ name: result.weapon.name, rarity: null, adept: /\(Adept\)$/i.test(result.weapon.name) }]
         : []);
@@ -263,6 +266,7 @@ function GuardianDashboard({ user }: { user: User }) {
           </div></div>
         <p>Rewards accumulate while exploring, up to {Math.round(maxSeconds/3600)} hours.</p>
         <div className="dh-exploration-time"><strong>{exploration ? explorationTime : "--:--:--"}</strong><span> / {Math.round(maxSeconds/3600)}h</span></div>
+        {exploration?.player.explore.tokenIntervalSeconds&&<ExplorationTokenReward elapsedSeconds={elapsed}/>} 
         <div className="exploration-progress"><div className="exploration-progress-fill" style={{ width: `${explorePercentage}%` }}><span /></div></div>
         <div className="dh-exploration-footer"><span>{exploration ? (explorePercentage >= 100 ? "MAXIMUM REWARDS READY" : "EXPLORING") : "LOADING EXPLORATION"} · {Math.floor(explorePercentage)}%</span>
           <button type="button" className="exploration-claim-button" disabled={!exploration || claiming || elapsed < 300} onClick={() => void claimExploration()}>{claiming ? "CLAIMING..." : "CLAIM"}</button>

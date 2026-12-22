@@ -24,7 +24,11 @@ export function cacheClearForActivity(objective:CacheObjectiveKey,id:string) {
   return {kind,activityId:storageId(objective,id)};
 }
 export function cacheWeaponSources(kind:CacheKind):string[] {
-  return [...new Set(CACHE_DEFINITIONS[kind].objectives.flatMap(o=>Object.values(pools[o.key]).map(a=>a.weapon_source)))];
+  const sources=[...new Set(CACHE_DEFINITIONS[kind].objectives.flatMap(o=>Object.values(pools[o.key]).map(a=>a.weapon_source)))];
+  // Explicit exclusion: even a future regular activity reusing a Daily
+  // Showdown source must not introduce that source into Pinnacle cache loot.
+  const dailyShowdownSources=new Set<string>(Object.values(ACTIVITIES.daily.showdowns).map(a=>a.weapon_source));
+  return kind==="pinnacle"?sources.filter(source=>!dailyShowdownSources.has(source)):sources;
 }
 // Keep only fully ready, unclaimed historical caches in a small index.
 // The SQL uses the same canonical activity IDs and thresholds as the UI
@@ -82,14 +86,12 @@ export async function ensurePinnacleTables(db:D1Database) {
 }
 // Called only when the server has established successful completion, never from tracker ingestion.
 export async function appendCacheClear(db:D1Database,writes:D1PreparedStatement[],user:number,day:number,objective:WeeklyObjectiveKey,id:string,completedAt=Date.now()) {
-  // Daily Showdowns are weekly progress only. Keep them out of the
-  // daily Pinnacle objective and both Pinnacle loot pools.
-  const clear=objective==="daily_showdown"
-    ? (Object.prototype.hasOwnProperty.call(ACTIVITIES.daily.showdowns,id)?{kind:"pinnacle" as const,activityId:id}:undefined)
-    : cacheClearForActivity(objective,id);
+  // Daily Showdown is independent of every daily and weekly cache.
+  if(objective==="daily_showdown")return;
+  const clear=cacheClearForActivity(objective,id);
   if (!clear) return;
   await ensurePinnacleTables(db);
-  if(objective!=="daily_showdown")writes.push(db.prepare("INSERT OR IGNORE INTO pinnacle_clears_reset1(user_id,day,kind,activity_id) VALUES(?,?,?,?)").bind(user,day,clear.kind,clear.activityId));
+  writes.push(db.prepare("INSERT OR IGNORE INTO pinnacle_clears_reset1(user_id,day,kind,activity_id) VALUES(?,?,?,?)").bind(user,day,clear.kind,clear.activityId));
   // Previous weekly records are a conservative historical minimum (one
   // clear per activity/day). New successful runs increment every time.
   writes.push(db.prepare("INSERT INTO weekly_cache_runs_v2(user_id,week_start,kind,objective,activity_id,clear_count) VALUES(?,?,?,?,?,1) ON CONFLICT(user_id,week_start,kind,objective,activity_id) DO UPDATE SET clear_count=clear_count+1").bind(user,weeklyCacheStart(completedAt),clear.kind,objective,id));

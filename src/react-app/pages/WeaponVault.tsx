@@ -769,7 +769,7 @@ function WeaponVault({
                                 ? `MASTERWORK ${weapon.masterwork}/${MAX_MASTERWORK}`
                                 : /\((Adept|Timelost|Harrowed)\)$/i.test(weapon.name) ? "ADEPT · NOT OWNED" : "NORMAL · NOT OWNED"}
                             </span>
-                            {!weapon.owned&&!!weapon.tokenCost&&<span className="vault-token-cost" title="Unlock with Weapon Tokens"><img src={getUiIcon("currencies/weapon-token.png")} alt="Weapon Tokens"/>{weapon.tokenCost}</span>}
+                            {!weapon.owned&&!!weapon.tokenCost&&<span className="vault-token-cost" title={`Unlock for ${weapon.tokenCost} Weapon Tokens`}><img src={getUiIcon("currencies/weapon-token.png")} alt=""/><b>{weapon.tokenCost} Tokens</b></span>}
                           </div>
                         </div>
                       );

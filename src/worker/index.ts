@@ -1,3 +1,6 @@
+import {EXPLORE_MAX_SECONDS,EXPLORATION_TOKEN_INTERVAL_SECONDS,explorationWeaponTokens} from "../shared/exploration-rewards";
+import {WEAPON_TOKEN} from "../shared/weapon-tokens";
+import {commitExplorationClaim} from "./game/exploration-claims";
 import {weaponTokenBalance,purchaseTokenWeapon,tokenWeaponPrices,exchangeTokenMaterial} from "./game/weapon-tokens";
 import {cacheWeaponPool} from "./game/cache-weapons";
 declare global {
@@ -4561,15 +4564,6 @@ app.post("/api/game/explore/claim", async (c) => {
     return c.json({ error: "No exploration rewards are ready yet." }, 409);
   }
 
-  const claim = await c.env.DB.prepare(
-    `UPDATE player_cooldowns SET timestamp = ?
-     WHERE user_id = ? AND activity = 'explore' AND timestamp = ?`,
-  ).bind(nowSeconds, session.user_id, lastClaim).run();
-
-  if (claim.meta.changes !== 1) {
-    return c.json({ error: "Exploration rewards were already claimed." }, 409);
-  }
-
   /*
    * Use the same XP-derived level that the profile and activities UI use.
    * player_profiles.level can be stale and must not gate Exploration rewards.
@@ -4597,6 +4591,9 @@ app.post("/api/game/explore/claim", async (c) => {
 
 
   const rewards: Record<string, number> = {};
+  const tokenRewardsEnabled=c.env.DISCORDINY_ENV==="beta";
+  const weaponTokens=tokenRewardsEnabled?explorationWeaponTokens(elapsedSeconds):0;
+  if(weaponTokens>0)rewards[WEAPON_TOKEN]=weaponTokens;
   if (glimmer > 0) rewards.Glimmer = glimmer;
   if (enhancementCores > 0) rewards["Enhancement Core"] = enhancementCores;
   if (enhancementPrisms > 0) rewards["Enhancement Prism"] = enhancementPrisms;
@@ -4682,50 +4679,13 @@ app.post("/api/game/explore/claim", async (c) => {
     usedBases.add(key);
   }
 
-  const writes: D1PreparedStatement[] = [];
-  const addCurrency = (name: string, amount: number) => {
-    if (amount <= 0) return;
-    writes.push(c.env.DB.prepare(
-      `INSERT INTO player_currencies (user_id, currency_name, amount) VALUES (?, ?, ?)
-       ON CONFLICT(user_id, currency_name) DO UPDATE SET amount = player_currencies.amount + excluded.amount`,
-    ).bind(session.user_id, name, amount));
-  };
-  const addUpgrade = (name: string, amount: number) => {
-    if (amount <= 0) return;
-    writes.push(c.env.DB.prepare(
-      `INSERT INTO player_upgrade_materials (user_id, material_name, amount) VALUES (?, ?, ?)
-       ON CONFLICT(user_id, material_name) DO UPDATE SET amount = player_upgrade_materials.amount + excluded.amount`,
-    ).bind(session.user_id, name, amount));
-  };
-
-  addCurrency("Glimmer", glimmer);
-  addUpgrade("Enhancement Core", enhancementCores);
-  addUpgrade("Enhancement Prism", enhancementPrisms);
-  addUpgrade("Ascendant Shard", ascendantShards);
-  addUpgrade("Ascendant Alloy", ascendantAlloys);
-
-
-  if (xp > 0) {
-    writes.push(c.env.DB.prepare(
-      `UPDATE player_profiles SET exp = exp + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
-    ).bind(xp, session.user_id));
-  }
-
-  for (const weapon of droppedWeapons) {
-    writes.push(c.env.DB.prepare(
-      `INSERT INTO player_weapons (user_id, weapon_name, masterwork) VALUES (?, ?, 0)
-       ON CONFLICT(user_id, weapon_name) DO NOTHING`,
-    ).bind(session.user_id, weapon.name));
-  }
-
-  for (const weapon of droppedWeapons) {
-    writes.push(c.env.DB.prepare(
-      `INSERT INTO global_activity_feed (user_id, activity_name, activity_type, result, weapon_name, weapon_adept)
-       VALUES (?, ?, 'exploration', 'DROP', ?, ?)`,
-    ).bind(session.user_id, `Exploration: ${profile.zone}`, weapon.name, weapon.adept ? 1 : 0));
-  }
-
-  if (writes.length > 0) await c.env.DB.batch(writes);
+  const claimed=await commitExplorationClaim(c.env.DB,{
+    user:session.user_id,lastClaim,nowSeconds,zone:profile.zone,tokenRewardsEnabled,
+    currencies:{Glimmer:glimmer},
+    upgrades:{"Enhancement Core":enhancementCores,"Enhancement Prism":enhancementPrisms,"Ascendant Shard":ascendantShards,"Ascendant Alloy":ascendantAlloys},
+    xp,weapons:droppedWeapons,
+  });
+  if(!claimed)return c.json({error:"Exploration rewards were already claimed."},409);
 
   return c.json({
     success: true,
@@ -6013,7 +5973,7 @@ type ActivityLike = {
   readonly encounters?: readonly string[];
 };
 
-const EXPLORE_MAX_SECONDS = 60 * 60 * 24;
+
 const VANGUARD_ROTATION_SECONDS = 60;
 const DAILY_ROTATION_SECONDS = DAILY_RESET_SECONDS;
 const SPECIAL_ACTIVITY_ROTATION_SECONDS = 60 * 5;
@@ -6614,6 +6574,7 @@ app.get("/api/game/activities", async (c) => {
       destination,
 
       explore: {
+        tokenIntervalSeconds:c.env.DISCORDINY_ENV==="beta"?EXPLORATION_TOKEN_INTERVAL_SECONDS:undefined,
         lastClaim:
           exploreLastClaim,
 

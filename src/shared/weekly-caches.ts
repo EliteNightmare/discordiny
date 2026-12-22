@@ -26,14 +26,13 @@ export const WEEKLY_DEFINITIONS:Record<CacheKind,WeeklyDefinition>={
     {key:"fireteam_ops",label:"Fireteam Ops clears",required:15,count:"total"},
     {key:"arena_ops",label:"Arena Ops clears",required:8,count:"total"},
   ],game:[
-    {key:"vanguard",categories:["solo_ops","fireteam_ops","arena_ops"],label:"Destiny 2 Vanguard Ops clears",required:10},
+    {key:"vanguard",categories:["solo_ops","fireteam_ops","arena_ops"],label:"Destiny 2 Vanguard Ops clears",required:7},
   ]},
   pinnacle:{name:"Weekly Pinnacle Cache",icon:"PinnacleCacheBundle.png",website:[
     {key:"infiltration",label:"Infiltration clears",required:10,count:"total"},
     {key:"showdown",label:"Regular Pinnacle Showdown clears",required:7,count:"total"},
-    {key:"daily_showdown",label:"Daily Showdown clears",required:2,count:"total"},
-    {key:"crawl_secret",label:"Successful Crawl secrets",required:15,count:"total"},
-  ],game:[{key:"pinnacle",categories:["infiltration","showdown","daily_showdown","crawl"],label:"Destiny 2 Pinnacle clears",required:7}]},
+    {key:"crawl_secret",label:"Successful Crawl secrets",required:7,count:"total"},
+  ],game:[{key:"pinnacle",categories:["infiltration","showdown","crawl"],label:"Destiny 2 Pinnacle clears",required:7}]},
 };
 export type WeeklyWeapon={name:string;source:string;adept:boolean};
 export type WeeklyReward={rewards:Record<string,number>;xp:number;weapons:WeeklyWeapon[]};

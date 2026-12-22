@@ -106,23 +106,23 @@ test("total and unique website objectives and each paid PGCR quota are independe
   assert.equal(get(await readWeeklyStatus(db,user,week+WEEK_MS),"raid").ready,false);
   sqlite.close();
 });
-test("Vanguard accepts 10 verified clears of any Ops category or combination; no other activity, account or week can contribute",async()=>{
+test("Vanguard accepts 7 verified clears of any Ops category or combination; no other activity, account or week can contribute",async()=>{
   const categories=["solo_ops","fireteam_ops","arena_ops"];
   assert.deepEqual(WEEKLY_DEFINITIONS.vanguard.website.map(o=>o.required),[10,15,8]);
-  for(const sequence of [...categories.map(category=>Array(10).fill(category)),Array.from({length:10},(_,i)=>categories[i%3])]){
+  for(const sequence of [...categories.map(category=>Array(7).fill(category)),Array.from({length:7},(_,i)=>categories[i%3])]){
     const {db,sqlite}=database();
     await website(db,"vanguard");
-    for(const category of sequence.slice(0,9))game(sqlite,category);
+    for(const category of sequence.slice(0,6))game(sqlite,category);
     game(sqlite,"raid");game(sqlite,"dungeon");game(sqlite,"crawl");
     game(sqlite,"solo_ops",week-1);game(sqlite,"fireteam_ops",week+WEEK_MS);game(sqlite,"arena_ops",now,8);
     let status=get(await readWeeklyStatus(db,user,now),"vanguard");
     assert.equal(status.inGame.length,1);
-    assert.deepEqual(status.inGame[0],{key:"vanguard",label:"Destiny 2 Vanguard Ops clears",required:10,completed:9,eligibleActivities:[]});
+    assert.deepEqual(status.inGame[0],{key:"vanguard",label:"Destiny 2 Vanguard Ops clears",required:7,completed:6,eligibleActivities:[]});
     assert.equal(status.ready,false);
     assert.equal(await openWeeklyCache(db,user,week,"vanguard",now),null);
-    game(sqlite,sequence[9]);
+    game(sqlite,sequence[6]);
     status=get(await readWeeklyStatus(db,user,now),"vanguard");
-    assert.equal(status.inGame[0].completed,10);
+    assert.equal(status.inGame[0].completed,7);
     assert.equal(status.ready,true);
     assert.ok(await openWeeklyCache(db,user,week,"vanguard",now));
     assert.equal(await openWeeklyCache(db,user,week,"vanguard",now),null);
@@ -161,17 +161,32 @@ test("weekly Raid and Dungeon require both total and unique objectives, includin
   }
   sqlite.close();
 });
-test("successful daily Showdowns count for weekly Pinnacle requirements and not daily Pinnacle progress or category loot",async()=>{
+test("Daily Showdowns do not count for Pinnacle cache website or in-game objectives or loot; seven crawl secrets suffice",async()=>{
   const {db,sqlite}=database();
-  const id=Object.keys(ACTIVITIES.daily.showdowns)[0];
-  await clear(db,"daily_showdown",id,now);
-  await clear(db,"daily_showdown",id,now+1);
-  const p=get(await readWeeklyStatus(db,user,now),"pinnacle");
-  assert.equal(p.website.find(o=>o.key==="daily_showdown").completed,2);
-  assert.equal((await getPinnacleProgress(db,user,Math.floor(now/86400000))).find(c=>c.kind==="pinnacle").completedCount,0);
-  assert.ok(!cacheWeaponSources("pinnacle").includes(ACTIVITIES.daily.showdowns[id].weapon_source));
+  await readWeeklyStatus(db,user,now);
+  const daily=Object.keys(ACTIVITIES.daily.showdowns)[0];
+  const old=sqlite.prepare("INSERT INTO weekly_cache_runs_v2 VALUES(?,?,?,?,?,?)");
+  old.run(user,week,"pinnacle","daily_showdown",daily,8);
+  await clear(db,"daily_showdown",daily,now);
+  await clear(db,"daily_showdown",daily,now+1);
+  assert.equal(sqlite.prepare("SELECT clear_count FROM weekly_cache_runs_v2 WHERE user_id=? AND objective='daily_showdown'").get(user).clear_count,8);
   for(let i=0;i<7;i++)game(sqlite,"daily_showdown");
-  assert.equal(get(await readWeeklyStatus(db,user,now),"pinnacle").inGame[0].completed,7);
+  const p=get(await readWeeklyStatus(db,user,now),"pinnacle");
+  assert.deepEqual(p.website.map(o=>[o.key,o.required,o.completed]),[["infiltration",10,0],["showdown",7,0],["crawl_secret",7,0]]);
+  assert.equal(p.inGame[0].completed,0);
+  assert.equal((await getPinnacleProgress(db,user,Math.floor(now/86400000))).find(c=>c.kind==="pinnacle").completedCount,0);
+  for(const a of Object.values(ACTIVITIES.daily.showdowns))assert.ok(!cacheWeaponSources("pinnacle").includes(a.weapon_source));
+  await website(db,"pinnacle");
+  assert.equal(get(await readWeeklyStatus(db,user,now),"pinnacle").ready,false);
+  games(sqlite,"pinnacle");
+  const completed=get(await readWeeklyStatus(db,user,now),"pinnacle");
+  assert.equal(completed.ready,true);
+  assert.equal(completed.website.find(o=>o.key==="crawl_secret").completed,7);
+  assert.equal(completed.inGame[0].completed,7);
+  catalog(sqlite,[["Daily Crown","cos"],["Daily Spire","sos"],["Daily Eater","eow"]]);
+  const receipt=await openWeeklyCache(db,user,week,"pinnacle",now);
+  assert.deepEqual(receipt.weapons,[]);
+  assert.equal(receipt.rewards["Weapon Token"],13);
   sqlite.close();
 });
 test("cache rolls honor 20% and 30% thresholds, named variants, no duplicates, and per-roll fallback",()=>{
