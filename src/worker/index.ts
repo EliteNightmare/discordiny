@@ -31,6 +31,7 @@ import { registerAdminAssetRoutes } from "./admin-assets.routes";
 import { registerBetaRoutes } from "./beta.routes";
 import { registerBetaPatchnoteRoutes } from "./beta-patchnotes.routes";
 import { registerAdminManagementRoutes } from "./admin-management.routes";
+import { registerAccountInspectorRoutes } from "./account-inspector.routes";
 import {
   deleteCookie,
   getCookie,
@@ -10387,6 +10388,11 @@ registerAdminManagementRoutes(app, async (c) => {
   const user = await getTerminalUser(c);
   return user ? { id: user.user_id } : null;
 });
+
+registerAccountInspectorRoutes(app, async c => {
+  const user=await getTerminalUser(c);
+  return user?{discord_id:user.discord_id}:null;
+}, VAULT_MAX_MASTERWORK);
 
 export default {
  fetch: app.fetch,

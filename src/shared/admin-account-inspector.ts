@@ -1,0 +1,22 @@
+export type InspectorEnvironment="main"|"beta";
+export type InspectorUser={id:number;username:string;global_name:string|null;discord_id:string;avatar:string|null};
+export type InspectorAccounts={environment:InspectorEnvironment;accounts:InspectorUser[];nextBefore:number|null};
+export type InspectorArmor={helmet:string;arms:string;chest:string;legs:string};
+export type InspectorArtifact={artifact_name:string;level:number};
+export type InspectorAccount={
+  environment:InspectorEnvironment;
+  user:InspectorUser;
+  betaAccess:"owner"|"invited"|"none"|"unknown";
+  profile:{level:number;exp:number;zone:string}|null;
+  level:{level:number;totalXp:number;currentXp:number;nextXp:number;percentage:number};
+  power:{total:number;weapons:number;armor:number;artifacts:number;level:number};
+  weapons:{owned:number;total:number;masterworked:number;maxMasterwork:number};
+  armor:InspectorArmor|null;
+  artifacts:InspectorArtifact[];
+  currencies:{currency_name:string;amount:number}[];
+  materials:{material_name:string;amount:number}[];
+};
+export type InspectorWeapon={weapon_name:string;masterwork:number;source:string|null;rarity:string|null};
+export type InspectorWeapons={environment:InspectorEnvironment;userId:number;weapons:InspectorWeapon[];nextAfter:string|null};
+export type InspectorActivity={id:number;activity_name:string;activity_type:string;result:string;weapon_name:string|null;weapon_adept:number;created_at:string};
+export type InspectorActivities={environment:InspectorEnvironment;userId:number;activities:InspectorActivity[]};
