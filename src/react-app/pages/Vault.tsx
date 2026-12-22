@@ -1,12 +1,13 @@
-import {WEAPON_TOKEN_TOOLTIP} from "../../shared/weapon-tokens";
+import {WEAPON_TOKEN,WEAPON_TOKEN_TOOLTIP,type TokenStoreReceipt} from "../../shared/weapon-tokens";
 import {getUiIcon} from "../lib/uiIcons";
 import DirectorTooltip from "../components/DirectorTooltip";
 import ArsenalIcon from "../components/arsenal/ArsenalIcon";
 import { findWeaponIcon, fallbackWeaponIconOnError } from "../lib/weaponIcons";
 import { useEffect, useRef, useState } from "react";
 import TopBar from "../components/TopBar";
-import { fetchProfileSnapshot } from "../lib/profileRequest";
+import { fetchProfileSnapshot, invalidateProfileSnapshot } from "../lib/profileRequest";
 import ArsenalLayout from "../components/arsenal/ArsenalLayout";
+import TokenStore from "../components/TokenStore";
 import WeaponVault, { type WeaponTier } from "./WeaponVault";
 import { VAULT_CATEGORIES, type VaultCategory } from "../data/vaultCategories";
 import "./Vault.css";
@@ -49,6 +50,7 @@ type VaultProfileResponse = {
 };
 
 function Vault() {
+  const tokenRevision=useRef(0);
   const [overview, setOverview] = useState<VaultOverview | null>(null);
   const [overviewError, setOverviewError] = useState('');
   const [favoritesBusy, setFavoritesBusy] = useState(false);
@@ -135,11 +137,12 @@ function Vault() {
       if(!active)return;
       if(busy){pending=true;return;}
       busy=true;lastFetch=Date.now();
+      const revision=tokenRevision.current;
       try{
         const response=await fetch("/api/game/vault/overview",{credentials:"include",cache:"no-store",signal:controller.signal});
         if(!response.ok)throw new Error("Vault overview unavailable");
         const data=await response.json() as VaultOverview;
-        if(active){setOverview(data);setOverviewError("");}
+        if(active){setOverview(old=>tokenRevision.current!==revision&&old?.weaponTokens!==undefined?{...data,weaponTokens:old.weaponTokens}:data);setOverviewError("");}
       }catch{if(active)setOverviewError("Could not refresh recent drops and favourites. Retrying automatically.");}
       finally{busy=false;if(active&&pending){pending=false;void refresh();}}
     }
@@ -188,6 +191,17 @@ function Vault() {
     setTier(/\((Adept|Timelost|Harrowed)\)$/i.test(weapon.name) ? 'adept' : 'normal');
     setFocusWeapon(weapon.name);
     setAnimationKey(value => value + 1);
+  }
+
+  function updateTokenBalance(balance:number){
+    tokenRevision.current++;
+    setOverview(old=>old?{...old,weaponTokens:balance}:old);
+    setProfile(old=>old?{...old,currencies:{...old.currencies,[WEAPON_TOKEN]:balance}}:old);
+  }
+  function applyTokenExchange(receipt:TokenStoreReceipt){
+    setProfile(old=>old?{...old,upgradeMaterials:{...old.upgradeMaterials,[receipt.material]:receipt.materialBalance}}:old);
+    invalidateProfileSnapshot();
+    window.dispatchEvent(new CustomEvent<TokenStoreReceipt>("discordiny:token-material-exchanged",{detail:receipt}));
   }
 
   async function toggleFavorite(name: string) {
@@ -277,7 +291,7 @@ function Vault() {
           <ArsenalLayout left={null}
             right={null}>
             <div className="collections-page">
-              <div className="collections-topline"><div className="collections-title-group"><ArsenalIcon kind="weapon" className="collections-emblem"/><div><span className="vault-eyebrow">ARSENAL / COLLECTIONS</span><h1>WEAPON COLLECTIONS</h1><div className="collections-total-progress"><span><strong>{collectionTotals.owned}/{collectionTotals.possible}</strong> OBTAINED</span><span><strong>{collectionTotals.maxed}/{collectionTotals.possible}</strong> MASTERWORKED</span></div></div></div>{overview?.weaponTokens!==undefined&&<DirectorTooltip focusable content={WEAPON_TOKEN_TOOLTIP} className="vault-token-tooltip"><span className="vault-token-balance"><img src={getUiIcon("currencies/weapon-token.png")} alt=""/><span><strong>{overview.weaponTokens.toLocaleString()}</strong><small>WEAPON TOKENS</small></span></span></DirectorTooltip>}{renderFavoriteSlots()}</div>
+              <div className="collections-topline"><div className="collections-title-group"><ArsenalIcon kind="weapon" className="collections-emblem"/><div><span className="vault-eyebrow">ARSENAL / COLLECTIONS</span><h1>WEAPON COLLECTIONS</h1><div className="collections-total-progress"><span><strong>{collectionTotals.owned}/{collectionTotals.possible}</strong> OBTAINED</span><span><strong>{collectionTotals.maxed}/{collectionTotals.possible}</strong> MASTERWORKED</span></div></div></div>{overview?.weaponTokens!==undefined&&<DirectorTooltip focusable content={WEAPON_TOKEN_TOOLTIP} className="vault-token-tooltip"><span className="vault-token-balance"><img src={getUiIcon("currencies/weapon-token.png")} alt=""/><span><strong>{overview.weaponTokens.toLocaleString()}</strong><small>WEAPON TOKENS</small></span></span></DirectorTooltip>}{overview?.weaponTokens!==undefined&&<TokenStore balance={overview.weaponTokens} onBalance={updateTokenBalance} onExchange={applyTokenExchange}/>} {renderFavoriteSlots()}</div>
               {renderRecentStrip()}
               <div className="collections-layout">
                 <nav className="collections-main-nav" aria-label="Collection categories">
@@ -327,7 +341,7 @@ function Vault() {
                     <div className="collections-grid-panel">
                       {selectedStats && selectedStats.total > 0 && <div className="collections-progress">{selectedStats.owned >= selectedStats.total ? `${selectedStats.maxed}/${selectedStats.total} MAXED` : `${selectedStats.owned}/${selectedStats.total} UNLOCKED`}</div>}
                       {hasCollection && (selectedActivity || category.directSource) ? <div key={`${category.slug}-${animationKey}`} className="collections-weapon-content">
-                        <WeaponVault embedded tokenBalance={overview?.weaponTokens} onTokenPurchase={balance=>setOverview(old=>old?{...old,weaponTokens:balance}:old)} focusWeapon={focusWeapon} favorites={overview?.favorites ?? []} onToggleFavorite={toggleFavorite} selectedTier={tier} onTierChange={setTier} categorySlug={category.slug} activitySlug={selectedActivity?.slug} />
+                        <WeaponVault embedded tokenBalance={overview?.weaponTokens} onTokenPurchase={updateTokenBalance} focusWeapon={focusWeapon} favorites={overview?.favorites ?? []} onToggleFavorite={toggleFavorite} selectedTier={tier} onTierChange={setTier} categorySlug={category.slug} activitySlug={selectedActivity?.slug} />
                       </div> : <div className="collections-empty">No weapon collections configured yet.</div>}
                     </div>
                   </div>

@@ -1,4 +1,4 @@
-import {weaponTokenBalance,purchaseTokenWeapon,isTokenWeaponSource} from "./game/weapon-tokens";
+import {weaponTokenBalance,purchaseTokenWeapon,isTokenWeaponSource,exchangeTokenMaterial} from "./game/weapon-tokens";
 import {cacheWeaponPool} from "./game/cache-weapons";
 import {WEAPON_TOKEN_COST} from "../shared/weapon-tokens";
 declare global {
@@ -3705,6 +3705,16 @@ app.post("/api/game/vault/weapon-tokens",async c=>{
   const body=await c.req.json<{source:unknown;weaponName:unknown}>().catch(()=>null);
   if(!body||typeof body.source!=="string"||typeof body.weaponName!=="string"||!body.weaponName.trim()||body.weaponName.length>300)return c.json({error:"Invalid weapon"},400);
   const result=await purchaseTokenWeapon(c.env.DB,user,body.source,body.weaponName);
+  if("error" in result)return c.json(result,result.status);
+  return c.json(result);
+});
+
+app.post("/api/game/vault/token-store",async c=>{
+  if(c.env.DISCORDINY_ENV!=="beta")return c.json({error:"Unavailable"},404);
+  const user=await vaultUserId(c);
+  if(user===null)return c.json({error:"Not authenticated"},401);
+  const body=await c.req.json<{offerId:unknown}>().catch(()=>null);
+  const result=await exchangeTokenMaterial(c.env.DB,user,body?.offerId);
   if("error" in result)return c.json(result,result.status);
   return c.json(result);
 });

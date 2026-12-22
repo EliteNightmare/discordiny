@@ -1,4 +1,4 @@
-import {WEAPON_TOKEN,WEAPON_TOKEN_COST} from "../../shared/weapon-tokens.ts";
+import {WEAPON_TOKEN,WEAPON_TOKEN_COST,TOKEN_STORE_OFFERS,type TokenStoreReceipt} from "../../shared/weapon-tokens.ts";
 import {CACHE_KINDS} from "../../shared/pinnacle-caches.ts";
 import {cacheWeaponSources} from "./pinnacle-caches.ts";
 import {cacheWeaponPool,cacheOwnershipGuard,type CacheCatalogRow} from "./cache-weapons.ts";
@@ -58,4 +58,44 @@ export async function purchaseTokenWeapon(db:D1Database,user:number,source:strin
   const balance=Number((results[3].results?.[0] as {amount?:number}|undefined)?.amount??0);
   if(!results[0].meta.changes)return {error:balance<cost?"Not enough Weapon Tokens.":"Weapon already owned.",status:409,balance} as const;
   return {success:true,weapon:weapon.name,cost,balance} as const;
+}
+
+const tokenStoreInitialized=new WeakSet<D1Database>();
+async function ensureTokenStore(db:D1Database) {
+  await ensureWeaponTokenMigration(db);
+  if(tokenStoreInitialized.has(db))return;
+  await db.prepare(`CREATE TABLE IF NOT EXISTS weapon_token_material_exchanges (
+    id TEXT PRIMARY KEY,user_id INTEGER NOT NULL,material_name TEXT NOT NULL,
+    cost INTEGER NOT NULL,amount INTEGER NOT NULL
+  )`).run();
+  tokenStoreInitialized.add(db);
+}
+
+// The offer identifier is the only client input. Prices and quantities
+// are resolved from the server's catalogue, not supplied by the browser.
+export async function exchangeTokenMaterial(db:D1Database,user:number,offerId:unknown) {
+  const offer=TOKEN_STORE_OFFERS.find(item=>item.id===offerId);
+  if(!offer)return {error:"Invalid Token Store offer.",status:400} as const;
+  await ensureTokenStore(db);
+  const id=crypto.randomUUID();
+  const guard="EXISTS(SELECT 1 FROM weapon_token_material_exchanges WHERE id=?)";
+  // D1 executes the batch as one transaction, including competition with
+  // Vault weapon purchases and other simultaneous material exchanges.
+  const results=await db.batch([
+    db.prepare(`INSERT INTO weapon_token_material_exchanges(id,user_id,material_name,cost,amount)
+      SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM player_currencies
+      WHERE user_id=? AND currency_name=? AND amount>=?)`)
+      .bind(id,user,offer.material,offer.cost,offer.amount,user,WEAPON_TOKEN,offer.cost),
+    db.prepare("UPDATE player_currencies SET amount=amount-? WHERE user_id=? AND currency_name=? AND "+guard)
+      .bind(offer.cost,user,WEAPON_TOKEN,id),
+    db.prepare(`INSERT INTO player_upgrade_materials(user_id,material_name,amount) SELECT ?,?,? WHERE ${guard}
+      ON CONFLICT(user_id,material_name) DO UPDATE SET amount=player_upgrade_materials.amount+excluded.amount`)
+      .bind(user,offer.material,offer.amount,id),
+    db.prepare("SELECT amount FROM player_currencies WHERE user_id=? AND currency_name=?").bind(user,WEAPON_TOKEN),
+    db.prepare("SELECT amount FROM player_upgrade_materials WHERE user_id=? AND material_name=?").bind(user,offer.material),
+  ]);
+  const balance=Number((results[3].results?.[0] as {amount?:number}|undefined)?.amount??0);
+  if(!results[0].meta.changes)return {error:"Not enough Weapon Tokens.",status:409,balance} as const;
+  const materialBalance=Number((results[4].results?.[0] as {amount?:number}|undefined)?.amount??0);
+  return {success:true,offerId:offer.id,material:offer.material,amount:offer.amount,cost:offer.cost,balance,materialBalance} satisfies TokenStoreReceipt;
 }

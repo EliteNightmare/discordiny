@@ -1,4 +1,4 @@
-import {WEAPON_TOKEN,WEAPON_TOKEN_TOOLTIP} from "../../shared/weapon-tokens";
+import {WEAPON_TOKEN,WEAPON_TOKEN_TOOLTIP,type TokenStoreReceipt} from "../../shared/weapon-tokens";
 import ArsenalIcon from "../components/arsenal/ArsenalIcon";
 import { getUiIcon } from "../lib/uiIcons";
 import { findWeaponIcon, fallbackWeaponIconOnError } from "../lib/weaponIcons";
@@ -10,6 +10,7 @@ import { createPortal } from "react-dom";
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 
@@ -230,6 +231,8 @@ function WeaponVault({
     useState("");
 
 
+  const materialExchangeRevision=useRef(0);
+  const latestMaterialExchanges=useRef(new Map<string,{revision:number;receipt:TokenStoreReceipt}>());
   const [localTokenBalance,setLocalTokenBalance]=useState<number|undefined>();
   const [purchasing,setPurchasing]=useState(false);
   const [purchaseError,setPurchaseError]=useState("");
@@ -259,6 +262,20 @@ function WeaponVault({
     : null, [selectedWeapon, profile]);
   const maxAffordableRanks = affordablePreview?.ranks ?? 0;
 
+  useEffect(()=>{
+    function onExchange(event:Event){
+      const receipt=(event as CustomEvent<TokenStoreReceipt>).detail;
+      if(!receipt?.success)return;
+      const revision=++materialExchangeRevision.current;
+      latestMaterialExchanges.current.set(receipt.material,{revision,receipt});
+      setLocalTokenBalance(receipt.balance);
+      setProfile(old=>old?{...old,currencies:{...old.currencies,[WEAPON_TOKEN]:receipt.balance},
+        upgradeMaterials:{...old.upgradeMaterials,[receipt.material]:receipt.materialBalance}}:old);
+    }
+    window.addEventListener("discordiny:token-material-exchanged",onExchange);
+    return()=>window.removeEventListener("discordiny:token-material-exchanged",onExchange);
+  },[]);
+
   useEffect(() => {
     if (!weaponSource) {
       setLoading(false);
@@ -267,6 +284,7 @@ function WeaponVault({
 
     async function loadWeaponVault() {
       try {
+        const materialRevision=materialExchangeRevision.current;
         setLoading(true);
         setError("");
 
@@ -314,9 +332,17 @@ function WeaponVault({
           setWeapons([]);
         }
 
-        setProfile(
-          profileResult,
-        );
+        // An exchange can complete while the initial collection fetch is
+        // pending. Keep the newly acknowledged material/token totals.
+        const overlapping=[...latestMaterialExchanges.current.values()]
+          .filter(entry=>entry.revision>materialRevision).sort((a,b)=>a.revision-b.revision);
+        let nextProfile=profileResult;
+        for(const {receipt} of overlapping){
+          nextProfile={...nextProfile,currencies:{...nextProfile.currencies,[WEAPON_TOKEN]:receipt.balance},
+            upgradeMaterials:{...nextProfile.upgradeMaterials,[receipt.material]:receipt.materialBalance}};
+          setLocalTokenBalance(receipt.balance);
+        }
+        setProfile(nextProfile);
       } catch (err) {
         if (
           err instanceof Error
