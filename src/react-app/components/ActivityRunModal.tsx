@@ -428,7 +428,7 @@ export default function ActivityRunModal({
   const isShowdown =
   [
     "seraph",
-    "elivagar",
+    "sieve",
     "lucent",
     "cos",
     "sos",

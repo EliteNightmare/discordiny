@@ -4,12 +4,14 @@ import { readFileSync } from "node:fs";
 import { PINNACLE_BANNER_KEYS, getPinnacleBanner, getPinnacleImage } from "../src/react-app/lib/pinnacleBanners.ts";
 import { VAULT_CATEGORIES } from "../src/react-app/data/vaultCategories.ts";
 
-test("all 13 uploaded pinnacle objects use the exact R2 folder including renamed Savathun banner",()=>{
-  const keys=["battlegrounds.png","cos.png","empirehunt.png","eow.png","exochallenge.png","fishbg.png","greathunt.png","savathunspire.png","grandmaster.png","nightfall.png","nightmarehunt.png","sos.png","strike.png"];
+test("all 14 uploaded pinnacle objects use the exact R2 folder including renamed Savathun banner",()=>{
+  const keys=["battlegrounds.png","cos.png","empirehunt.png","eow.png","exochallenge.png","fishbg.png","greathunt.png","sieve.png","savathunspire.png","grandmaster.png","nightfall.png","nightmarehunt.png","sos.png","strike.png"];
   assert.deepEqual([...PINNACLE_BANNER_KEYS].sort(),keys.sort());
   for(const key of keys)assert.equal(getPinnacleImage(key),"https://assets.discordiny.com/banners/pinnacle/"+key);
   assert.equal(getPinnacleImage("lucentfireteam.png"),getPinnacleImage("savathunspire.png"));
   assert.equal(getPinnacleBanner("lucent"),getPinnacleImage("savathunspire.png"));
+  assert.equal(getPinnacleBanner("sieve"),getPinnacleImage("sieve.png"));
+  assert.equal(getPinnacleBanner("elivagar"),undefined);
   for(const invalid of ["../cos.png","missing.png","coil.png"])assert.equal(getPinnacleImage(invalid),undefined);
 });
 

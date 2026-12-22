@@ -1,7 +1,7 @@
 export type VaultActivity = { name: string; slug: string; weaponSource: string; group?: string };
 export type VaultCategory = { name: string; slug: string; description: string; directSource?: string; activities?: VaultActivity[] };
 
-// Each activity retains its original weaponSource: no backend loot-pool changes.
+// Each collection points to its authoritative activity weapon source.
 export const VAULT_CATEGORIES: VaultCategory[] = [
   { name: "Destinations", slug: "destinations", description: "", activities: [
     { name: "Cosmodrome", slug: "cosmodrome", weaponSource: "cosmodrome" },
@@ -25,7 +25,7 @@ export const VAULT_CATEGORIES: VaultCategory[] = [
     { name: "Empire Hunt", slug: "empire-hunt", weaponSource: "emph", group: "Infiltrations" },
     { name: "Nightmare Hunt", slug: "nightmare-hunt", weaponSource: "nigh", group: "Infiltrations" },
     { name: "Exo Challenge", slug: "exo-challenge", weaponSource: "seraph", group: "Pinnacle Showdowns" },
-    { name: "Great Hunt", slug: "great-hunt", weaponSource: "elivagar", group: "Pinnacle Showdowns" },
+    { name: "The Sieve", slug: "the-sieve", weaponSource: "sieve", group: "Pinnacle Showdowns" },
     { name: "Savathûn's Spire", slug: "lucent-fireteam", weaponSource: "lucent", group: "Pinnacle Showdowns" },
     { name: "Crown of Sorrow", slug: "crown-of-sorrow", weaponSource: "cos", group: "Daily Showdowns" },
     { name: "Spire of Stars", slug: "spire-of-stars", weaponSource: "sos", group: "Daily Showdowns" },
@@ -76,6 +76,7 @@ export function getVaultCategory(slug: string): VaultCategory | undefined {
   return VAULT_CATEGORIES.find(category => category.slug === (LEGACY_GROUPS[slug] ?? slug));
 }
 export function getVaultActivity(categorySlug: string, activitySlug: string): VaultActivity | undefined {
+  if(activitySlug==="great-hunt")activitySlug="the-sieve";
   return getVaultCategory(categorySlug)?.activities?.find(activity => activity.slug === activitySlug)
     ?? VAULT_CATEGORIES.flatMap(category => category.activities ?? []).find(activity => activity.slug === activitySlug);
 }

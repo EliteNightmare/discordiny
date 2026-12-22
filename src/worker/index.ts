@@ -80,7 +80,7 @@ import {
 const REGULAR_SHOWDOWN_SOURCES =
   new Set<ShowdownWeaponSource>([
     "seraph",
-    "elivagar",
+    "sieve",
     "lucent",
   ]);
 
@@ -2965,7 +2965,7 @@ const VAULT_MAX_MASTERWORK = 77;
 const VAULT_ACHIEVEMENT_GROUPS: Record<string, string[]> = {
   Destinations: ["cosmodrome","edz","nessus","dreaming city","moon","europa","throne world","neomuna","pale heart","plaguelands"],
   Vanguard: ["strike","nf","gm"],
-  Pinnacle: ["bgs","emph","nigh","seraph","elivagar","lucent","cos","sos","eow","coil","contest","nether"],
+  Pinnacle: ["bgs","emph","nigh","seraph","sieve","lucent","cos","sos","eow","coil","contest","nether"],
   Endgame: ["goa","wr","dual","st","poh","vh","sd","gotd","proph","sotw","eq","scourge","levi","lw","gos","dsc","vow","ron","se","vog","kf","ce","udp"],
   Fishing: ["fishing"],
 };
@@ -2997,7 +2997,7 @@ const VAULT_SOURCE_NAMES: Record<string, string> = {
   "emph": "Empire Hunt",
   "nigh": "Nightmare Hunt",
   "seraph": "Exo Challenge",
-  "elivagar": "Great Hunt",
+  "sieve": "The Sieve",
   "lucent": "Savathûn's Spire",
   "coil": "The Coil",
   "contest": "Kells Contest",

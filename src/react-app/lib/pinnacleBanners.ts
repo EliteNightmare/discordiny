@@ -3,13 +3,13 @@
 export const PINNACLE_BANNER_BASE = "https://assets.discordiny.com/banners/pinnacle/";
 export const PINNACLE_BANNER_KEYS = [
   "battlegrounds.png", "cos.png", "empirehunt.png", "eow.png",
-  "exochallenge.png", "fishbg.png", "greathunt.png", "savathunspire.png",
+  "exochallenge.png", "fishbg.png", "greathunt.png", "sieve.png", "savathunspire.png",
   "grandmaster.png", "nightfall.png", "nightmarehunt.png", "sos.png", "strike.png",
 ] as const;
 const keys = new Set<string>(PINNACLE_BANNER_KEYS);
 const bySource = new Map([
   ["bgs", "battlegrounds.png"], ["emph", "empirehunt.png"], ["nigh", "nightmarehunt.png"],
-  ["seraph", "exochallenge.png"], ["elivagar", "greathunt.png"], ["lucent", "savathunspire.png"],
+  ["seraph", "exochallenge.png"], ["sieve", "sieve.png"], ["lucent", "savathunspire.png"],
   ["cos", "cos.png"], ["sos", "sos.png"], ["eow", "eow.png"],
 ]);
 

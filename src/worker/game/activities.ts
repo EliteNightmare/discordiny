@@ -294,15 +294,16 @@ export const ACTIVITIES = {
         "Exo Challenge: Survival"
       ]
     },
+    // Keep the existing identifier for saved Destiny links and cache progress.
     "greathunt": {
-      "name": "Great Hunt",
+      "name": "The Sieve",
       "type": "pinnacle",
-      "weapon_source": "elivagar",
+      "weapon_source": "sieve",
       "reward_table": "pinnacle",
       "encounters": [
-        "Ginunaga",
-        "Gladsheim",
-        "Hvergelmir"
+        "Secure the Perimeter",
+        "Break the Defenses",
+        "Extraction"
       ]
     },
     "lucentbrood": {

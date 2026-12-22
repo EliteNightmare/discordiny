@@ -277,11 +277,11 @@ function getGeneralActivityBanner(
   // Showdowns
   } else if (
     normalizedName.includes(
-      "greathunt",
+      "thesieve",
     )
   ) {
     filename =
-      "greathunt.png";
+      "sieve.png";
   } else if (
     activity.weapon_source === "lucent" || normalizedName.includes("lucentfireteam") || (normalizedName.includes("savathnsspire") || normalizedName.includes("savathunsspire") || normalizedName.includes("savathunspire"))
   ) {
@@ -1598,7 +1598,7 @@ export default function Activities() {
 
     const validShowdownSource =
       source === "seraph" ||
-      source === "elivagar" ||
+      source === "sieve" ||
       source === "lucent" ||
       source === "cos" ||
       source === "sos" ||

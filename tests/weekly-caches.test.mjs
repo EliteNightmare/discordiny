@@ -362,3 +362,13 @@ test("pinned weekly progress agrees with the full status, without reading weapon
   assert.equal("choice" in opened,false);assert.equal("receipt" in opened,false);
   sqlite.close();
 });
+
+test("Sieve weapons are available to Pinnacle caches, and the retired Elivagar pool cannot reappear in random bundles",()=>{
+ const pool=weeklyWeaponPool([
+  {name:"Die In Vain",source:"elivagar",rarity:"legendary"},
+  {name:"Agape",source:"sieve",rarity:"legendary"},
+  {name:"Agape (Adept)",source:"sieve",rarity:"adept"},
+ ]);
+ assert.deepEqual(pool.map(w=>[w.name,w.source]),[["Agape","sieve"],["Agape (Adept)","sieve"]]);
+ assert.equal(availableWeeklyWeapons(pool,[],"pinnacle").length,2);
+});

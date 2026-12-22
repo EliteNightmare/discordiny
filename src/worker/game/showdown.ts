@@ -41,7 +41,7 @@
 
 export type ShowdownWeaponSource =
   | "seraph"
-  | "elivagar"
+  | "sieve"
   | "lucent"
   | "cos"
   | "sos"
@@ -997,7 +997,7 @@ export function runShowdownActivity(
       !== "seraph"
     &&
     activity.weapon_source
-      !== "elivagar"
+      !== "sieve"
     &&
     activity.weapon_source
       !== "lucent"

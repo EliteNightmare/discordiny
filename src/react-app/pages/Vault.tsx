@@ -17,7 +17,7 @@ const SHORT_NAMES: Record<string, string> = {
   "King's Fall":"KF", "Crota's End":"CE", "Garden of Salvation":"GoS", "Deep Stone Crypt":"DSC", "Root of Nightmares":"RoN",
   "Salvation's Edge":"SE", "Scourge of the Past":"SotP", "Ghosts of the Deep":"GotD", "Shattered Throne":"ST", "Pit of Heresy":"PoH",
   "Vesper's Host":"VH", "Sundered Doctrine":"SD", "Battlegrounds":"BGs", "Empire Hunt":"Empire", "Nightmare Hunt":"Nightmare",
-  "Exo Challenge":"Exo", "Great Hunt":"Hunt", "Savathûn's Spire":"Spire", "Kells Contest":"Kells", "The Nether":"Nether",
+  "Exo Challenge":"Exo", "The Sieve":"Sieve", "Savathûn's Spire":"Spire", "Kells Contest":"Kells", "The Nether":"Nether",
   "Solo Ops":"Solo", "Fireteam Ops":"Fireteam", "Arena Ops":"Arena", "Plaguelands":"Plague", "Equilibrium":"EQ", "Ultimate DP":"UDP",
 };
 const shortName = (name: string) => SHORT_NAMES[name] ?? name;

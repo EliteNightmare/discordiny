@@ -1,6 +1,6 @@
 // Exact case-sensitive R2 keys below icons/weapons/.
 // Independent of the optional local image files; append new uploaded assets here.
-// Elivagar is deliberately omitted until its artwork is migrated or retired.
+// Retired Elivagar artwork remains an optional local fallback for historical drops.
 export const WEAPON_ICON_KEYS = [
   "Cosmodrome/Seventh Seraph CQC-12 (Adept).png",
   "Cosmodrome/Seventh Seraph CQC-12.png",
@@ -494,6 +494,18 @@ export const WEAPON_ICON_KEYS = [
   "sos/Mob Justice.png",
   "sos/The Emperor's Envy (Adept).png",
   "sos/The Emperor's Envy.png",
+  "sieve/Agape (Adept).png",
+  "sieve/Agape.png",
+  "sieve/Giver's Blessing (Adept).png",
+  "sieve/Giver's Blessing.png",
+  "sieve/Last Thursday (Adept).png",
+  "sieve/Last Thursday.png",
+  "sieve/Precipial (Adept).png",
+  "sieve/Precipial.png",
+  "sieve/Sublimation (Adept).png",
+  "sieve/Sublimation.png",
+  "sieve/Ulterior Observation (Adept).png",
+  "sieve/Ulterior Observation.png",
   "sotw/Liminal Vigil (Adept).png",
   "sotw/Liminal Vigil.png",
   "sotw/Long Arm (Adept).png",

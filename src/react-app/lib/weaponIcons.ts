@@ -3,7 +3,7 @@ import { createWeaponIconIndex } from "./weapon-icon-paths";
 import { WEAPON_ICON_KEYS } from "./weapon-icon-manifest";
 
 // Exact R2 keys come from the retained manifest, not from local image discovery.
-// Remaining local images are optional one-time fallbacks; Elivagar stays local.
+// Remaining local images are optional one-time fallbacks; Retired Elivagar artwork stays local for historical drops.
 const icons = createWeaponIconIndex(import.meta.glob("../assets/icons/weapons/**/*.{png,jpg,jpeg,webp}", {
   eager: true, import: "default", query: "?url",
 }) as Record<string, string>, WEAPON_ICON_KEYS);

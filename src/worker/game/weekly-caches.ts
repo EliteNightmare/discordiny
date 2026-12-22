@@ -17,6 +17,8 @@ export function weeklyWeaponPool(rows:readonly CatalogRow[]):WeeklyWeapon[] {
   for(const row of rows){
     if(normalize(row.rarity??"")!=="legendary"||!row.name.trim()||!row.source.trim())continue;
     const source=normalize(row.source), raw=row.name.trim(), match=raw.match(suffix);
+    // Retired Great Hunt inventory must not be reissued by the all-pools fallback.
+    if(source==="elivagar")continue;
     const name=raw.replace(suffix,"").trim(), key=source+"\0"+normalize(name);
     if(!name)continue;
     const special=match?match[1][0].toUpperCase()+match[1].slice(1).toLowerCase():"Adept";
