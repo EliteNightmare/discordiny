@@ -7,7 +7,8 @@ import {getPinnacleProgress} from "../src/worker/game/pinnacle-caches.ts";
 import {ACTIVITIES} from "../src/worker/game/activities.ts";
 import {appendCacheClear,cacheWeaponSources} from "../src/worker/game/pinnacle-caches.ts";
 import {weeklyCacheStart,WEEK_MS,WEEKLY_DEFINITIONS,weeklyRewardRanges} from "../src/shared/weekly-caches.ts";
-import {TOKEN_STORE_OFFERS} from "../src/shared/weapon-tokens.ts";
+import {TOKEN_STORE_OFFERS,WEAPON_TOKEN_COST} from "../src/shared/weapon-tokens.ts";
+import {VAULT_CATEGORIES} from "../src/shared/vault-categories.ts";
 import {CACHE_DEFINITIONS,CACHE_KINDS,cacheKindFromFeedType,cacheFeedIsWeekly} from "../src/shared/pinnacle-caches.ts";
 import {registerHooks} from "node:module";
 const hook=registerHooks({resolve(specifier,context,next){
@@ -17,7 +18,7 @@ const hook=registerHooks({resolve(specifier,context,next){
 const {ensureRules}=await import("../src/worker/game/destiny-rules.ts");
 const {openWeeklyCache,readWeeklyStatus,readWeeklyPinnedProgress}=await import("../src/worker/game/weekly-caches.ts");
 const {cacheWeaponPool,rollCacheWeapons}=await import("../src/worker/game/cache-weapons.ts");
-const {purchaseTokenWeapon,weaponTokenBalance,isTokenWeaponSource,exchangeTokenMaterial}=await import("../src/worker/game/weapon-tokens.ts");
+const {purchaseTokenWeapon,weaponTokenBalance,isTokenWeaponSource,tokenWeaponPrices,exchangeTokenMaterial}=await import("../src/worker/game/weapon-tokens.ts");
 hook.deregister();
 
 function database(tracker=true) {
@@ -191,22 +192,63 @@ test("cache rolls honor 20% and 30% thresholds, named variants, no duplicates, a
   assert.deepEqual(rollCacheWeapons([normal,...adepts],2,()=>.9),{weapons:[normal],bonusTokens:3});
   assert.equal(new Set(rollCacheWeapons(pool,2,()=>.05).weapons.map(w=>w.name)).size,2);
 });
-test("Vault exchanges only cache pool weapons at exact prices with atomic concurrency guards",async()=>{
+test("Vault weapon prices follow all displayed categories and exclude Daily Showdowns, Fishing and Events",()=>{
+  assert.deepEqual(WEAPON_TOKEN_COST,{pinnacle:{normal:4,adept:8},vanguard:{normal:3,adept:6},destinations:{normal:4,adept:8},endgame:{normal:5,adept:10}});
+  for(const c of VAULT_CATEGORIES){
+    for(const a of c.activities??[]){
+      const expected=a.group==="Daily Showdowns"?undefined:WEAPON_TOKEN_COST[c.slug];
+      assert.deepEqual(tokenWeaponPrices(a.weaponSource),expected,a.weaponSource);
+      assert.equal(isTokenWeaponSource(a.weaponSource),!!expected);
+    }
+  }
+  for(const source of ["events","fishing","cos","sos","eow","elivagar","unknown"])assert.equal(tokenWeaponPrices(source),undefined);
+  const worker=readFileSync(new URL("../src/worker/index.ts",import.meta.url),"utf8");
+  assert.match(worker,/const tokenPrices=c.env.DISCORDINY_ENV==="beta"\?tokenWeaponPrices\(source\):undefined/);
+  assert.match(worker,/tokenCost:tokenPool.has\(normalName\)\?tokenPrices\?\.normal:undefined/);
+  assert.match(worker,/tokenCost:tokenPool.has\(specialName\)\?tokenPrices\?\.adept:undefined/);
+});
+test("Vault purchasing charges the correct category price for every Normal and Adept tier",async()=>{
   const {db,sqlite}=database();
-  catalog(sqlite,[["Raid","lw"],["Raid (Adept)","lw","adept"],["Dungeon","goa"],["Vanguard","gm"],["Pinnacle","sieve"],["Daily","cos"],["Fish","fishing"],["Event","events"],["Destination","edz"],["Exotic","lw","exotic"]]);
-  sqlite.prepare("INSERT INTO player_currencies VALUES(?,?,?)").run(user,"Weapon Token",12);
-  for(const [name,source] of [["Daily","cos"],["Fish","fishing"],["Event","events"],["Destination","edz"],["Exotic","lw"],["Fake","lw"]]){
+  catalog(sqlite,[["Raid","lw"],["Raid (Timelost)","lw","adept"],["Vanguard","gm"],["Pinnacle","sieve"],["Destination","edz"],["Dungeon","goa"],["Daily","cos"],["Daily Two","sos"],["Daily Three","eow"],["Fish","fishing"],["Event","events"],["Exotic","lw","exotic"]]);
+  sqlite.prepare("INSERT INTO player_currencies VALUES(?,?,?)").run(user,"Weapon Token",48);
+  for(const [name,source] of [["Daily","cos"],["Daily Two","sos"],["Daily Three","eow"],["Fish","fishing"],["Event","events"],["Exotic","lw"],["Fake","lw"]]){
     assert.equal((await purchaseTokenWeapon(db,user,source,name)).status,400);
   }
-  for(const source of ["lw","goa","gm","sieve"])assert.equal(isTokenWeaponSource(source),true);
+  assert.equal(await weaponTokenBalance(db,user),48);
+  let balance=48;
+  for(const [name,source,normal,special,suffix] of [
+    ["Pinnacle","sieve",4,8,"Adept"],
+    ["Vanguard","gm",3,6,"Adept"],
+    ["Destination","edz",4,8,"Adept"],
+    ["Raid","lw",5,10,"Timelost"],
+  ]){
+    for(const [weapon,price] of [[name,normal],[name+" ("+suffix+")",special]]){
+      const result=await purchaseTokenWeapon(db,user,source,weapon);
+      balance-=price;
+      assert.deepEqual([result.success,result.cost,result.balance],[true,price,balance]);
+    }
+  }
+  assert.equal(await weaponTokenBalance(db,user),0);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM player_weapons WHERE user_id=?").get(user).n,8);
+  assert.equal((await purchaseTokenWeapon(db,user,"goa","Dungeon")).status,409);
+  assert.equal((await purchaseTokenWeapon(db,8,"lw","Raid")).status,409);
+  sqlite.close();
+});
+test("Vault category prices retain atomic duplicate and overspend protections",async()=>{
+  const {db,sqlite}=database();
+  catalog(sqlite,[["Raid","lw"],["Raid (Adept)","lw","adept"],["Dungeon","goa"],["Vanguard","gm"]]);
+  sqlite.prepare("INSERT INTO player_currencies VALUES(?,?,?)").run(user,"Weapon Token",23);
   const results=await Promise.all([purchaseTokenWeapon(db,user,"lw","Raid (Adept)"),purchaseTokenWeapon(db,user,"lw","Raid (Adept)")]);
   assert.equal(results.filter(r=>r.success).length,1);
-  assert.equal(await weaponTokenBalance(db,user),4);
-  const normal=await Promise.all([purchaseTokenWeapon(db,user,"goa","Dungeon"),purchaseTokenWeapon(db,user,"gm","Vanguard")]);
-  assert.equal(normal.filter(r=>r.success).length,1);
+  assert.equal(await weaponTokenBalance(db,user),13);
+  await purchaseTokenWeapon(db,user,"lw","Raid");
+  assert.equal(await weaponTokenBalance(db,user),8);
+  await purchaseTokenWeapon(db,user,"goa","Dungeon");
+  assert.equal(await weaponTokenBalance(db,user),3);
+  const normals=await Promise.all([purchaseTokenWeapon(db,user,"gm","Vanguard"),purchaseTokenWeapon(db,user,"gm","Vanguard")]);
+  assert.equal(normals.filter(r=>r.success).length,1);
   assert.equal(await weaponTokenBalance(db,user),0);
-  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM player_weapons WHERE user_id=?").get(user).n,2);
-  assert.equal((await purchaseTokenWeapon(db,8,"lw","Raid")).status,409);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM player_weapons WHERE user_id=?").get(user).n,4);
   sqlite.close();
 });
 test("Token Store exchanges exact upgrade material quantities and validates server-side offers",async()=>{
@@ -242,7 +284,7 @@ test("Token Store exchanges exact upgrade material quantities and validates serv
 test("Token Store and weapon purchases share the same atomic token balance",async()=>{
   const {db,sqlite}=database();
   catalog(sqlite,[["Raid","lw"]]);
-  sqlite.prepare("INSERT INTO player_currencies VALUES(?,?,?)").run(user,"Weapon Token",4);
+  sqlite.prepare("INSERT INTO player_currencies VALUES(?,?,?)").run(user,"Weapon Token",5);
   const results=await Promise.all([
     purchaseTokenWeapon(db,user,"lw","Raid"),
     exchangeTokenMaterial(db,user,"ascendant-alloy"),
@@ -250,8 +292,8 @@ test("Token Store and weapon purchases share the same atomic token balance",asyn
   ]);
   assert.equal(results.filter(r=>r.success).length,1);
   const success=results.find(r=>r.success);
-  assert.equal(await weaponTokenBalance(db,user),4-success.cost);
-  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM player_weapons WHERE user_id=?").get(user).n,success.cost===4?1:0);
+  assert.equal(await weaponTokenBalance(db,user),5-success.cost);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM player_weapons WHERE user_id=?").get(user).n,success.cost===5?1:0);
   assert.equal(sqlite.prepare("SELECT amount FROM player_upgrade_materials WHERE user_id=? AND material_name=?").get(user,"Ascendant Alloy")?.amount??0,success.cost===3?100:0);
   sqlite.close();
 });

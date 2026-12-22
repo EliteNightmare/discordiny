@@ -1,6 +1,5 @@
-import {weaponTokenBalance,purchaseTokenWeapon,isTokenWeaponSource,exchangeTokenMaterial} from "./game/weapon-tokens";
+import {weaponTokenBalance,purchaseTokenWeapon,tokenWeaponPrices,exchangeTokenMaterial} from "./game/weapon-tokens";
 import {cacheWeaponPool} from "./game/cache-weapons";
-import {WEAPON_TOKEN_COST} from "../shared/weapon-tokens";
 declare global {
   interface Env {
     DISCORD_CLIENT_SECRET: string;
@@ -3895,7 +3894,8 @@ app.get("/api/game/weapons", async (c) => {
     }
   }
 
-  const tokenPool=c.env.DISCORDINY_ENV==="beta"&&isTokenWeaponSource(source)
+  const tokenPrices=c.env.DISCORDINY_ENV==="beta"?tokenWeaponPrices(source):undefined;
+  const tokenPool=tokenPrices
     ? new Set(cacheWeaponPool(catalog.results).map(w=>w.name)):new Set<string>();
   const weapons = Array.from(catalogFamilies.values()).map(
     (weapon) => {
@@ -3926,7 +3926,7 @@ app.get("/api/game/weapons", async (c) => {
           weapon.variantSuffix,
 
         normal: {
-          tokenCost:tokenPool.has(normalName)?WEAPON_TOKEN_COST.normal:undefined,
+          tokenCost:tokenPool.has(normalName)?tokenPrices?.normal:undefined,
           owned: ownedMap.has(normalKey),
 
           masterwork:
@@ -3934,7 +3934,7 @@ app.get("/api/game/weapons", async (c) => {
         },
 
         adept: {
-          tokenCost:tokenPool.has(specialName)?WEAPON_TOKEN_COST.adept:undefined,
+          tokenCost:tokenPool.has(specialName)?tokenPrices?.adept:undefined,
           owned: ownedMap.has(specialKey),
 
           masterwork:

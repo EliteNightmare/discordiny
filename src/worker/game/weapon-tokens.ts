@@ -1,10 +1,27 @@
-import {WEAPON_TOKEN,WEAPON_TOKEN_COST,TOKEN_STORE_OFFERS,type TokenStoreReceipt} from "../../shared/weapon-tokens.ts";
-import {CACHE_KINDS} from "../../shared/pinnacle-caches.ts";
-import {cacheWeaponSources} from "./pinnacle-caches.ts";
+import {WEAPON_TOKEN,WEAPON_TOKEN_COST,TOKEN_STORE_OFFERS,type TokenStoreReceipt,type TokenWeaponCategory} from "../../shared/weapon-tokens.ts";
+import {VAULT_CATEGORIES} from "../../shared/vault-categories.ts";
 import {cacheWeaponPool,cacheOwnershipGuard,type CacheCatalogRow} from "./cache-weapons.ts";
 
-const eligibleSources=new Set(CACHE_KINDS.flatMap(cacheWeaponSources).filter(Boolean));
-export function isTokenWeaponSource(source:string){return eligibleSources.has(source);}
+// Use the very same category definitions as the Vault. Only explicitly
+// priced categories are eligible; Daily Showdowns are excluded within Pinnacle.
+const sourcePrices=new Map<string,typeof WEAPON_TOKEN_COST[TokenWeaponCategory]>();
+const excludedSources=new Set<string>();
+for(const category of VAULT_CATEGORIES){
+  const priced=Object.prototype.hasOwnProperty.call(WEAPON_TOKEN_COST,category.slug);
+  const prices=priced?WEAPON_TOKEN_COST[category.slug as TokenWeaponCategory]:undefined;
+  const activities=category.activities??[];
+  for(const activity of activities){
+    if(!prices||activity.group==="Daily Showdowns")excludedSources.add(activity.weaponSource);
+    else sourcePrices.set(activity.weaponSource,prices);
+  }
+  if(category.directSource){
+    if(prices)sourcePrices.set(category.directSource,prices);
+    else excludedSources.add(category.directSource);
+  }
+}
+for(const source of excludedSources)sourcePrices.delete(source);
+export function tokenWeaponPrices(source:string){return sourcePrices.get(source);}
+export function isTokenWeaponSource(source:string){return sourcePrices.has(source);}
 
 const initialized=new WeakSet<D1Database>();
 // A database-wide migration credits every previously earned, unredeemed
@@ -40,12 +57,13 @@ export async function weaponTokenBalance(db:D1Database,user:number) {
 }
 
 export async function purchaseTokenWeapon(db:D1Database,user:number,source:string,name:string) {
-  if(!isTokenWeaponSource(source))return {error:"This activity pool is not eligible for Weapon Tokens.",status:400} as const;
+  const prices=tokenWeaponPrices(source);
+  if(!prices)return {error:"This activity pool is not eligible for Weapon Tokens.",status:400} as const;
   await ensureWeaponTokenMigration(db);
   const catalog=await db.prepare("SELECT name,source,rarity FROM weapons WHERE source=? ORDER BY name").bind(source).all<CacheCatalogRow>();
   const weapon=cacheWeaponPool(catalog.results??[]).find(w=>w.name===name);
   if(!weapon)return {error:"This weapon is not available for Weapon Tokens.",status:400} as const;
-  const cost=WEAPON_TOKEN_COST[weapon.adept?"adept":"normal"],id=crypto.randomUUID();
+  const cost=prices[weapon.adept?"adept":"normal"],id=crypto.randomUUID();
   const ownership=cacheOwnershipGuard(user,[weapon]);
   const guard="EXISTS(SELECT 1 FROM weapon_token_purchases WHERE id=?)";
   const results=await db.batch([
