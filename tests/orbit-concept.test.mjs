@@ -51,29 +51,40 @@ test("orbit prototype route and data are owner-only, Beta-only and never cached"
   assert.deepEqual(counts(),{reads:1,assets:2});
 });
 
-test("orbit unlocks keep previous timers, start new timers at zero and cap independently",async()=>{
+test("orbit unlocks upgrade one shared timer and expand a single weapon pool",async()=>{
   const {request}=fixture();const data=await (await request("/api/dev/orbit-concept")).json();
+  assert.deepEqual(data.orbits.map(o=>[o.materialMultiplier,o.weaponRollsPerInterval]),[[1,1],[1.5,2],[2,3]]);
   let state=createOrbitPreview(data,1,16);
-  assert.deepEqual(state.hours,{inner:16,central:0,outer:0});
-  state=changeOrbitPreviewLevel(data,state,25);
-  assert.deepEqual(state.hours,{inner:16,central:0,outer:0});
-  state=advanceOrbitPreview(data,state,8);
-  assert.deepEqual(state.hours,{inner:24,central:8,outer:0});
-  assert.equal(state.sharedHours,24);
-  state=changeOrbitPreviewLevel(data,state,50);
+  assert.deepEqual(state,{level:1,elapsedHours:16});
+  const inner=summarizeOrbitPreview(data,state);
+  assert.equal(inner.destinations.length,4);assert.equal(inner.weaponRolls,2);assert.equal(inner.tokens,4);
+  assert.equal(inner.resources.Glimmer,166666);
+  assert.equal(inner.resources["Enhancement Prism"],undefined);
+  state=changeOrbitPreviewLevel(state,25);
+  assert.deepEqual(state,{level:25,elapsedHours:16});
+  const central=summarizeOrbitPreview(data,state);
+  assert.equal(central.destinations.length,7);assert.equal(central.weaponRolls,4);assert.equal(central.tokens,4);
+  assert.equal(central.resources.Glimmer,250000);
+  assert.equal(central.resources["Enhancement Prism"],750);
+  assert.equal(central.resources["Ascendant Alloy"],undefined);
+  assert.deepEqual(central.destinations.slice(0,4),inner.destinations);
+  state=changeOrbitPreviewLevel(state,50);
+  const outer=summarizeOrbitPreview(data,state);
+  assert.equal(outer.destinations.length,10);assert.equal(outer.weaponRolls,6);assert.equal(outer.tokens,4);
+  assert.deepEqual(outer.destinations.slice(0,7),central.destinations);
+  assert.equal(outer.resources.Glimmer,333333);
+  assert.equal(outer.resources.XP,100000);
   state=advanceOrbitPreview(data,state,4);
-  assert.deepEqual(state.hours,{inner:24,central:12,outer:4});
-  const summary=summarizeOrbitPreview(data,state);
-  assert.equal(summary.weaponRolls,4);
-  assert.equal(summary.tokens,6);
-  assert.equal(summary.byOrbit.find(o=>o.id==="outer").bonusChance,0.0625);
+  assert.equal(summarizeOrbitPreview(data,state).bonusChance,0.0625);
   state=advanceOrbitPreview(data,state,100);
   const full=summarizeOrbitPreview(data,state);
-  assert.deepEqual(state.hours,{inner:24,central:24,outer:24});
-  assert.equal(full.weaponRolls,9);assert.equal(full.tokens,6);assert.equal(full.resources.Glimmer,750000);
-  assert.equal(full.resources["Enhancement Core"],1000);
-  assert.equal(full.resources["Ascendant Alloy"],500);
-  assert.deepEqual(createOrbitPreview(data,state.level,0).hours,{inner:0,central:0,outer:0});
+  assert.deepEqual(state,{level:50,elapsedHours:24});
+  assert.equal(full.weaponRolls,9);assert.equal(full.tokens,6);assert.equal(full.resources.Glimmer,500000);
+  assert.equal(full.resources["Enhancement Core"],2000);
+  assert.equal(full.resources["Ascendant Alloy"],1000);
+  assert.equal(full.resources.XP,150000);
+  assert.deepEqual(createOrbitPreview(data,state.level,0),{level:50,elapsedHours:0});
+  assert.equal(summarizeOrbitPreview(data,createOrbitPreview(data,50,0)).weaponRolls,0);
 });
 
 test("Direct preview requests use Worker-first assets protection and the authenticated owner callback",()=>{
@@ -88,5 +99,8 @@ test("Direct preview requests use Worker-first assets protection and the authent
   const ui=read("src/react-app/pages/OrbitConcept.tsx");
   assert.match(ui,/fetch\("\/api\/dev\/orbit-concept"/);
   assert.doesNotMatch(ui,/api\/game\/explore\/claim/);
+  assert.match(ui,/<ExplorationCard data=\{data\} state=\{state\} onClaim=\{claim\}/);
+  assert.doesNotMatch(ui,/OrbitCard|orbit-card-grid|orbit-card-destinations/);
+  assert.match(ui,/orbit-preview-mobile/);
   assert.match(read("src/react-app/pages/Activities.tsx"),/data.canManageDestinyLinks && <button[^>]*onClick=\{\(\)=>window.location.assign\("\/activities\/orbits"\)\}/);
 });
