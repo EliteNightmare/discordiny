@@ -1,3 +1,4 @@
+import {WEAPON_TOKEN,WEEKLY_WEAPON_TOKENS} from "./weapon-tokens.ts";
 import { CACHE_DEFINITIONS, type CacheKind, type CacheObjectiveKey } from "./pinnacle-caches.ts";
 export const WEEK_MS=7*86400000;
 const RESET_ANCHOR=Date.UTC(1970,0,6,17);
@@ -5,8 +6,7 @@ export function weeklyCacheStart(now:number) {
   return RESET_ANCHOR+Math.floor((now-RESET_ANCHOR)/WEEK_MS)*WEEK_MS;
 }
 export const BETA_TRACKER_NOTICE="Beta: Destiny 2 tracker availability is not confirmed. Weekly caches may not be fully completable while tracking is unavailable.";
-export const WEEKLY_ADEPT_CHANCE=.25;
-export const WEEKLY_WEAPON_COUNT=3;
+export const WEEKLY_WEAPON_COUNT=2;
 export const WEEKLY_REWARD_MULTIPLIER=5;
 export type WeeklyObjectiveKey=CacheObjectiveKey|"daily_showdown";
 type WebsiteObjective={key:WeeklyObjectiveKey;label:string;required:number;count:"total"|"unique"};
@@ -35,12 +35,6 @@ export const WEEKLY_DEFINITIONS:Record<CacheKind,WeeklyDefinition>={
     {key:"crawl_secret",label:"Successful Crawl secrets",required:15,count:"total"},
   ],game:[{key:"pinnacle",categories:["infiltration","showdown","daily_showdown","crawl"],label:"Destiny 2 Pinnacle clears",required:7}]},
 };
-export const WEEKLY_BUNDLES={
-  armory:{label:"Armory Bundle",currencies:{"Armor Plating":30000,Synthweave:40000,"Spoils of Conquest":50000},upgrades:{}},
-  weapon:{label:"Weapon Bundle",currencies:{},upgrades:{"Enhancement Core":500,"Enhancement Prism":300,"Ascendant Shard":100,"Ascendant Alloy":150}},
-  currency:{label:"Currency Bundle",currencies:{Glimmer:250000,"Lumia Leaves":1000,"Pinnacle Cipher":150},upgrades:{}},
-} as const;
-export type WeeklyBundleKey=keyof typeof WEEKLY_BUNDLES;
 export type WeeklyWeapon={name:string;source:string;adept:boolean};
 export type WeeklyReward={rewards:Record<string,number>;xp:number;weapons:WeeklyWeapon[]};
 export type WeeklyChoice={mode:"adept"|"regular"|"bundle";weapons:WeeklyWeapon[];randomAvailable:boolean};
@@ -58,5 +52,5 @@ export type WeeklyPending={kind:CacheKind;weekStart:number;receipt:WeeklyReward;
 export type WeeklyStatus={weekStart:number;resetAt:number;trackerAvailable:boolean;caches:WeeklyProgress[];pending:WeeklyPending[]};
 export function weeklyRewardRanges(kind:CacheKind) {
   const d=CACHE_DEFINITIONS[kind];
-  return { "Lumia Leaves":[d.leaves*WEEKLY_REWARD_MULTIPLIER,d.leaves*WEEKLY_REWARD_MULTIPLIER], ...Object.fromEntries(Object.entries({...d.currencies,...d.upgrades,XP:d.xp}).map(([name,[min,max]])=>[name,[min*WEEKLY_REWARD_MULTIPLIER,max*WEEKLY_REWARD_MULTIPLIER]])) } as Record<string,[number,number]>;
+  return { [WEAPON_TOKEN]:[WEEKLY_WEAPON_TOKENS,WEEKLY_WEAPON_TOKENS], "Lumia Leaves":[d.leaves*WEEKLY_REWARD_MULTIPLIER,d.leaves*WEEKLY_REWARD_MULTIPLIER], ...Object.fromEntries(Object.entries({...d.currencies,...d.upgrades,XP:d.xp}).map(([name,[min,max]])=>[name,[min*WEEKLY_REWARD_MULTIPLIER,max*WEEKLY_REWARD_MULTIPLIER]])) } as Record<string,[number,number]>;
 }

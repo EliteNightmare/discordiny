@@ -1,3 +1,6 @@
+import {WEAPON_TOKEN_TOOLTIP} from "../../shared/weapon-tokens";
+import {getUiIcon} from "../lib/uiIcons";
+import DirectorTooltip from "../components/DirectorTooltip";
 import ArsenalIcon from "../components/arsenal/ArsenalIcon";
 import { findWeaponIcon, fallbackWeaponIconOnError } from "../lib/weaponIcons";
 import { useEffect, useRef, useState } from "react";
@@ -24,6 +27,7 @@ const shortName = (name: string) => SHORT_NAMES[name] ?? name;
 const isAdeptFavorite = (name: string) => /\((Adept|Timelost|Harrowed)\)\s*$/i.test(name);
 type VaultRecentWeapon = { name: string; source: string; masterwork: number; acquiredAt: string };
 type VaultOverview = {
+  weaponTokens?: number;
   recent: VaultRecentWeapon[];
   favorites: string[];
   favoriteWeapons: { name: string; source: string; masterwork?: number }[];
@@ -273,7 +277,7 @@ function Vault() {
           <ArsenalLayout left={null}
             right={null}>
             <div className="collections-page">
-              <div className="collections-topline"><div className="collections-title-group"><ArsenalIcon kind="weapon" className="collections-emblem"/><div><span className="vault-eyebrow">ARSENAL / COLLECTIONS</span><h1>WEAPON COLLECTIONS</h1><div className="collections-total-progress"><span><strong>{collectionTotals.owned}/{collectionTotals.possible}</strong> OBTAINED</span><span><strong>{collectionTotals.maxed}/{collectionTotals.possible}</strong> MASTERWORKED</span></div></div></div>{renderFavoriteSlots()}</div>
+              <div className="collections-topline"><div className="collections-title-group"><ArsenalIcon kind="weapon" className="collections-emblem"/><div><span className="vault-eyebrow">ARSENAL / COLLECTIONS</span><h1>WEAPON COLLECTIONS</h1><div className="collections-total-progress"><span><strong>{collectionTotals.owned}/{collectionTotals.possible}</strong> OBTAINED</span><span><strong>{collectionTotals.maxed}/{collectionTotals.possible}</strong> MASTERWORKED</span></div></div></div>{overview?.weaponTokens!==undefined&&<DirectorTooltip focusable content={WEAPON_TOKEN_TOOLTIP} className="vault-token-tooltip"><span className="vault-token-balance"><img src={getUiIcon("currencies/weapon-token.png")} alt=""/><span><strong>{overview.weaponTokens.toLocaleString()}</strong><small>WEAPON TOKENS</small></span></span></DirectorTooltip>}{renderFavoriteSlots()}</div>
               {renderRecentStrip()}
               <div className="collections-layout">
                 <nav className="collections-main-nav" aria-label="Collection categories">
@@ -323,7 +327,7 @@ function Vault() {
                     <div className="collections-grid-panel">
                       {selectedStats && selectedStats.total > 0 && <div className="collections-progress">{selectedStats.owned >= selectedStats.total ? `${selectedStats.maxed}/${selectedStats.total} MAXED` : `${selectedStats.owned}/${selectedStats.total} UNLOCKED`}</div>}
                       {hasCollection && (selectedActivity || category.directSource) ? <div key={`${category.slug}-${animationKey}`} className="collections-weapon-content">
-                        <WeaponVault embedded focusWeapon={focusWeapon} favorites={overview?.favorites ?? []} onToggleFavorite={toggleFavorite} selectedTier={tier} onTierChange={setTier} categorySlug={category.slug} activitySlug={selectedActivity?.slug} />
+                        <WeaponVault embedded tokenBalance={overview?.weaponTokens} onTokenPurchase={balance=>setOverview(old=>old?{...old,weaponTokens:balance}:old)} focusWeapon={focusWeapon} favorites={overview?.favorites ?? []} onToggleFavorite={toggleFavorite} selectedTier={tier} onTierChange={setTier} categorySlug={category.slug} activitySlug={selectedActivity?.slug} />
                       </div> : <div className="collections-empty">No weapon collections configured yet.</div>}
                     </div>
                   </div>

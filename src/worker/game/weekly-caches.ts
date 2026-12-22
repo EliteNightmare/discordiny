@@ -1,76 +1,16 @@
+import {WEAPON_TOKEN} from "../../shared/weapon-tokens.ts";
+import {readCacheCollection,rollCacheWeapons,cacheOwnershipGuard} from "./cache-weapons.ts";
+import {ensureWeaponTokenMigration} from "./weapon-tokens.ts";
 import {CACHE_KINDS, isCacheKind, type CacheKind} from "../../shared/pinnacle-caches.ts";
-import {WEEK_MS,WEEKLY_ADEPT_CHANCE,WEEKLY_BUNDLES,WEEKLY_DEFINITIONS,WEEKLY_WEAPON_COUNT,WEEKLY_REWARD_MULTIPLIER,weeklyCacheStart,weeklyRewardRanges,type WeeklyBundleKey,type WeeklyChoice,type WeeklyEligibleActivity,type WeeklyChoiceReceipt,type WeeklyProgress,type WeeklyPinnedProgress,type WeeklyReward,type WeeklyStatus,type WeeklyWeapon} from "../../shared/weekly-caches.ts";
+import {WEEK_MS,WEEKLY_DEFINITIONS,WEEKLY_WEAPON_COUNT,WEEKLY_REWARD_MULTIPLIER,weeklyCacheStart,weeklyRewardRanges,type WeeklyEligibleActivity,type WeeklyChoiceReceipt,type WeeklyProgress,type WeeklyPinnedProgress,type WeeklyReward,type WeeklyStatus,type WeeklyWeapon} from "../../shared/weekly-caches.ts";
 import {cacheWeaponSources,ensurePinnacleTables} from "./pinnacle-caches.ts";
-import {OWNED_NAME_SQL,sqliteNameKeys} from "./weapon-ownership.ts";
 import {readRuleCatalogue} from "./destiny-rules.ts";
 import {ACTIVITIES} from "./activities.ts";
 
-type CatalogRow={name:string;source:string;rarity:string|null};
 type ClaimRow={week_start:number;kind:string;receipt:string;choice_receipt:string|null};
-const suffix=/\s*\((Adept|Timelost|Harrowed)\)\s*$/i;
-const normalize=(name:string)=>name.trim().toLowerCase();
-type Family={name:string;source:string;special:string;hasNormal:boolean};
-// Match the Vault's normal/special family model, including named raid
-// variants and synthetic Adepts for catalogues containing only base rows.
-export function weeklyWeaponPool(rows:readonly CatalogRow[]):WeeklyWeapon[] {
-  const families=new Map<string,Family>();
-  for(const row of rows){
-    if(normalize(row.rarity??"")!=="legendary"||!row.name.trim()||!row.source.trim())continue;
-    const source=normalize(row.source), raw=row.name.trim(), match=raw.match(suffix);
-    // Retired Great Hunt inventory must not be reissued by the all-pools fallback.
-    if(source==="elivagar")continue;
-    const name=raw.replace(suffix,"").trim(), key=source+"\0"+normalize(name);
-    if(!name)continue;
-    const special=match?match[1][0].toUpperCase()+match[1].slice(1).toLowerCase():"Adept";
-    const family=families.get(key)??{name,source,special:"Adept",hasNormal:false};
-    if(!match){family.name=name;family.hasNormal=true;}
-    if(match&&(special!=="Adept"||family.special==="Adept"))family.special=special;
-    families.set(key,family);
-  }
-  return [...families.values()].flatMap(f=>[
-    {name:f.name,source:f.source,adept:false},
-    {name:f.name+" ("+f.special+")",source:f.source,adept:true},
-  ]);
-}
-export function availableWeeklyWeapons(pool:readonly WeeklyWeapon[],owned:readonly string[],kind?:CacheKind):WeeklyWeapon[] {
-  const sources=kind?new Set(cacheWeaponSources(kind)):null;
-  const seen=new Set(owned.map(normalize));
-  return pool.filter(w=>{
-    const key=normalize(w.name);
-    if((sources&&!sources.has(w.source))||seen.has(key))return false;
-    seen.add(key);return true;
-  });
-}
-export function rollWeeklyWeapons(pool:readonly WeeklyWeapon[],count:number,random=Math.random):WeeklyWeapon[] {
-  let remaining=[...pool];const selected:WeeklyWeapon[]=[];
-  for(let i=0;i<count&&remaining.length;i++){
-    const wantsAdept=random()<WEEKLY_ADEPT_CHANCE;
-    const preferred=remaining.filter(w=>w.adept===wantsAdept);
-    const eligible=preferred.length?preferred:remaining;
-    const weapon=eligible[Math.floor(random()*eligible.length)];
-    selected.push(weapon);remaining=remaining.filter(w=>normalize(w.name)!==normalize(weapon.name));
-  }
-  return selected;
-}
-const dailyShowdownSources=new Set<string>(Object.values(ACTIVITIES.daily.showdowns).map(a=>a.weapon_source));
-function availableGlobalFallback(pool:readonly WeeklyWeapon[],owned:readonly string[],kind:CacheKind) {
-  // For Pinnacle, Daily Showdown loot remains reserved even after its own
-  // collection is complete and the cross-category random option appears.
-  return availableWeeklyWeapons(kind==="pinnacle"?pool.filter(w=>!dailyShowdownSources.has(w.source)):pool,owned);
-}
-export function getWeeklyChoice(pool:readonly WeeklyWeapon[],owned:readonly string[],kind:CacheKind):WeeklyChoice {
-  const available=availableWeeklyWeapons(pool,owned,kind), adepts=available.filter(w=>w.adept);
-  if(adepts.length)return {mode:"adept",weapons:adepts,randomAvailable:false};
-  const normal=available.filter(w=>!w.adept);
-  if(normal.length)return {mode:"regular",weapons:normal,randomAvailable:false};
-  return {mode:"bundle",weapons:[],randomAvailable:availableGlobalFallback(pool,owned,kind).length>0};
-}
 async function ensureWeekly(db:D1Database) {
   await ensurePinnacleTables(db);
-  await db.prepare(`CREATE TABLE IF NOT EXISTS weekly_cache_claims (
-    user_id INTEGER NOT NULL,week_start INTEGER NOT NULL,kind TEXT NOT NULL,token TEXT NOT NULL UNIQUE,
-    receipt TEXT NOT NULL,choice_token TEXT UNIQUE,choice_receipt TEXT,
-    PRIMARY KEY(user_id,week_start,kind))`).run();
+  await ensureWeaponTokenMigration(db);
 }
 async function trackerAvailable(db:D1Database) {
   return !!await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='d2_tracker_payouts'").first();
@@ -117,13 +57,6 @@ function progressFromCounts(kind:CacheKind,weekStart:number,counts:Awaited<Retur
   const inGame=def.game.map(g=>({key:g.key,label:g.label,required:g.required,completed:Math.min(g.required,counts.game.filter(r=>g.categories.includes(r.category)).reduce((sum,r)=>sum+r.count,0)),eligibleActivities:counts.eligible.filter(a=>g.categories.includes(a.category))}));
   return {kind,weekStart,website,inGame,ready:website.every(r=>r.completed>=r.required)&&inGame.every(r=>r.completed>=r.required)};
 }
-async function readCollection(db:D1Database,user:number) {
-  const [catalog,owned]=await Promise.all([
-    db.prepare("SELECT name,source,rarity FROM weapons WHERE source IS NOT NULL AND source<>'' ORDER BY name").all<CatalogRow>(),
-    db.prepare("SELECT weapon_name FROM player_weapons WHERE user_id=?").bind(user).all<{weapon_name:string}>(),
-  ]);
-  return {pool:weeklyWeaponPool(catalog.results??[]),owned:(owned.results??[]).map(r=>r.weapon_name)};
-}
 function readReceipt(row:ClaimRow):WeeklyReward {return JSON.parse(row.receipt) as WeeklyReward;}
 export async function readWeeklyPinnedProgress(db:D1Database,user:number,kind:CacheKind,now=Date.now()):Promise<WeeklyPinnedProgress> {
   await ensureWeekly(db);
@@ -140,18 +73,15 @@ export async function readWeeklyStatus(db:D1Database,user:number,now=Date.now())
   const weekStart=weeklyCacheStart(now),hasTracker=await trackerAvailable(db);
   const [counts,claims]=await Promise.all([
     getWeekCounts(db,user,weekStart,hasTracker,true),
-    db.prepare("SELECT week_start,kind,receipt,choice_receipt FROM weekly_cache_claims WHERE user_id=? AND (week_start=? OR (week_start<? AND choice_token IS NULL)) ORDER BY week_start DESC")
-      .bind(user,weekStart,weekStart).all<ClaimRow>(),
+    db.prepare("SELECT week_start,kind,receipt,choice_receipt FROM weekly_cache_claims WHERE user_id=? AND week_start=?").bind(user,weekStart).all<ClaimRow>(),
   ]);
   const rows=(claims.results??[]).filter(r=>isCacheKind(r.kind));
-  const collection=rows.some(r=>!r.choice_receipt)?await readCollection(db,user):null;
-  const choiceFor=(kind:CacheKind)=>collection?getWeeklyChoice(collection.pool,collection.owned,kind):null;
   const caches:WeeklyProgress[]=CACHE_KINDS.map(kind=>{
-    const row=rows.find(r=>r.week_start===weekStart&&r.kind===kind);
+    const row=rows.find(r=>r.kind===kind);
     return {...progressFromCounts(kind,weekStart,counts),receipt:row?readReceipt(row):null,
-      choice:row&&!row.choice_receipt?choiceFor(kind):null,choiceReceipt:row?.choice_receipt?JSON.parse(row.choice_receipt) as WeeklyChoiceReceipt:null};
+      choice:null,choiceReceipt:row?.choice_receipt?JSON.parse(row.choice_receipt) as WeeklyChoiceReceipt:null};
   });
-  const pending=rows.filter(r=>r.week_start<weekStart&&!r.choice_receipt).map(r=>({kind:r.kind as CacheKind,weekStart:r.week_start,receipt:readReceipt(r),choice:choiceFor(r.kind as CacheKind)!}));
+  const pending:WeeklyStatus["pending"]=[];
   return {weekStart,resetAt:weekStart+WEEK_MS,trackerAvailable:hasTracker,caches,pending};
 }
 function progressGuard(user:number,weekStart:number,kind:CacheKind) {
@@ -166,11 +96,6 @@ function progressGuard(user:number,weekStart:number,kind:CacheKind) {
     conditions.push("(SELECT COUNT(DISTINCT instance) FROM d2_tracker_payouts WHERE user_id=? AND period>=? AND period<? AND category IN (SELECT value FROM json_each(?)))>=?");
   }
   return {sql:conditions.join(" AND "),params};
-}
-function ownershipGuard(user:number,weapons:readonly WeeklyWeapon[]) {
-  const keys=[...new Set(weapons.flatMap(w=>sqliteNameKeys(w.name)))];
-  return keys.length?{sql:" AND NOT EXISTS(SELECT 1 FROM player_weapons WHERE user_id=? AND "+OWNED_NAME_SQL+" IN (SELECT value FROM json_each(?)))",params:[user,JSON.stringify(keys)] as (number|string)[]}
-    :{sql:"",params:[]};
 }
 const upgrades=new Set(["Enhancement Core","Enhancement Prism","Ascendant Shard","Ascendant Alloy"]);
 function rewardWrites(db:D1Database,user:number,kind:CacheKind,guard:string,token:string,rewards:Record<string,number>,xp:number,weapons:WeeklyWeapon[]) {
@@ -192,50 +117,18 @@ export async function openWeeklyCache(db:D1Database,user:number,weekStart:number
   if(!await trackerAvailable(db))return null;
   const counts=await getWeekCounts(db,user,weekStart,true);
   if(!progressFromCounts(kind,weekStart,counts).ready)return null;
-  const {pool,owned}=await readCollection(db,user);
-  const weapons=rollWeeklyWeapons(availableWeeklyWeapons(pool,owned,kind),WEEKLY_WEAPON_COUNT);
+  const {weapons,bonusTokens}=rollCacheWeapons(await readCacheCollection(db,user,cacheWeaponSources(kind)),WEEKLY_WEAPON_COUNT);
   const rewards:Record<string,number>={};let xp=0;
   for(const [name,[min,max]] of Object.entries(weeklyRewardRanges(kind))){
     const amount=min+Math.floor(Math.random()*((max-min)/WEEKLY_REWARD_MULTIPLIER+1))*WEEKLY_REWARD_MULTIPLIER;
     if(name==="XP")xp=amount;else rewards[name]=amount;
   }
+  rewards[WEAPON_TOKEN]+=bonusTokens;
   const receipt:WeeklyReward={rewards,xp,weapons},token=crypto.randomUUID();
-  const progress=progressGuard(user,weekStart,kind),ownership=ownershipGuard(user,weapons);
-  const claim=db.prepare("INSERT OR IGNORE INTO weekly_cache_claims(user_id,week_start,kind,token,receipt) SELECT ?,?,?,?,? WHERE "+progress.sql+ownership.sql)
-    .bind(user,weekStart,kind,token,JSON.stringify(receipt),...progress.params,...ownership.params);
+  const progress=progressGuard(user,weekStart,kind),ownership=cacheOwnershipGuard(user,weapons);
+  const claim=db.prepare("INSERT OR IGNORE INTO weekly_cache_claims(user_id,week_start,kind,token,receipt,choice_token) SELECT ?,?,?,?,?,? WHERE "+progress.sql+ownership.sql)
+    .bind(user,weekStart,kind,token,JSON.stringify(receipt),"weapon-token-cache:"+token,...progress.params,...ownership.params);
   const guard="EXISTS(SELECT 1 FROM weekly_cache_claims WHERE token=?)";
   const results=await db.batch([claim,...rewardWrites(db,user,kind,guard,token,rewards,xp,weapons)]);
-  return results[0].meta.changes?receipt:null;
-}
-export type WeeklySelection={type:"weapon";name:string}|{type:"bundle";bundle:WeeklyBundleKey}|{type:"random"};
-export function isWeeklySelection(value:unknown):value is WeeklySelection {
-  if(!value||typeof value!=="object")return false;
-  const b=value as Record<string,unknown>;
-  return b.type==="weapon"&&typeof b.name==="string"&&b.name.length>0&&b.name.length<=300||
-    b.type==="bundle"&&typeof b.bundle==="string"&&Object.prototype.hasOwnProperty.call(WEEKLY_BUNDLES,b.bundle)||
-    b.type==="random";
-}
-export async function chooseWeeklyReward(db:D1Database,user:number,weekStart:number,kind:CacheKind,selection:WeeklySelection):Promise<WeeklyChoiceReceipt|null> {
-  await ensureWeekly(db);
-  if(!await db.prepare("SELECT 1 FROM weekly_cache_claims WHERE user_id=? AND week_start=? AND kind=? AND choice_token IS NULL").bind(user,weekStart,kind).first())return null;
-  const {pool,owned}=await readCollection(db,user),choice=getWeeklyChoice(pool,owned,kind);
-  let receipt:WeeklyChoiceReceipt;
-  if(selection.type==="weapon"&&choice.mode!=="bundle"){
-    const weapon=choice.weapons.find(w=>w.name===selection.name);
-    if(!weapon)return null;
-    receipt={label:weapon.name,rewards:{},weapons:[weapon]};
-  }else if(selection.type==="bundle"&&choice.mode==="bundle"){
-    const bundle=WEEKLY_BUNDLES[selection.bundle];
-    receipt={label:bundle.label,rewards:{...bundle.currencies,...bundle.upgrades},weapons:[]};
-  }else if(selection.type==="random"&&choice.mode==="bundle"&&choice.randomAvailable){
-    const weapons=rollWeeklyWeapons(availableGlobalFallback(pool,owned,kind),1);
-    if(!weapons.length)return null;
-    receipt={label:"Random weapon",rewards:{},weapons};
-  }else return null;
-  const token=crypto.randomUUID(),ownership=ownershipGuard(user,receipt.weapons);
-  const claim=db.prepare("UPDATE weekly_cache_claims SET choice_token=?,choice_receipt=? WHERE user_id=? AND week_start=? AND kind=? AND choice_token IS NULL"+ownership.sql)
-    .bind(token,JSON.stringify(receipt),user,weekStart,kind,...ownership.params);
-  const guard="EXISTS(SELECT 1 FROM weekly_cache_claims WHERE choice_token=?)";
-  const results=await db.batch([claim,...rewardWrites(db,user,kind,guard,token,receipt.rewards,0,receipt.weapons)]);
   return results[0].meta.changes?receipt:null;
 }

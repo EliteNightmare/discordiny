@@ -100,9 +100,9 @@ test("only verified website success branches write progress alongside their acti
   assert.equal(worker.match(/appendCacheClear\(c.env.DB/g)?.length,4);
   const endgame=readFileSync(new URL("../src/worker/game/endgame-live.ts",import.meta.url),"utf8");
   assert.match(endgame,/if\(result.fullClear\)await appendCacheClear\(db,writes,user/);
-  assert.match(worker,/claimPinnacleCache\(db,user,day,kind,featured\)/);
+  assert.match(worker,/claimPinnacleCache\(db,user,day,kind\)/);
   const claims=readFileSync(new URL("../src/worker/game/pinnacle-caches.ts",import.meta.url),"utf8");
-  assert.match(claims,/cacheClaimInsert\(db,user,day,kind,token\)/);
+  assert.match(claims,/cacheClaimInsert\(db,user,day,kind,token,cacheOwnershipGuard/);
   assert.match(claims,/player_upgrade_materials\(user_id,material_name,amount\) SELECT \?,\?,\? WHERE "\+guard/);
 });
 
@@ -126,7 +126,7 @@ async function completeVanguard(db,d=day) {
   for(const [objective,n] of [["solo_ops",3],["fireteam_ops",7],["arena_ops",3]])for(const id of ids(ACTIVITIES[objective],n))await clear(db,objective,id,d);
 }
 const checks=(amount,[min,max])=>assert.ok(amount>=min&&amount<=max,`${amount} within [${min},${max}]`);
-test("Pinnacle awards two distinct unowned regular-pinnacle weapons, plating and synthweave in one claim",async()=>{
+test("Pinnacle awards one unowned regular-pinnacle weapon, plating and synthweave in one claim",async()=>{
   const {db,sqlite}=database();setupRewards(sqlite);
   const candidates=[["Infiltration A","bgs","legendary"],["Crawl B","coil","legendary"],["Showdown C","seraph","legendary"]];
   const excluded=[["Daily Crown","cos","legendary"],["Daily Spire","sos","legendary"],["Daily Eater","eow","legendary"],["Crawl (Adept)","coil","legendary"],["Crawl exotic","nether","exotic"],["Already Owned","lucent","legendary"],["Vanguard","gm","legendary"]];
@@ -135,32 +135,34 @@ test("Pinnacle awards two distinct unowned regular-pinnacle weapons, plating and
   assert.equal(await claimPinnacleCache(db,user,day,"pinnacle"),null);
   await completePinnacle(db);
   const result=await claimPinnacleCache(db,user,day,"pinnacle");
-  assert.equal(result.weapons.length,2);
-  assert.equal(new Set(result.weapons).size,2);
-  for(const name of result.weapons)assert.ok(candidates.some(row=>row[0]===name));
+  assert.equal(result.weapons.length,1);
+  assert.equal(new Set(result.weapons).size,1);
+  for(const name of result.weapons)assert.ok([...candidates,["Already Owned","lucent"]].some(row=>row[0]===name.replace(/ \(Adept\)$/,"")));
   assert.equal(result.leaves,350);
   checks(result.materials["Armor Plating"],[6000,9000]);
   checks(result.materials.Synthweave,[8000,12000]);
   checks(result.xp,[75000,100000]);
-  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM player_weapons WHERE user_id=?").get(user).n,3);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM player_weapons WHERE user_id=?").get(user).n,2);
   assert.deepEqual(sqlite.prepare("SELECT weapon_name FROM global_activity_feed WHERE activity_type='pinnacle_cache' ORDER BY weapon_name").all().map(row=>row.weapon_name),result.weapons);
   assert.equal(sqlite.prepare("SELECT exp FROM player_profiles WHERE user_id=?").get(user).exp,result.xp);
   assert.equal(await claimPinnacleCache(db,user,day,"pinnacle"),null);
-  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM global_activity_feed").get().n,2);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM global_activity_feed").get().n,1);
   await completePinnacle(db,day+1);
   const next=await claimPinnacleCache(db,user,day+1,"pinnacle");
   assert.equal(next.weapons.length,1);
   assert.ok(!result.weapons.includes(next.weapons[0]));
-  assert.equal(next.leaves,525);
-  assert.equal(sqlite.prepare("SELECT amount FROM player_currencies WHERE user_id=? AND currency_name='Lumia Leaves'").get(user).amount,875);
+  assert.equal(next.leaves,350);
+  assert.equal(next.materials["Weapon Token"],3);
+  assert.equal(sqlite.prepare("SELECT amount FROM player_currencies WHERE user_id=? AND currency_name='Lumia Leaves'").get(user).amount,700);
   sqlite.close();
 });
-test("Vanguard grants normal rewards while catalog is empty, then automatically grants two weapons when added",async()=>{
+test("Vanguard grants normal rewards while catalog is empty, then automatically grants one weapon when added",async()=>{
   const {db,sqlite}=database();setupRewards(sqlite);
   await completeVanguard(db);
   const empty=await claimPinnacleCache(db,user,day,"vanguard");
   assert.deepEqual(empty.weapons,[]);
-  assert.equal(empty.leaves,1000);
+  assert.equal(empty.leaves,500);
+  assert.equal(empty.materials["Weapon Token"],6);
   for(const [name,range] of Object.entries(CACHE_DEFINITIONS.vanguard.upgrades)){
     checks(empty.materials[name],range);
     assert.equal(sqlite.prepare("SELECT amount FROM player_upgrade_materials WHERE user_id=? AND material_name=?").get(user,name).amount,empty.materials[name]);
@@ -169,20 +171,21 @@ test("Vanguard grants normal rewards while catalog is empty, then automatically 
   await completeVanguard(db,day+1);
   for(const row of [["Solo","strike","legendary"],["Fireteam","nf","legendary"],["Arena","gm","legendary"],["Pinnacle","coil","legendary"]])sqlite.prepare("INSERT INTO weapons VALUES(?,?,?)").run(...row);
   const filled=await claimPinnacleCache(db,user,day+1,"vanguard");
-  assert.equal(filled.weapons.length,2);
-  assert.equal(new Set(filled.weapons).size,2);
+  assert.equal(filled.weapons.length,1);
+  assert.equal(filled.materials["Weapon Token"],3);
+  assert.equal(new Set(filled.weapons).size,1);
   assert.ok(!filled.weapons.includes("Pinnacle"));
   assert.equal(filled.leaves,500);
-  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM global_activity_feed WHERE activity_type='vanguard_cache'").get().n,2);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM global_activity_feed WHERE activity_type='vanguard_cache'").get().n,1);
   sqlite.close();
 });
-test("Dungeon cache adds XP and keeps one featured legendary weapon and its currency payouts",async()=>{
+test("Dungeon cache adds XP and selects one weapon from the full dungeon pool and its currency payouts",async()=>{
   const {db,sqlite}=database();setupRewards(sqlite);
   for(const id of ids(ACTIVITIES.dungeons,3))await clear(db,"dungeon",id);
   for(const row of [["Featured","goa","legendary"],["Not featured","wr","legendary"]])sqlite.prepare("INSERT INTO weapons VALUES(?,?,?)").run(...row);
-  const result=await claimPinnacleCache(db,user,day,"dungeon",["goa"]);
-  assert.deepEqual(result.weapons,["Featured"]);
-  assert.equal(result.weapon,"Featured");
+  const result=await claimPinnacleCache(db,user,day,"dungeon");
+  assert.equal(result.weapons.length,1);
+  assert.ok(["Featured","Not featured"].includes(result.weapon.replace(/ \(Adept\)$/,"")));
   checks(result.xp,[80000,120000]);
   assert.equal(sqlite.prepare("SELECT exp FROM player_profiles WHERE user_id=?").get(user).exp,result.xp);
   checks(result.materials["Armor Plating"],[12000,18000]);
@@ -190,13 +193,13 @@ test("Dungeon cache adds XP and keeps one featured legendary weapon and its curr
   assert.ok(cacheRewardNames("dungeon").includes("XP"));
   sqlite.close();
 });
-test("Director previews two weapon slots and reveals every awarded weapon",()=>{
+test("Director previews one weapon and three tokens and reveals every awarded weapon",()=>{
   const director=readFileSync(new URL("../src/react-app/pages/Activities.tsx",import.meta.url),"utf8");
   assert.match(director,/cache-weapon-count/);
   assert.match(director,/cacheReveal\.weapons\.map/);
   assert.match(director,/result\.weapons\?\?/);
-  assert.equal(CACHE_DEFINITIONS.pinnacle.weaponCount,2);
-  assert.equal(CACHE_DEFINITIONS.vanguard.weaponCount,2);
+  assert.equal(CACHE_DEFINITIONS.pinnacle.weaponCount,1);
+  assert.equal(CACHE_DEFINITIONS.vanguard.weaponCount,1);
   assert.equal(CACHE_DEFINITIONS.raid.weaponCount,1);
   assert.equal(CACHE_DEFINITIONS.dungeon.weaponCount,1);
 });

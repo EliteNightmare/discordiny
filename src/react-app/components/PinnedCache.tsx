@@ -25,8 +25,8 @@ export function pinnedDailyProgress(caches:CacheProgress[],pin:Extract<CachePin,
   return available.find(c=>c.day===pin.day)??available[0];
 }
 export function toPinnedWeekly(cache:WeeklyProgress):WeeklyPinnedProgress{
-  const {kind,weekStart,website,inGame,ready,receipt,choiceReceipt}=cache;
-  return {kind,weekStart,website,inGame,ready,opened:!!receipt,choiceRedeemed:!!choiceReceipt};
+  const {kind,weekStart,website,inGame,ready,receipt}=cache;
+  return {kind,weekStart,website,inGame,ready,opened:!!receipt,choiceRedeemed:!!receipt};
 }
 function PinIcon(){return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M16 9V4l1-1H7l1 1v5c0 1-3 2-3 4v1h14v-1c0-2-3-3-3-4z"/><path d="M12 14v7"/></svg>;}
 export function CachePinButton({active,onClick,label}:{active:boolean;onClick:()=>void;label:string}){
@@ -40,7 +40,7 @@ function Objective({label,completed,required,names,eligibleNames}:{label:string;
 }
 export default function PinnedCache({pin,daily,weekly,error,onOpen,onUnpin}:{pin:CachePin;daily?:CacheProgress;weekly?:WeeklyPinnedProgress;error:string;onOpen:()=>void;onUnpin:()=>void}){
   const isWeekly=pin.period==="weekly",name=isWeekly?WEEKLY_DEFINITIONS[pin.kind].name:CACHE_DEFINITIONS[pin.kind].name;
-  const status=isWeekly?weekly?.opened?(weekly.choiceRedeemed?"REDEEMED":"SELECTION AVAILABLE"):weekly?.ready?"READY TO OPEN":weekly?"IN PROGRESS":"LOADING…":daily?.claimed?"REDEEMED":daily?.ready?"READY TO OPEN":daily?"IN PROGRESS":"LOADING…";
+  const status=isWeekly?weekly?.opened?"OPENED":weekly?.ready?"READY TO OPEN":weekly?"IN PROGRESS":"LOADING…":daily?.claimed?"REDEEMED":daily?.ready?"READY TO OPEN":daily?"IN PROGRESS":"LOADING…";
   return <section className={`director-pinned-cache cache-${pin.kind}`} aria-label="Pinned cache objectives">
     <div className="pinned-cache-header"><img src={`/api/game/cache/icon?kind=${pin.kind}${isWeekly?"&weekly=1":""}`} alt=""/><div><h2>{name}</h2><small>{status}</small></div><CachePinButton active onClick={onUnpin} label={name}/></div>
     {!isWeekly&&daily&&daily.objectives.map(o=><Objective key={o.key} label={o.label} completed={Math.min(o.required,o.completed.length)} required={o.required} names={o.completed.map(a=>a.name)}/>)}

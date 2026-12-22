@@ -1,3 +1,5 @@
+import {WEAPON_TOKEN,DAILY_WEAPON_TOKENS} from "../../shared/weapon-tokens.ts";
+import {readCacheCollection,rollCacheWeapons,cacheOwnershipGuard} from "./cache-weapons.ts";
 import { CACHE_DEFINITIONS, CACHE_KINDS, isCacheKind, type CacheKind, type CacheObjectiveKey, type CacheProgress } from "../../shared/pinnacle-caches.ts";
 import { ACTIVITIES } from "./activities.ts";
 import { weeklyCacheStart, type WeeklyObjectiveKey } from "../../shared/weekly-caches.ts";
@@ -123,57 +125,43 @@ export async function getPinnacleProgress(db:D1Database,user:number,day:number) 
   return buildCacheProgress(rows.results??[],day);
 }
 // Check each objective inside the same atomic batch as the claim and rewards.
-export function cacheClaimInsert(db:D1Database,user:number,day:number,kind:CacheKind,token:string) {
+export function cacheClaimInsert(db:D1Database,user:number,day:number,kind:CacheKind,token:string,ownership={sql:"",params:[] as (string|number)[]}) {
   const values:(string|number)[]=[user,day,kind,token];
   const conditions=CACHE_DEFINITIONS[kind].objectives.map(o=>{
     const ids=Object.keys(pools[o.key]).map(id=>storageId(o.key,id));
     values.push(user,day,kind,...ids,o.required);
     return "(SELECT COUNT(*) FROM pinnacle_clears_reset1 WHERE user_id=? AND day=? AND kind=? AND activity_id IN ("+ids.map(()=>"?").join(",")+"))>=?";
   });
-  return db.prepare("INSERT OR IGNORE INTO pinnacle_claims_reset1(user_id,day,kind,token) SELECT ?,?,?,? WHERE "+conditions.join(" AND ")).bind(...values);
+  return db.prepare("INSERT OR IGNORE INTO pinnacle_claims_reset1(user_id,day,kind,token) SELECT ?,?,?,? WHERE "+conditions.join(" AND ")+ownership.sql).bind(...values,...ownership.params);
 }
 
-// Both weapon selection and payouts take place inside the guarded D1 batch.
-// A small claim-scoped ledger prevents concurrent claims from choosing the
-// same unowned weapon, and allows the feed and fallback leaves to reflect
-// the actual selected weapons rather than an earlier catalogue snapshot.
-export async function claimPinnacleCache(db:D1Database,user:number,day:number,kind:CacheKind,featuredSources:readonly string[] = []) {
+// Claim, ownership guard and all grants are atomic in D1.
+export async function claimPinnacleCache(db:D1Database,user:number,day:number,kind:CacheKind) {
   await ensurePinnacleTables(db);
   const def=CACHE_DEFINITIONS[kind];
-  const sources=cacheWeaponSources(kind);
+  const {weapons,bonusTokens}=rollCacheWeapons(await readCacheCollection(db,user,cacheWeaponSources(kind)),def.weaponCount);
   const token=crypto.randomUUID();
   const guard="EXISTS(SELECT 1 FROM pinnacle_claims_reset1 WHERE user_id=? AND day=? AND kind=? AND token=?)";
   const args=[user,day,kind,token] as const;
-  const featuredOrder=featuredSources.length
-    ? "MAX(CASE WHEN source IN ("+featuredSources.map(()=>"?").join(",")+") THEN 1 ELSE 0 END) DESC,"
-    : "";
-  const writes=[
-    cacheClaimInsert(db,user,day,kind,token),
-    db.prepare("CREATE TABLE IF NOT EXISTS pinnacle_cache_weapons_reset1 (token TEXT NOT NULL, weapon_name TEXT NOT NULL, PRIMARY KEY(token,weapon_name))"),
-    db.prepare("INSERT INTO pinnacle_cache_weapons_reset1(token,weapon_name) SELECT ?,name FROM weapons WHERE source IN ("+sources.map(()=>"?").join(",")+") AND LOWER(TRIM(COALESCE(rarity,'')))='legendary' AND LOWER(name) NOT LIKE '%(adept)' AND NOT EXISTS (SELECT 1 FROM player_weapons p WHERE p.user_id=? AND p.weapon_name=weapons.name) AND "+guard+" GROUP BY name ORDER BY "+featuredOrder+" RANDOM() LIMIT ?").bind(token,...sources,user,...args,...featuredSources,def.weaponCount),
-    db.prepare("INSERT INTO player_weapons(user_id,weapon_name,masterwork) SELECT ?,weapon_name,0 FROM pinnacle_cache_weapons_reset1 WHERE token=? AND "+guard).bind(user,token,...args),
-    db.prepare("INSERT INTO global_activity_feed(user_id,activity_name,activity_type,result,weapon_name,weapon_adept) SELECT ?,?,?,'DROP',weapon_name,0 FROM pinnacle_cache_weapons_reset1 WHERE token=? AND "+guard).bind(user,def.name,kind+"_cache",token,...args),
-    // Each missing weapon slot converts its share of the base leaves into
-    // bonus leaves. Zero available weapons preserves the original 2x fallback.
-    db.prepare("INSERT INTO player_currencies(user_id,currency_name,amount) SELECT ?,'Lumia Leaves',? + (? * (? - (SELECT COUNT(*) FROM pinnacle_cache_weapons_reset1 WHERE token=?)) / ?) WHERE "+guard+" ON CONFLICT(user_id,currency_name) DO UPDATE SET amount=amount+excluded.amount").bind(user,def.leaves,def.leaves,def.weaponCount,token,def.weaponCount,...args),
-  ];
+  const writes=[cacheClaimInsert(db,user,day,kind,token,cacheOwnershipGuard(user,weapons))];
+  for(const w of weapons){
+    writes.push(db.prepare("INSERT INTO player_weapons(user_id,weapon_name,masterwork) SELECT ?,?,0 WHERE "+guard).bind(user,w.name,...args));
+    writes.push(db.prepare("INSERT INTO global_activity_feed(user_id,activity_name,activity_type,result,weapon_name,weapon_adept) SELECT ?,?,?,'DROP',?,? WHERE "+guard).bind(user,def.name,kind+"_cache",w.name,w.adept?1:0,...args));
+  }
   const roll=(min:number,max:number)=>min+Math.floor(Math.random()*(max-min+1));
-  const materials:Record<string,number>={};
+  const materials:Record<string,number>={[WEAPON_TOKEN]:DAILY_WEAPON_TOKENS+bonusTokens};
   const xp=roll(...def.xp);
-  for(const [name,range] of Object.entries(def.currencies)) {
-    const amount=materials[name]=roll(...range);
+  for(const [name,range] of Object.entries(def.currencies))materials[name]=roll(...range);
+  for(const [name,amount] of Object.entries({...materials,"Lumia Leaves":def.leaves})){
     writes.push(db.prepare("INSERT INTO player_currencies(user_id,currency_name,amount) SELECT ?,?,? WHERE "+guard+" ON CONFLICT(user_id,currency_name) DO UPDATE SET amount=amount+excluded.amount").bind(user,name,amount,...args));
   }
   for(const [name,range] of Object.entries(def.upgrades)) {
     const amount=materials[name]=roll(...range);
     writes.push(db.prepare("INSERT INTO player_upgrade_materials(user_id,material_name,amount) SELECT ?,?,? WHERE "+guard+" ON CONFLICT(user_id,material_name) DO UPDATE SET amount=amount+excluded.amount").bind(user,name,amount,...args));
   }
-  if(xp>0) writes.push(db.prepare("UPDATE player_profiles SET exp=exp+? WHERE user_id=? AND "+guard).bind(xp,user,...args));
-  // Read the actual granted weapons before leaving the transaction.
-  writes.push(db.prepare("SELECT weapon_name FROM pinnacle_cache_weapons_reset1 WHERE token=? ORDER BY weapon_name").bind(token));
-  const results=await db.batch<{weapon_name:string}>(writes);
-  if(!results[0].meta.changes) return null;
-  const weapons=(results[results.length-1].results??[]).map(row=>row.weapon_name);
-  const leaves=def.leaves+Math.floor(def.leaves*(def.weaponCount-weapons.length)/def.weaponCount);
-  return {success:true,leaves,weapons,weapon:weapons[0]??null,materials,xp};
+  if(xp>0)writes.push(db.prepare("UPDATE player_profiles SET exp=exp+? WHERE user_id=? AND "+guard).bind(xp,user,...args));
+  const results=await db.batch(writes);
+  if(!results[0].meta.changes)return null;
+  const names=weapons.map(w=>w.name);
+  return {success:true,leaves:def.leaves,weapons:names,weapon:names[0]??null,materials,xp,bonusTokens};
 }

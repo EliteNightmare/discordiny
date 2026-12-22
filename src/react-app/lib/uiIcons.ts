@@ -3,7 +3,7 @@
 export const UI_ICON_BASE = "https://assets.discordiny.com/icons/";
 export const UI_ICON_KEYS = [
   "currencies/armor-plating.png", "currencies/glimmer.png", "currencies/lumia-leaves.png",
-  "currencies/pinnacle-cipher.png", "currencies/spoils-of-conquest.png", "currencies/synthweave.png",
+  "currencies/pinnacle-cipher.png", "currencies/spoils-of-conquest.png", "currencies/synthweave.png", "currencies/weapon-token.png",
   "progression/level.png", "progression/power.png", "progression/xp.png",
   "upgrade-materials/ascendant-alloy.png", "upgrade-materials/ascendant-shard.png",
   "upgrade-materials/enhancement-core.png", "upgrade-materials/enhancement-prism.png",

@@ -6,7 +6,7 @@ import {dailyResetIndex,dailyResetStartSeconds,secondsUntilDailyReset} from "../
 import {getPinnacleProgress} from "../src/worker/game/pinnacle-caches.ts";
 import {ACTIVITIES} from "../src/worker/game/activities.ts";
 import {appendCacheClear,cacheWeaponSources} from "../src/worker/game/pinnacle-caches.ts";
-import {weeklyCacheStart,WEEK_MS,WEEKLY_DEFINITIONS,WEEKLY_BUNDLES,weeklyRewardRanges} from "../src/shared/weekly-caches.ts";
+import {weeklyCacheStart,WEEK_MS,WEEKLY_DEFINITIONS,weeklyRewardRanges} from "../src/shared/weekly-caches.ts";
 import {CACHE_DEFINITIONS,CACHE_KINDS,cacheKindFromFeedType,cacheFeedIsWeekly} from "../src/shared/pinnacle-caches.ts";
 import {registerHooks} from "node:module";
 const hook=registerHooks({resolve(specifier,context,next){
@@ -14,7 +14,9 @@ const hook=registerHooks({resolve(specifier,context,next){
   return next(specifier,context);
 }});
 const {ensureRules}=await import("../src/worker/game/destiny-rules.ts");
-const {availableWeeklyWeapons,chooseWeeklyReward,getWeeklyChoice,isWeeklySelection,openWeeklyCache,readWeeklyStatus,readWeeklyPinnedProgress,rollWeeklyWeapons,weeklyWeaponPool}=await import("../src/worker/game/weekly-caches.ts");
+const {openWeeklyCache,readWeeklyStatus,readWeeklyPinnedProgress}=await import("../src/worker/game/weekly-caches.ts");
+const {cacheWeaponPool,rollCacheWeapons}=await import("../src/worker/game/cache-weapons.ts");
+const {purchaseTokenWeapon,weaponTokenBalance,isTokenWeaponSource}=await import("../src/worker/game/weapon-tokens.ts");
 hook.deregister();
 
 function database(tracker=true) {
@@ -170,71 +172,73 @@ test("successful daily Showdowns count for weekly Pinnacle requirements and not 
   assert.equal(get(await readWeeklyStatus(db,user,now),"pinnacle").inGame[0].completed,7);
   sqlite.close();
 });
-test("catalogue family and 25% Adept selection: exact named variants; distinct rolls; whole pool not featured",()=>{
-  const rows=[{name:"Raid A",source:"lw",rarity:"legendary"},{name:"Raid B",source:"vog",rarity:"legendary"},{name:"Raid B (Timelost)",source:"vog",rarity:"legendary"},{name:"Raid C",source:"dsc",rarity:"legendary"},{name:"Pinnacle A",source:"bgs",rarity:"legendary"},{name:"Daily",source:"cos",rarity:"legendary"}];
-  const pool=weeklyWeaponPool(rows);
-  const raid=availableWeeklyWeapons(pool,[],"raid");
-  assert.equal(raid.length,6);
-  assert.ok(raid.some(w=>w.name==="Raid B (Timelost)"&&w.adept));
-  assert.ok(!raid.some(w=>w.name==="Raid B (Adept)"));
-  assert.equal(rollWeeklyWeapons(raid,1,()=>.249)[0].adept,true);
-  assert.equal(rollWeeklyWeapons(raid,1,()=>.25)[0].adept,false);
-  assert.equal(new Set(rollWeeklyWeapons(raid,3,()=>.05).map(w=>w.name)).size,3);
-  assert.deepEqual(availableWeeklyWeapons(pool,[],"pinnacle").map(w=>w.source),["bgs","bgs"]);
-  assert.equal(getWeeklyChoice(pool,[],"raid").mode,"adept");
-  assert.equal(getWeeklyChoice(pool,raid.filter(w=>w.adept).map(w=>w.name),"raid").mode,"regular");
-  assert.equal(getWeeklyChoice(pool,raid.map(w=>w.name),"raid").mode,"bundle");
-  assert.ok(cacheWeaponSources("raid").includes("dsc")&&cacheWeaponSources("raid").includes("lw"));
-  const dailyOnly=pool.filter(w=>w.source==="cos");
-  assert.equal(getWeeklyChoice(dailyOnly,[],"pinnacle").randomAvailable,false);
-  assert.equal(getWeeklyChoice(dailyOnly,[],"raid").randomAvailable,true);
+test("cache rolls honor 20% and 30% thresholds, named variants, no duplicates, and per-roll fallback",()=>{
+  const pool=cacheWeaponPool([
+    {name:"Raid A",source:"lw",rarity:"legendary"},
+    {name:"Raid B",source:"vog",rarity:"legendary"},
+    {name:"Raid B (Timelost)",source:"vog",rarity:"adept"},
+    {name:"Exotic",source:"lw",rarity:"exotic"}]);
+  assert.equal(pool.length,4);
+  assert.ok(pool.some(w=>w.name==="Raid B (Timelost)"&&w.adept));
+  assert.equal(rollCacheWeapons(pool,1,()=>.199).weapons[0].adept,true);
+  assert.equal(rollCacheWeapons(pool,1,()=>.20).weapons[0].adept,false);
+  const adepts=pool.filter(w=>w.adept);
+  assert.equal(rollCacheWeapons(adepts,1,()=>.299).weapons[0].adept,true);
+  assert.deepEqual(rollCacheWeapons(adepts,2,()=>.30),{weapons:[],bonusTokens:6});
+  assert.deepEqual(rollCacheWeapons([],2),{weapons:[],bonusTokens:6});
+  const normal=pool.find(w=>!w.adept);
+  assert.deepEqual(rollCacheWeapons([normal,...adepts],2,()=>.9),{weapons:[normal],bonusTokens:3});
+  assert.equal(new Set(rollCacheWeapons(pool,2,()=>.05).weapons.map(w=>w.name)).size,2);
 });
-test("open one weekly raid cache, grant three unique drops and five-times rewards, then independently redeem an unowned Adept once across reset",async()=>{
+test("Vault exchanges only cache pool weapons at exact prices with atomic concurrency guards",async()=>{
+  const {db,sqlite}=database();
+  catalog(sqlite,[["Raid","lw"],["Raid (Adept)","lw","adept"],["Dungeon","goa"],["Vanguard","gm"],["Pinnacle","sieve"],["Daily","cos"],["Fish","fishing"],["Event","events"],["Destination","edz"],["Exotic","lw","exotic"]]);
+  sqlite.prepare("INSERT INTO player_currencies VALUES(?,?,?)").run(user,"Weapon Token",12);
+  for(const [name,source] of [["Daily","cos"],["Fish","fishing"],["Event","events"],["Destination","edz"],["Exotic","lw"],["Fake","lw"]]){
+    assert.equal((await purchaseTokenWeapon(db,user,source,name)).status,400);
+  }
+  for(const source of ["lw","goa","gm","sieve"])assert.equal(isTokenWeaponSource(source),true);
+  const results=await Promise.all([purchaseTokenWeapon(db,user,"lw","Raid (Adept)"),purchaseTokenWeapon(db,user,"lw","Raid (Adept)")]);
+  assert.equal(results.filter(r=>r.success).length,1);
+  assert.equal(await weaponTokenBalance(db,user),4);
+  const normal=await Promise.all([purchaseTokenWeapon(db,user,"goa","Dungeon"),purchaseTokenWeapon(db,user,"gm","Vanguard")]);
+  assert.equal(normal.filter(r=>r.success).length,1);
+  assert.equal(await weaponTokenBalance(db,user),0);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM player_weapons WHERE user_id=?").get(user).n,2);
+  assert.equal((await purchaseTokenWeapon(db,8,"lw","Raid")).status,409);
+  sqlite.close();
+});
+test("open one weekly raid cache, grant two unique drops, seven tokens, and five-times rewards without a selection",async()=>{
   const {db,sqlite}=database();
   catalog(sqlite,[["Raid A","lw"],["Raid B","gos"],["Raid C","dsc"],["Raid D","kf"],["Raid E","vow"],["Dungeon","goa"],["Exotic","lw","exotic"]]);
   await website(db,"raid");games(sqlite,"raid");
   const receipt=await openWeeklyCache(db,user,week,"raid",now);
-  assert.equal(receipt.weapons.length,3);
-  assert.equal(new Set(receipt.weapons.map(w=>w.name)).size,3);
+  assert.equal(receipt.weapons.length,2);
+  assert.equal(new Set(receipt.weapons.map(w=>w.name)).size,2);
   for(const [name,[min,max]] of Object.entries(weeklyRewardRanges("raid"))){
     const amount=name==="XP"?receipt.xp:receipt.rewards[name];assert.ok(amount>=min&&amount<=max);
   }
-  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM player_weapons WHERE user_id=?").get(user).n,3);
-  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM global_activity_feed WHERE activity_type='weekly_raid_cache'").get().n,3);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM player_weapons WHERE user_id=?").get(user).n,2);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM global_activity_feed WHERE activity_type='weekly_raid_cache'").get().n,2);
   assert.equal(await openWeeklyCache(db,user,week,"raid",now),null);
   const status=await readWeeklyStatus(db,user,week+WEEK_MS);
-  assert.equal(status.pending.length,1);
-  const choice=status.pending[0].choice;
-  assert.equal(choice.mode,"adept");
-  assert.ok(choice.weapons.every(w=>w.adept&&!receipt.weapons.some(r=>r.name===w.name)));
-  assert.equal(await chooseWeeklyReward(db,user,week,"raid",{type:"bundle",bundle:"currency"}),null);
-  assert.equal(await chooseWeeklyReward(db,8,week,"raid",{type:"weapon",name:choice.weapons[0].name}),null);
-  const result=await chooseWeeklyReward(db,user,week,"raid",{type:"weapon",name:choice.weapons[0].name});
-  assert.equal(result.weapons[0].name,choice.weapons[0].name);
-  assert.equal(await chooseWeeklyReward(db,user,week,"raid",{type:"weapon",name:choice.weapons[1]?.name??"else"}),null);
-  assert.equal((await readWeeklyStatus(db,user,week+WEEK_MS)).pending.length,0);
+  assert.equal(status.pending.length,0);
+  assert.equal(receipt.rewards["Weapon Token"],7);
   sqlite.close();
 });
-test("empty Vanguard loot pool still pays 5x rewards and permits one bundle; full Pinnacle selects random all-pool weapon only once",async()=>{
+test("empty and completed cache collections pay tokens instead of unfilled rolls, not out-of-category weapons",async()=>{
   const {db,sqlite}=database();
   await website(db,"vanguard");games(sqlite,"vanguard");
   const v=await openWeeklyCache(db,user,week,"vanguard",now);
   assert.deepEqual(v.weapons,[]);assert.equal(v.rewards["Lumia Leaves"],2500);
-  assert.equal(get(await readWeeklyStatus(db,user,now),"vanguard").choice.mode,"bundle");
-  const armory=await chooseWeeklyReward(db,user,week,"vanguard",{type:"bundle",bundle:"armory"});
-  assert.deepEqual(armory.rewards,WEEKLY_BUNDLES.armory.currencies);
-  assert.equal(await chooseWeeklyReward(db,user,week,"vanguard",{type:"bundle",bundle:"currency"}),null);
+  assert.equal(v.rewards["Weapon Token"],13);
+  assert.equal(get(await readWeeklyStatus(db,user,now),"vanguard").choice,null);
   await website(db,"pinnacle");games(sqlite,"pinnacle");
   catalog(sqlite,[["Pinnacle","coil"],["Global","goa"],["Daily","cos"]]);
   sqlite.prepare("INSERT INTO player_weapons VALUES(?,?,0)").run(user,"Pinnacle");
   sqlite.prepare("INSERT INTO player_weapons VALUES(?,?,0)").run(user,"Pinnacle (Adept)");
   const p=await openWeeklyCache(db,user,week,"pinnacle",now);
-  assert.deepEqual(p.weapons,[]);
-  assert.equal(get(await readWeeklyStatus(db,user,now),"pinnacle").choice.mode,"bundle");
-  const random=await chooseWeeklyReward(db,user,week,"pinnacle",{type:"random"});
-  assert.equal(random.weapons.length,1);
-  assert.equal(random.weapons[0].source,"goa");
-  assert.equal(await chooseWeeklyReward(db,user,week,"pinnacle",{type:"random"}),null);
+  assert.deepEqual(p.weapons,[]);assert.equal(p.rewards["Weapon Token"],13);
   sqlite.close();
 });
 test("missing tracker table never breaks the panel or permits weekly payout; choice input validated",async()=>{
@@ -243,9 +247,6 @@ test("missing tracker table never breaks the panel or permits weekly payout; cho
   const s=await readWeeklyStatus(db,user,now);
   assert.equal(s.trackerAvailable,false);assert.equal(get(s,"dungeon").ready,false);
   assert.equal(await openWeeklyCache(db,user,week,"dungeon",now),null);
-  assert.equal(isWeeklySelection({type:"bundle",bundle:"__proto__"}),false);
-  assert.equal(isWeeklySelection({type:"weapon",name:""}),false);
-  assert.equal(isWeeklySelection({type:"random"}),true);
   sqlite.close();
 });
 test("weekly endpoints are Beta session-scoped, icons route to PNG bundle assets, and Director launches the panel",()=>{
@@ -257,24 +258,23 @@ test("weekly endpoints are Beta session-scoped, icons route to PNG bundle assets
   assert.match(director,/className="director-weekly-caches" onClick/);
   assert.match(director,/<WeeklyCaches onClose/);
 });
-test("when every category Adept is owned, the reserved choice is a remaining regular weapon",async()=>{
+test("all legacy pending choices convert to eight tokens exactly once across users and weeks",async()=>{
   const {db,sqlite}=database();
-  const names=["Dungeon A","Dungeon B","Dungeon C","Dungeon D","Dungeon E"];
-  catalog(sqlite,names.map(name=>[name,"goa"]));
-  for(const name of names)sqlite.prepare("INSERT INTO player_weapons VALUES(?,?,0)").run(user,name+" (Adept)");
-  await website(db,"dungeon");games(sqlite,"dungeon");
-  const receipt=await openWeeklyCache(db,user,week,"dungeon",now);
-  assert.equal(receipt.weapons.length,3);
-  assert.ok(receipt.weapons.every(w=>!w.adept));
-  const choice=get(await readWeeklyStatus(db,user,now),"dungeon").choice;
-  assert.equal(choice.mode,"regular");assert.equal(choice.weapons.length,2);
-  assert.equal(await chooseWeeklyReward(db,user,week,"dungeon",{type:"bundle",bundle:"weapon"}),null);
-  const redeemed=await chooseWeeklyReward(db,user,week,"dungeon",{type:"weapon",name:choice.weapons[0].name});
-  assert.equal(redeemed.weapons[0].adept,false);
-  assert.equal(redeemed.weapons[0].name,choice.weapons[0].name);
+  sqlite.exec("CREATE TABLE weekly_cache_claims(user_id INTEGER,week_start INTEGER,kind TEXT,token TEXT UNIQUE,receipt TEXT,choice_token TEXT UNIQUE,choice_receipt TEXT,PRIMARY KEY(user_id,week_start,kind))");
+  const insert=sqlite.prepare("INSERT INTO weekly_cache_claims VALUES(?,?,?,?,?,?,?)");
+  const receipt=JSON.stringify({rewards:{},xp:0,weapons:[]});
+  insert.run(user,week,"raid","old1",receipt,null,null);
+  insert.run(user,week-WEEK_MS,"dungeon","old2",receipt,null,null);
+  insert.run(8,week,"pinnacle","old3",receipt,null,null);
+  insert.run(user,week,"vanguard","old4",receipt,"already redeemed",JSON.stringify({label:"Already redeemed",rewards:{},weapons:[]}));
+  await readWeeklyStatus(db,user,now);
+  const balance=u=>sqlite.prepare("SELECT amount FROM player_currencies WHERE user_id=? AND currency_name='Weapon Token'").get(u).amount;
+  assert.equal(balance(user),16);assert.equal(balance(8),8);
+  assert.equal((await readWeeklyStatus(db,user,now)).pending.length,0);
+  assert.equal(balance(user),16);
+  assert.equal(balance(user),16);
   sqlite.close();
 });
-
 test("daily reset keys preserve the old current date until 17:00 UTC, then advance at exactly the weekly reset hour",()=>{
   const at=week/1000,before=at-1,utcDay=Math.floor(at/86400);
   assert.equal(dailyResetIndex(before),utcDay);
@@ -302,8 +302,8 @@ test("weekly reward previews are always visible and the popup uses dark themed s
   assert.match(preview,/<section className="weekly-preview"/);
   assert.doesNotMatch(preview,/<details|<summary/);
   assert.match(preview,/WEEKLY_WEAPON_COUNT/);
-  assert.match(preview,/WEEKLY_ADEPT_CHANCE/);
-  assert.match(preview,/\+1 choice/);
+  assert.match(preview,/CACHE_WEAPON_TOOLTIP/);
+  assert.match(preview,/WEEKLY_WEAPON_TOKENS/);
   assert.match(preview,/InfoHint/);
   assert.doesNotMatch(preview,/format\(min\)|format\(max\)/);
   assert.doesNotMatch(source,/TrackerHealthNotice/);
@@ -357,18 +357,18 @@ test("pinned weekly progress agrees with the full status, without reading weapon
   const prepare=db.prepare;let collectionReads=0;
   db.prepare=query=>{if(/FROM weapons|FROM player_weapons/.test(query))collectionReads++;return prepare(query);};
   const opened=await readWeeklyPinnedProgress(db,user,"raid",now);
-  assert.equal(opened.opened,true);assert.equal(opened.choiceRedeemed,false);
+  assert.equal(opened.opened,true);assert.equal(opened.choiceRedeemed,true);
   assert.equal(collectionReads,0);
   assert.equal("choice" in opened,false);assert.equal("receipt" in opened,false);
   sqlite.close();
 });
 
 test("Sieve weapons are available to Pinnacle caches, and the retired Elivagar pool cannot reappear in random bundles",()=>{
- const pool=weeklyWeaponPool([
+ const pool=cacheWeaponPool([
   {name:"Die In Vain",source:"elivagar",rarity:"legendary"},
   {name:"Agape",source:"sieve",rarity:"legendary"},
   {name:"Agape (Adept)",source:"sieve",rarity:"adept"},
  ]);
  assert.deepEqual(pool.map(w=>[w.name,w.source]),[["Agape","sieve"],["Agape (Adept)","sieve"]]);
- assert.equal(availableWeeklyWeapons(pool,[],"pinnacle").length,2);
+ assert.equal(pool.filter(w=>cacheWeaponSources("pinnacle").includes(w.source)).length,2);
 });

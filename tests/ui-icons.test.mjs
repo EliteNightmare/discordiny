@@ -7,9 +7,9 @@ import { ACTIVITIES } from "../src/worker/game/activities.ts";
 
 const source = path => readFileSync(new URL("../src/" + path, import.meta.url), "utf8");
 
-test("all sixteen migrated UI images preserve their exact R2 folder and filename",()=>{
+test("all seventeen UI images preserve their exact R2 folder and filename",()=>{
   const keys=[
-    "currencies/armor-plating.png","currencies/glimmer.png","currencies/lumia-leaves.png","currencies/pinnacle-cipher.png","currencies/spoils-of-conquest.png","currencies/synthweave.png",
+    "currencies/armor-plating.png","currencies/glimmer.png","currencies/lumia-leaves.png","currencies/pinnacle-cipher.png","currencies/spoils-of-conquest.png","currencies/synthweave.png","currencies/weapon-token.png",
     "progression/level.png","progression/power.png","progression/xp.png",
     "upgrade-materials/ascendant-alloy.png","upgrade-materials/ascendant-shard.png","upgrade-materials/enhancement-core.png","upgrade-materials/enhancement-prism.png",
     "general/armor.png","general/artifact.png","general/weapon.png"

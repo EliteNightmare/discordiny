@@ -14,7 +14,7 @@ test("weekly cache progress includes website and in-game objectives, caps oversh
   const entries=weeklyCacheEntries({weekStart:17,caches:[{...base,kind:"raid",receipt:{}},{...base,kind:"dungeon",receipt:{},choiceReceipt:{}},{...base,kind:"vanguard",ready:true},{...base,kind:"pinnacle"}]});
   assert.equal(entries[0].completed,7);
   assert.equal(entries[0].required,8);
-  assert.deepEqual(entries.map(i=>i.status),["choice","claimed","ready","progress"]);
+  assert.deepEqual(entries.map(i=>i.status),["claimed","claimed","ready","progress"]);
   assert.equal(remainingCaches(entries),2);
 });
 test("homepage exposes private terminal only after unlock, profile catalog total, and Director deep links",()=>{

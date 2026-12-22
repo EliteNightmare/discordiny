@@ -1,3 +1,6 @@
+import {weaponTokenBalance,purchaseTokenWeapon,isTokenWeaponSource} from "./game/weapon-tokens";
+import {cacheWeaponPool} from "./game/cache-weapons";
+import {WEAPON_TOKEN_COST} from "../shared/weapon-tokens";
 declare global {
   interface Env {
     DISCORD_CLIENT_SECRET: string;
@@ -33,8 +36,8 @@ import { ACTIVITIES } from "./game/activities";
 import { CACHE_DEFINITIONS, isCacheKind } from "../shared/pinnacle-caches";
 import { appendCacheClear, claimPinnacleCache, getPinnacleProgress } from "./game/pinnacle-caches";
 import { WEEKLY_DEFINITIONS, weeklyCacheStart } from "../shared/weekly-caches";
-import { DAILY_RESET_SECONDS, dailyResetIndex, dailyResetStartSeconds, secondsUntilDailyReset } from "../shared/daily-reset";
-import { chooseWeeklyReward, isWeeklySelection, openWeeklyCache, readWeeklyStatus, readWeeklyPinnedProgress } from "./game/weekly-caches";
+import { DAILY_RESET_SECONDS, dailyResetIndex, secondsUntilDailyReset } from "../shared/daily-reset";
+import { openWeeklyCache, readWeeklyStatus, readWeeklyPinnedProgress } from "./game/weekly-caches";
 import { rollBetaVanguardRewards } from "./game/beta-rewards";
 import { runLiveEndgame } from "./game/endgame-live";
 import { activityFeedRows, describeFeedOrigin, recentPaidFeedOrigins } from "./game/activity-feed";
@@ -3690,7 +3693,20 @@ app.get("/api/game/vault/overview", async (c) => {
   }
   const favoriteNames = favorites.results.map(row => row.weapon_name);
   const favoriteWeapons = favoriteNames.map(name => ({ name, source: catalog.results.find(row => row.name.toLowerCase() === name.toLowerCase())?.source ?? '', masterwork: Number(ownedMap.get(name.toLowerCase()) ?? 0) }));
-  return c.json({ authenticated: true, sources, recent: recentVaultWeapons(recent,catalog.results,owned.results), favorites: favoriteNames, favoriteWeapons });
+  const weaponTokens=c.env.DISCORDINY_ENV==="beta"?await weaponTokenBalance(c.env.DB,userId):undefined;
+  return c.json({ authenticated: true, weaponTokens, sources, recent: recentVaultWeapons(recent,catalog.results,owned.results), favorites: favoriteNames, favoriteWeapons });
+});
+
+
+app.post("/api/game/vault/weapon-tokens",async c=>{
+  if(c.env.DISCORDINY_ENV!=="beta")return c.json({error:"Unavailable"},404);
+  const user=await vaultUserId(c);
+  if(user===null)return c.json({error:"Not authenticated"},401);
+  const body=await c.req.json<{source:unknown;weaponName:unknown}>().catch(()=>null);
+  if(!body||typeof body.source!=="string"||typeof body.weaponName!=="string"||!body.weaponName.trim()||body.weaponName.length>300)return c.json({error:"Invalid weapon"},400);
+  const result=await purchaseTokenWeapon(c.env.DB,user,body.source,body.weaponName);
+  if("error" in result)return c.json(result,result.status);
+  return c.json(result);
 });
 
 app.post("/api/game/vault/favorites", async (c) => {
@@ -3869,6 +3885,8 @@ app.get("/api/game/weapons", async (c) => {
     }
   }
 
+  const tokenPool=c.env.DISCORDINY_ENV==="beta"&&isTokenWeaponSource(source)
+    ? new Set(cacheWeaponPool(catalog.results).map(w=>w.name)):new Set<string>();
   const weapons = Array.from(catalogFamilies.values()).map(
     (weapon) => {
       const normalName = weapon.name;
@@ -3898,6 +3916,7 @@ app.get("/api/game/weapons", async (c) => {
           weapon.variantSuffix,
 
         normal: {
+          tokenCost:tokenPool.has(normalName)?WEAPON_TOKEN_COST.normal:undefined,
           owned: ownedMap.has(normalKey),
 
           masterwork:
@@ -3905,6 +3924,7 @@ app.get("/api/game/weapons", async (c) => {
         },
 
         adept: {
+          tokenCost:tokenPool.has(specialName)?WEAPON_TOKEN_COST.adept:undefined,
           owned: ownedMap.has(specialKey),
 
           masterwork:
@@ -3935,6 +3955,7 @@ app.get("/api/game/weapons", async (c) => {
     canManageVault: Number(session.user_id) === 1,
     legendaryAchievement: { complete: sourceFullyMasterworked, missing: missingMasterworks, announced: Boolean(legendaryEvent), lastAnnouncedAt: legendaryEvent?.created_at ?? null },
     source,
+    weaponTokens:tokenPool.size?await weaponTokenBalance(c.env.DB,session.user_id):undefined,
     weapons,
   });
 });
@@ -10161,10 +10182,7 @@ app.post("/api/game/pinnacle/claim", async (c) => {
   const body = await c.req.json<{day:number;kind:string}>().catch(()=>null);
   if (!body || !Number.isInteger(body.day) || body.day < 0 || body.day > dailyResetIndex(Math.floor(Date.now()/1000)) || !isCacheKind(body.kind)) return c.json({error:"Invalid cache"},400);
   const db=c.env.DB, user=session.user_id, day=body.day, kind=body.kind;
-  const featured=kind==="raid" || kind==="dungeon"
-    ? getFeaturedEndgame(kind==="raid"?{...ACTIVITIES.raids,...ACTIVITIES.daily.raids}:{...ACTIVITIES.dungeons,...ACTIVITIES.daily.dungeons},dailyResetStartSeconds(day)).map(a=>a.weapon_source).filter((source):source is string=>!!source)
-    : [];
-  const result=await claimPinnacleCache(db,user,day,kind,featured);
+  const result=await claimPinnacleCache(db,user,day,kind);
   if(!result) return c.json({error:"Cache already claimed or incomplete"},409);
   return c.json(result);
 });
@@ -10191,8 +10209,7 @@ app.post("/api/game/weekly-cache/claim", async c => {
   if(!session)return c.json({error:"Not authenticated"},401);
   const body=await c.req.json<{weekStart:number;kind:unknown;action:unknown;selection?:unknown}>().catch(()=>null);
   if(!body||!Number.isSafeInteger(body.weekStart)||body.weekStart<0||body.weekStart!==weeklyCacheStart(body.weekStart)||body.weekStart>weeklyCacheStart(Date.now())||!isCacheKind(body.kind))return c.json({error:"Invalid cache"},400);
-  const result=body.action==="open"?await openWeeklyCache(c.env.DB,session.user_id,body.weekStart,body.kind)
-    :body.action==="choose"&&isWeeklySelection(body.selection)?await chooseWeeklyReward(c.env.DB,session.user_id,body.weekStart,body.kind,body.selection):null;
+  const result=body.action==="open"?await openWeeklyCache(c.env.DB,session.user_id,body.weekStart,body.kind):null;
   if(!result)return c.json({error:"Weekly cache or selection is no longer available. Refresh progress and try again."},409);
   return c.json({success:true,result});
 });

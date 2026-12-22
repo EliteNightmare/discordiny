@@ -58,8 +58,8 @@ function CacheTrack({entries, weekly, loading, resetAt}: {entries:HomeCacheEntry
   return <div className="dh-cache-track">
     <div className="dh-track-heading"><a href={weekly?"/activities?panel=weekly":"/activities?panel=caches"}>{weekly?"Weekly caches":"Daily caches"} <span aria-hidden="true">↗</span></a><span>{remaining===null?(loading?"Loading…":"Unavailable"):`${remaining} of 4 left`}{weekly&&resetAt? ` · ${Math.max(0,Math.floor((resetAt-Date.now())/86400000))}d ${Math.max(0,Math.floor((resetAt-Date.now())/3600000))%24}h until reset`:""}</span></div>
     <div className="dh-cache-nodes">{entries.map(entry=>{
-      const label=entry.status==="claimed"?"Claimed":entry.status==="choice"?"Choice ready":entry.status==="ready"?"Ready to open":entry.status==="unavailable"?(loading?"Loading":"Unavailable"):`${entry.completed}/${entry.required}`;
-      const percent=entry.status==="claimed"||entry.status==="choice"||entry.status==="ready"?100:entry.required?100*entry.completed/entry.required:0;
+      const label=entry.status==="claimed"?"Claimed":entry.status==="ready"?"Ready to open":entry.status==="unavailable"?(loading?"Loading":"Unavailable"):`${entry.completed}/${entry.required}`;
+      const percent=entry.status==="claimed"||entry.status==="ready"?100:entry.required?100*entry.completed/entry.required:0;
       return <a key={entry.kind} className={`dh-cache-node dh-cache-${entry.kind} ${entry.status}`} href={weekly?"/activities?panel=weekly":"/activities?panel=caches"} title={`${weekly?"Weekly ":""}${CACHE_DEFINITIONS[entry.kind].name}: ${label}`}><img src={`/api/game/cache/icon?kind=${entry.kind}${weekly?"&weekly=1":""}`} alt=""/><strong>{CACHE_DEFINITIONS[entry.kind].name.replace(" Cache","")}</strong><div className="dh-home-meter"><i style={{width:`${percent}%`}}/></div><small>{label}</small></a>;
     })}</div>
   </div>;
@@ -243,7 +243,6 @@ function GuardianDashboard({ user }: { user: User }) {
         <CacheTrack entries={daily} loading={activityLoading}/>
         {olderReady>0&&<a href="/activities?panel=caches" className="dh-pending-choice">{olderReady} previous daily {olderReady===1?"cache":"caches"} ready to claim ↗</a>}
         <CacheTrack entries={weeklyEntries} weekly loading={weeklyLoading} resetAt={weekly?.resetAt}/>
-        {!!weekly?.pending.length&&<a href="/activities?panel=weekly" className="dh-pending-choice">{weekly.pending.length} weekly weapon {weekly.pending.length===1?"choice":"choices"} awaiting selection ↗</a>}
       </section>
     </div>
     <nav className="dh-home-shortcuts" aria-label="Quick access">

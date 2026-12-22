@@ -1,3 +1,4 @@
+import {WEAPON_TOKEN,WEAPON_TOKEN_TOOLTIP} from "../../shared/weapon-tokens";
 import ArsenalIcon from "../components/arsenal/ArsenalIcon";
 import { getUiIcon } from "../lib/uiIcons";
 import { findWeaponIcon, fallbackWeaponIconOnError } from "../lib/weaponIcons";
@@ -45,11 +46,14 @@ type WeaponVaultProps = {
   focusWeapon?: string;
   favorites?: string[];
   onToggleFavorite?: (name: string) => Promise<void>;
+  tokenBalance?: number;
+  onTokenPurchase?: (balance:number)=>void;
   selectedTier?: WeaponTier;
   onTierChange?: (tier: WeaponTier) => void;
 };
 
 type WeaponOwnership = {
+  tokenCost?: number;
   owned: boolean;
   masterwork: number;
 };
@@ -65,6 +69,7 @@ type WeaponData = {
 };
 
 type WeaponResponse = {
+  weaponTokens?: number;
   authenticated: boolean;
   canManageVault?: boolean;
   source?: string;
@@ -78,6 +83,7 @@ type ProfileResponse = {
 };
 
 type VisibleWeapon = {
+  tokenCost?: number;
   name: string;
   catalogName: string;
   rarity: string | null;
@@ -180,6 +186,7 @@ function WeaponVault({
   focusWeapon,
   favorites = [],
   onToggleFavorite,
+  tokenBalance,onTokenPurchase,
 }: WeaponVaultProps) {
   const activity =
     activitySlug
@@ -223,6 +230,10 @@ function WeaponVault({
     useState("");
 
 
+  const [localTokenBalance,setLocalTokenBalance]=useState<number|undefined>();
+  const [purchasing,setPurchasing]=useState(false);
+  const [purchaseError,setPurchaseError]=useState("");
+  const tokens=tokenBalance??localTokenBalance??profile?.currencies?.[WEAPON_TOKEN]??0;
   const [canManageVault, setCanManageVault] = useState(false);
   const [adminRank, setAdminRank] = useState(0);
   const [adminBusy, setAdminBusy] = useState(false);
@@ -290,6 +301,7 @@ function WeaponVault({
         }
 
         setCanManageVault(weaponResult.canManageVault === true);
+        setLocalTokenBalance(weaponResult.weaponTokens);
         if (
           Array.isArray(
             weaponResult.weapons,
@@ -343,7 +355,7 @@ function WeaponVault({
             return {
               name: displayName, catalogName: baseName, rarity: weapon.rarity,
               source: weapon.source, activityType: weapon.activityType,
-              owned: ownership.owned, masterwork: ownership.masterwork,
+              owned: ownership.owned, masterwork: ownership.masterwork, tokenCost:ownership.tokenCost,
               image: findWeaponIcon(weaponSource, displayName) ?? findWeaponIcon(weaponSource, weapon.name) ?? null,
             };
           };
@@ -472,7 +484,8 @@ function WeaponVault({
   }
 
   async function selectWeaponForMasterwork(weapon: VisibleWeapon) {
-    if (!weapon.owned && !canManageVault) return;
+    if (!weapon.owned && !canManageVault && !weapon.tokenCost) return;
+    setPurchaseError("");
 
     setAdminRank(weapon.masterwork);
     setAdminError('');
@@ -482,6 +495,26 @@ function WeaponVault({
 
     // Cost preview uses the already-loaded profile snapshot; no extra GET request.
 
+  }
+
+  async function buyWeapon(weapon:VisibleWeapon) {
+    if(purchasing||weapon.owned||!weapon.tokenCost||!weapon.source)return;
+    setPurchasing(true);setPurchaseError("");
+    try{
+      const response=await fetch("/api/game/vault/weapon-tokens",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({source:weapon.source,weaponName:weapon.name})});
+      const result=await response.json() as {success?:boolean;error?:string;balance?:number};
+      if(typeof result.balance==="number"){
+        setLocalTokenBalance(result.balance);onTokenPurchase?.(result.balance);
+        setProfile(old=>old?{...old,currencies:{...old.currencies,[WEAPON_TOKEN]:result.balance!}}:old);
+      }
+      if(!response.ok||!result.success)throw Error(result.error??"Purchase failed.");
+      const variant=/\((Adept|Timelost|Harrowed)\)$/i.test(weapon.name)?"adept":"normal";
+      setWeapons(old=>old.map(w=>w.name===weapon.catalogName?{...w,[variant]:{...w[variant],owned:true,masterwork:0}}:w));
+      setSelectedWeapon(old=>old?.name===weapon.name?{...old,owned:true,masterwork:0}:old);
+      invalidateProfileSnapshot();
+      window.dispatchEvent(new Event("discordiny:weapon-masterworked"));
+    }catch(error){setPurchaseError(error instanceof Error?error.message:"Purchase failed.");}
+    finally{setPurchasing(false);}
   }
 
   async function adminSetWeapon(weapon: VisibleWeapon, rank: number) {
@@ -650,16 +683,16 @@ function WeaponVault({
                           className={itemClass}
                           style={{ "--collection-mw-progress": `${weapon.owned ? Math.min(100, Math.max(0, weapon.masterwork / MAX_MASTERWORK * 100)) : 0}%` } as React.CSSProperties}
                           data-weapon-name={weapon.name}
-                          role={weapon.owned || canManageVault ? "button" : undefined}
-                          tabIndex={weapon.owned || canManageVault ? 0 : -1}
+                          role={weapon.owned || canManageVault || !!weapon.tokenCost ? "button" : undefined}
+                          tabIndex={weapon.owned || canManageVault || !!weapon.tokenCost ? 0 : -1}
                           onClick={() => {
-                            if (weapon.owned || canManageVault) {
+                            if (weapon.owned || canManageVault || !!weapon.tokenCost) {
                               void selectWeaponForMasterwork(weapon);
                             }
                           }}
                           onKeyDown={(event) => {
                             if (
-                              (weapon.owned || canManageVault) &&
+                              (weapon.owned || canManageVault || !!weapon.tokenCost) &&
                               (event.key === "Enter" || event.key === " ")
                             ) {
                               event.preventDefault();
@@ -710,6 +743,7 @@ function WeaponVault({
                                 ? `MASTERWORK ${weapon.masterwork}/${MAX_MASTERWORK}`
                                 : /\((Adept|Timelost|Harrowed)\)$/i.test(weapon.name) ? "ADEPT · NOT OWNED" : "NORMAL · NOT OWNED"}
                             </span>
+                            {!weapon.owned&&!!weapon.tokenCost&&<span className="vault-token-cost" title="Unlock with Weapon Tokens"><img src={getUiIcon("currencies/weapon-token.png")} alt="Weapon Tokens"/>{weapon.tokenCost}</span>}
                           </div>
                         </div>
                       );
@@ -760,10 +794,10 @@ function WeaponVault({
                     )}
 
                     <span className="weapon-masterwork-eyebrow">
-                      WEAPON MASTERWORK
+                      {selectedWeapon.owned?"WEAPON MASTERWORK":"WEAPON UNLOCK"}
                     </span>
                     <h2>{selectedWeapon.name}</h2>
-                    <strong className="weapon-masterwork-rank">
+                    {selectedWeapon.owned&&<><strong className="weapon-masterwork-rank">
                       {selectedWeapon.masterwork} / {MAX_MASTERWORK}
                     </strong>
 
@@ -775,6 +809,8 @@ function WeaponVault({
                       />
                     </div>
 
+                    </>}
+                    {!selectedWeapon.owned&&!!selectedWeapon.tokenCost&&<div className="vault-token-purchase"><div title={WEAPON_TOKEN_TOOLTIP}><img src={getUiIcon("currencies/weapon-token.png")} alt="Weapon Tokens"/><strong>{tokens.toLocaleString()} / {selectedWeapon.tokenCost}</strong></div><button type="button" className="weapon-masterwork-upgrade" disabled={purchasing||tokens<selectedWeapon.tokenCost} onClick={()=>void buyWeapon(selectedWeapon)}>{purchasing?"PURCHASING…":tokens<selectedWeapon.tokenCost?"NOT ENOUGH WEAPON TOKENS":`UNLOCK FOR ${selectedWeapon.tokenCost} WEAPON TOKENS`}</button>{purchaseError&&<p role="alert" className="weapon-masterwork-error">{purchaseError}</p>}</div>}
                     {canManageVault && (
                       <div className="weapon-masterwork-admin">
                         <strong>ACCOUNT 1 · VAULT CONTROLS</strong>
@@ -792,7 +828,7 @@ function WeaponVault({
                         {adminError && <p role="alert">{adminError}</p>}
                       </div>
                     )}
-                    {selectedWeapon.masterwork >= MAX_MASTERWORK ? (
+                    {!selectedWeapon.owned?null:selectedWeapon.masterwork >= MAX_MASTERWORK ? (
                       <div className="weapon-masterwork-complete">
                         MAXIMUM MASTERWORK ACHIEVED
                       </div>

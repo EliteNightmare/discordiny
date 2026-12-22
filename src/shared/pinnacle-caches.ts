@@ -1,3 +1,4 @@
+import {WEAPON_TOKEN} from "./weapon-tokens.ts";
 export const CACHE_KINDS = ["raid", "dungeon", "vanguard", "pinnacle"] as const;
 export type CacheKind = typeof CACHE_KINDS[number];
 export type CacheObjectiveKey = "raid" | "dungeon" | "solo_ops" | "fireteam_ops" | "arena_ops" | "infiltration" | "showdown" | "crawl_secret";
@@ -30,7 +31,7 @@ export const CACHE_DEFINITIONS: Record<CacheKind, CacheDefinition> = {
       {key:"fireteam_ops",label:"Fireteam Ops",required:7},
       {key:"arena_ops",label:"Arena Ops",required:3},
     ],
-    leaves:500, weaponCount:2, currencies:{Glimmer:[80000,120000]},
+    leaves:500, weaponCount:1, currencies:{Glimmer:[80000,120000]},
     upgrades:{"Enhancement Core":[150,225],"Enhancement Prism":[100,150],"Ascendant Shard":[30,45],"Ascendant Alloy":[50,75]},
     xp:[75000,100000],
   },
@@ -41,7 +42,7 @@ export const CACHE_DEFINITIONS: Record<CacheKind, CacheDefinition> = {
       {key:"showdown",label:"Pinnacle Showdown",required:1},
       {key:"crawl_secret",label:"Crawl Secret",required:1},
     ],
-    leaves:350, weaponCount:2, currencies:{Glimmer:[60000,90000],"Pinnacle Cipher":[50,80],"Armor Plating":[6000,9000],Synthweave:[8000,12000]}, upgrades:{}, xp:[75000,100000],
+    leaves:350, weaponCount:1, currencies:{Glimmer:[60000,90000],"Pinnacle Cipher":[50,80],"Armor Plating":[6000,9000],Synthweave:[8000,12000]}, upgrades:{}, xp:[75000,100000],
   },
 };
 export type CacheProgress = {
@@ -64,5 +65,5 @@ export function cacheKindFromFeedType(value: string): CacheKind | undefined {
 export function cacheFeedIsWeekly(value:string):boolean {return value.startsWith("weekly_")&&!!cacheKindFromFeedType(value);}
 export function cacheRewardNames(kind: CacheKind): string[] {
   const def = CACHE_DEFINITIONS[kind];
-  return ["Lumia Leaves", ...Object.keys(def.currencies), ...Object.keys(def.upgrades), ...(def.xp[1] ? ["XP"] : []), "Weapon"];
+  return ["Lumia Leaves", ...Object.keys(def.currencies), ...Object.keys(def.upgrades), ...(def.xp[1] ? ["XP"] : []), "Weapon", WEAPON_TOKEN];
 }
