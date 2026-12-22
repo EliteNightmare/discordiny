@@ -247,6 +247,12 @@ test("Vault purchasing charges the correct category price for every Normal and A
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM player_weapons WHERE user_id=?").get(user).n,8);
   assert.equal((await purchaseTokenWeapon(db,user,"goa","Dungeon")).status,409);
   assert.equal((await purchaseTokenWeapon(db,8,"lw","Raid")).status,409);
+  const announcements=sqlite.prepare("SELECT user_id,activity_name,activity_type,result,weapon_name,weapon_adept FROM global_activity_feed").all();
+  assert.equal(announcements.length,8);
+  assert.ok(announcements.every(row=>row.user_id===user&&row.activity_name==="Vault · Weapon Tokens"&&row.activity_type==="weapon_purchase"&&row.result==="PURCHASE"));
+  assert.deepEqual(announcements.map(row=>[row.weapon_name,row.weapon_adept]),[
+    ["Pinnacle",0],["Pinnacle (Adept)",1],["Vanguard",0],["Vanguard (Adept)",1],["Destination",0],["Destination (Adept)",1],["Raid",0],["Raid (Timelost)",1],
+  ]);
   sqlite.close();
 });
 test("Vault category prices retain atomic duplicate and overspend protections",async()=>{
@@ -264,6 +270,22 @@ test("Vault category prices retain atomic duplicate and overspend protections",a
   assert.equal(normals.filter(r=>r.success).length,1);
   assert.equal(await weaponTokenBalance(db,user),0);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM player_weapons WHERE user_id=?").get(user).n,4);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM global_activity_feed WHERE user_id=? AND activity_type='weapon_purchase'").get(user).n,4);
+  sqlite.close();
+});
+test("weapon purchase and announcement commit together or roll back together",async()=>{
+  const {db,sqlite}=database();
+  catalog(sqlite,[["Raid","lw"]]);
+  sqlite.prepare("INSERT INTO player_currencies VALUES(?,?,?)").run(user,"Weapon Token",10);
+  sqlite.exec("CREATE TRIGGER reject_purchase_announcement BEFORE INSERT ON global_activity_feed BEGIN SELECT RAISE(ABORT,'announcement failure'); END");
+  await assert.rejects(purchaseTokenWeapon(db,user,"lw","Raid"),/announcement failure/);
+  assert.equal(await weaponTokenBalance(db,user),10);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM player_weapons").get().n,0);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM weapon_token_purchases").get().n,0);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM global_activity_feed").get().n,0);
+  sqlite.exec("DROP TRIGGER reject_purchase_announcement");
+  assert.equal((await purchaseTokenWeapon(db,user,"lw","Raid")).success,true);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM global_activity_feed").get().n,1);
   sqlite.close();
 });
 test("Token Store exchanges exact upgrade material quantities and validates server-side offers",async()=>{

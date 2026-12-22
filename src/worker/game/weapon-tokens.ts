@@ -72,6 +72,9 @@ export async function purchaseTokenWeapon(db:D1Database,user:number,source:strin
     db.prepare("UPDATE player_currencies SET amount=amount-? WHERE user_id=? AND currency_name=? AND "+guard).bind(cost,user,WEAPON_TOKEN,id),
     db.prepare("INSERT INTO player_weapons(user_id,weapon_name,masterwork) SELECT ?,?,0 WHERE "+guard).bind(user,weapon.name,id),
     db.prepare("SELECT amount FROM player_currencies WHERE user_id=? AND currency_name=?").bind(user,WEAPON_TOKEN),
+    // Publish only committed purchases, under the same unique guard as payment and ownership.
+    db.prepare("INSERT INTO global_activity_feed(user_id,activity_name,activity_type,result,weapon_name,weapon_adept) SELECT ?,'Vault · Weapon Tokens','weapon_purchase','PURCHASE',?,? WHERE "+guard)
+      .bind(user,weapon.name,weapon.adept?1:0,id),
   ]);
   const balance=Number((results[3].results?.[0] as {amount?:number}|undefined)?.amount??0);
   if(!results[0].meta.changes)return {error:balance<cost?"Not enough Weapon Tokens.":"Weapon already owned.",status:409,balance} as const;

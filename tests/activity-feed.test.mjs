@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { activityFeedRows } from "../src/worker/game/activity-feed.ts";
+import { readFileSync } from "node:fs";
+import { activityFeedRows,describeFeedOrigin } from "../src/worker/game/activity-feed.ts";
 import { groupFeedEvents } from "../src/react-app/lib/groupFeedEvents.ts";
 
 test("multiple weapon drops are published and grouped without adding completions", () => {
@@ -38,4 +39,17 @@ test("older in-game drops are identified only by the matching confirmed paid rec
   assert.equal(describeFeedOrigin(row,[paid]).origin,"destiny2");
   for(const changed of [{user_id:2},{weapon:"Other"},{category:"dungeon"},{name:"Other"},{paid_at:"2026-12-21T11:00:00Z"}])assert.equal(describeFeedOrigin(row,[{...paid,...changed}]).origin,"discordiny");
   assert.equal(describeFeedOrigin({...row,result:"CLEAR"},[paid]).origin,"discordiny");
+});
+
+test("Vault purchases are grouped only with other purchases and labelled separately on both feeds",()=>{
+  const row={user_id:1,activity_type:"weapon_purchase",activity_name:"Vault · Weapon Tokens",result:"PURCHASE",weapon_name:"Rifle",created_at:"2026-12-22 12:00:00"};
+  const purchase=describeFeedOrigin(row);
+  assert.deepEqual(purchase,{activityType:"weapon_purchase",origin:"discordiny"});
+  const base={player:"Guardian",activity:row.activity_name,createdAt:row.created_at,weapon:{name:"Rifle",adept:false}};
+  const events=[{...base,id:1,...purchase},{...base,id:2,...purchase,weapon:{name:"Other (Adept)",adept:true}},{...base,id:3,activityType:"raid",origin:"discordiny"}];
+  assert.deepEqual(groupFeedEvents(events).map(e=>[e.activityType,e.drops.length]),[["weapon_purchase",2],["raid",1]]);
+  for(const page of ["Activities","Profile"]){
+    const src=readFileSync(new URL("../src/react-app/pages/"+page+".tsx",import.meta.url),"utf8");
+    assert.match(src,/event.activityType==="weapon_purchase"\?.*WEAPON PURCHASES.*WEAPON PURCHASE/);
+  }
 });
