@@ -97,3 +97,22 @@
   .orbit-concept-shell{padding:84px 12px 30px;gap:10px}
   .orbit-sim-tools{padding:10px}
 }
+.orbit-claim-actions{display:flex;gap:5px;flex-wrap:wrap}
+.orbit-concept-shell .orbit-claim-actions button{font-size:.66rem;padding:4px 7px}
+.orbit-opened-rewards{display:grid;gap:6px;min-width:0}
+.orbit-opened-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.orbit-opened-grid>div{display:grid;gap:3px;min-width:0;padding:5px 6px;border:1px solid #3c526466;border-radius:4px;background:#0a1018a8}
+.orbit-opened-grid>div>span{display:flex;align-items:center;gap:3px;min-width:0}
+.orbit-opened-grid img{width:24px;height:24px;object-fit:contain;flex-shrink:0}
+.orbit-opened-grid b{font-size:.8rem;color:#f5f8fc;overflow-wrap:anywhere;line-height:1.15}
+.orbit-opened-grid small{font-size:.63rem;line-height:1.12;color:#b8c5d0;overflow-wrap:anywhere}
+.orbit-opened-grid .orbit-original-amount{color:#91a7bb;font-size:.61rem}
+.orbit-opened-rewards p{font-size:.69rem;color:#aab9c8;line-height:1.4;margin:0}
+.orbit-opened-weapons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;max-height:160px;overflow:auto;scrollbar-color:#50687e #101720;scrollbar-width:thin}
+.orbit-opened-weapons>div{display:flex;align-items:center;gap:5px;min-width:0;background:#101720;border:1px solid #3c526455;padding:4px;border-radius:3px}
+.orbit-opened-weapons img{width:26px;height:26px;object-fit:contain;flex-shrink:0}
+.orbit-opened-weapons>div>span{display:grid;gap:2px;min-width:0}
+.orbit-opened-weapons b{font-size:.69rem;line-height:1.15;overflow-wrap:anywhere}
+.orbit-opened-weapons small{font-size:.6rem;color:#aab9c8}
+@container(max-width:480px){.orbit-opened-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container(max-width:320px){.orbit-opened-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.orbit-opened-weapons{grid-template-columns:1fr}}

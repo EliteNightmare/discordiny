@@ -4,6 +4,7 @@ import {Hono} from "hono";
 import {readFileSync} from "node:fs";
 import {registerOrbitConceptRoutes} from "../src/worker/orbit-concept.routes.ts";
 import {createOrbitPreview,changeOrbitPreviewLevel,advanceOrbitPreview,orbitUnlocks,toggleOrbitObjective,claimOrbitPreview,crateTotal,stockTotal} from "../src/shared/orbit-concept.ts";
+import {simulateOrbitClaim,originalOrbitClaim,expectedCrateContents} from "../src/shared/orbit-crate-rewards.ts";
 import {getExplorationCrateIcon,getExplorationEngramIcon} from "../src/react-app/lib/explorationIcons.ts";
 import {VAULT_CATEGORIES} from "../src/shared/vault-categories.ts";
 import {totalXpForLevel} from "../src/worker/game/level.ts";
@@ -27,6 +28,14 @@ function fixture(){
     await next();
   });
   const DB={prepare(sql){
+    if(sql.startsWith("SELECT w.name,lower(trim(w.source)) AS source,w.rarity")){
+      return {bind(user,...sources){assert.equal(user,63);assert.equal(sources.length,10);return this;},async all(){reads++;return {results:[
+        {name:"Inner Test",source:"cosmodrome",rarity:"legendary",owned:1},
+        {name:"Inner Test (Adept)",source:"cosmodrome",rarity:"adept",owned:0},
+        {name:"Central Test",source:"nessus",rarity:"legendary",owned:0},
+        {name:"Outer Test",source:"neomuna",rarity:"legendary",owned:0},
+      ]};}};
+    }
     assert.equal(sql,"SELECT exp FROM player_profiles WHERE user_id=? LIMIT 1");
     return {bind(user){assert.equal(user,63);return this;},async first(){reads++;return {exp:totalXpForLevel(147)};}};
   }};
@@ -62,7 +71,8 @@ test("orbit prototype route and data are owner-only, Beta-only and never cached"
   assert.deepEqual(sources.slice().sort(),actual.slice().sort());
   assert.equal(new Set(sources).size,10);
   assert.equal((await request("/api/dev/orbit-concept","owner","beta","POST")).status,404);
-  assert.deepEqual(counts(),{reads:1,assets:2});
+  assert.deepEqual(counts(),{reads:2,assets:2});
+  assert.equal(data.weapons.length,4);assert.equal(data.weapons[0].owned,true);
 });
 
 test("destination unlocks require both level and simulated objective, and each orbit extends the previous pools",async()=>{
@@ -226,4 +236,47 @@ test("the 15 exploration icons use the exact case-sensitive PNG keys in R2",()=>
     "RARE Armor Material Crate.png","RARE Currency Crate.png","RARE Random Material Crate.png","RARE Weapon Material Crate.png",
     "UNCOMMON Armor Material Crate.png","UNCOMMON Currency Crate.png","UNCOMMON Random Material Crate.png","UNCOMMON Weapon Material Crate.png"
   ].map(name=>"/icons/exploration/"+name).sort());
+});
+
+
+test("crate credit simulation stays near legacy high-level balances and respects original material gates",async()=>{
+  const {request}=fixture();const data=await (await request("/api/dev/orbit-concept")).json();
+  const original=originalOrbitClaim(75,86400);
+  assert.deepEqual(original,{Glimmer:250000,"Enhancement Core":1000,"Enhancement Prism":750,"Ascendant Shard":500,"Ascendant Alloy":500,XP:150000,"Weapon Token":6});
+  assert.equal(expectedCrateContents("uncommon","weapon",1)["Enhancement Prism"],undefined);
+  assert.equal(expectedCrateContents("legendary","weapon",75)["Enhancement Core"],0.4);
+  const state=advanceOrbitPreview(data,completeAvailableObjectives(data,createOrbitPreview(data,75)),86400);
+  const result=simulateOrbitClaim(data,state,[]);
+  for(const name of ["Glimmer","Enhancement Core","Enhancement Prism","Ascendant Shard","Ascendant Alloy"]){
+    assert.ok(result.rewards[name]>original[name]*1.15&&result.rewards[name]<original[name]*1.45,name+" stays around 1.3x legacy");
+  }
+  assert.equal(result.rewards.XP,150000);
+  assert.equal(result.guaranteedTokens,4);
+  assert.deepEqual(result,simulateOrbitClaim(data,state,[]),"Deterministic opening, no mutations");
+  const low=advanceOrbitPreview(data,completeAvailableObjectives(data,createOrbitPreview(data,1)),86400);
+  const lowResult=simulateOrbitClaim(data,low,[]);
+  assert.equal(lowResult.rewards["Enhancement Prism"],undefined);
+  assert.equal(lowResult.rewards["Ascendant Shard"],undefined);
+  assert.equal(lowResult.rewards["Ascendant Alloy"],undefined);
+});
+test("engrams use exactly their own orbit pool, never repeat weapons, and convert only a completed orbit to a token",async()=>{
+  const {request}=fixture();const data=await (await request("/api/dev/orbit-concept")).json();
+  let state=completeAvailableObjectives(data,createOrbitPreview(data,75));
+  state={...state,stock:{...state.stock,engrams:{inner:3,central:2,outer:2}}};
+  const receipt=simulateOrbitClaim(data,state,[]);
+  assert.deepEqual(receipt.weapons.map(w=>[w.orbit,w.source]),[["inner","cosmodrome"],["inner","cosmodrome"],["central","nessus"],["outer","neomuna"]]);
+  assert.equal(new Set(receipt.weapons.map(w=>w.name)).size,4);
+  assert.equal(receipt.engramTokens,3);
+  assert.equal(receipt.rewards["Weapon Token"],3);
+  const owned=data.weapons.map(w=>w.name);
+  const completed=simulateOrbitClaim(data,state,owned);
+  assert.equal(completed.engramTokens,7);
+  assert.equal(completed.weapons.length,0);
+  const onlyInner={...state,stock:{...state.stock,engrams:{inner:3,central:0,outer:0}}};
+  const inner=simulateOrbitClaim(data,onlyInner,owned.filter(name=>name.startsWith("Inner")));
+  assert.equal(inner.engramTokens,3);
+  assert.equal(inner.weapons.length,0,"Must not fall back into Central or Outer");
+  const missing=simulateOrbitClaim({...data,weapons:[]},state,[]);
+  assert.equal(missing.engramTokens,0);
+  assert.deepEqual(missing.unopened,{inner:3,central:2,outer:2});
 });

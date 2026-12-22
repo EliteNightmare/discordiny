@@ -1,3 +1,4 @@
+import type {OrbitCatalogWeapon} from "./orbit-crate-rewards.ts";
 // Private design simulator. No gameplay mutations, live timers, or database writes.
 export const ORBIT_IDS=["inner","central","outer"] as const;
 export type OrbitId=typeof ORBIT_IDS[number];
@@ -7,7 +8,7 @@ export const CRATE_KINDS=["weapon","currency","armor","random"] as const;
 export type CrateKind=typeof CRATE_KINDS[number];
 export type OrbitDestination={name:string;source:string;level:number};
 export type OrbitDefinition={id:OrbitId;name:string;destinations:OrbitDestination[];rarityOdds:Record<CrateRarity,number>};
-export type OrbitConceptData={level:number;orbits:OrbitDefinition[];capHours:number;crateSeconds:number;engramHours:number;tokenHours:number;bonusEngramChance:number};
+export type OrbitConceptData={level:number;orbits:OrbitDefinition[];capHours:number;crateSeconds:number;engramHours:number;tokenHours:number;bonusEngramChance:number;weapons:OrbitCatalogWeapon[]};
 export type CrateCounts=Record<CrateRarity,Record<CrateKind,number>>;
 export type OrbitStock={crates:CrateCounts;engrams:Record<OrbitId,number>;tokens:number};
 export type OrbitPreviewState={

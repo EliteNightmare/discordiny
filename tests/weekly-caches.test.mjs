@@ -537,3 +537,16 @@ test("opened weekly caches keep their objective and reward previews and expose r
   assert.match(ui,/<Receipt receipt=\{openedCache.receipt\}/);
   assert.match(ui,/<ChoiceReceipt receipt=\{openedCache.choiceReceipt\}/);
 });
+
+
+test("cache info markers center the i independent of font and preserve centering at each size",async()=>{
+  const {readFileSync}=await import("node:fs");
+  const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
+  const shared=read("src/react-app/components/DirectorTooltip.css");
+  assert.match(shared,/\.director-info-symbol\{[^}]*display:inline-grid[^}]*place-items:center[^}]*font-size:0/);
+  assert.match(shared,/\.director-info-symbol::before,\.director-info-symbol::after\{[^}]*left:50%;transform:translateX\(-50%\)/);
+  for(const path of ["src/react-app/pages/Activities.css","src/react-app/components/WeeklyCaches.css","src/react-app/components/PinnedCache.css"]){
+    const css=read(path);
+    assert.doesNotMatch(css,/\.director-info-symbol\{[^}]*(display:inline-flex|font-size:8px)/);
+  }
+});

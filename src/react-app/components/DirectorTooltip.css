@@ -6,7 +6,12 @@
 .director-tooltip-list>span{display:block;overflow-wrap:anywhere}
 .director-objective-hint{display:block;cursor:help;min-width:0}
 .director-info-hint{display:inline-flex;align-items:center;justify-content:center;flex:none;cursor:help;vertical-align:middle}
-.director-info-symbol{width:15px;height:15px;border:1px solid #a5b8d0;border-radius:50%;display:grid;place-items:center;box-sizing:border-box;color:#c8d6ed;font:bold 10px/1 system-ui,sans-serif;text-transform:none;letter-spacing:0}
+/* Draw the i geometrically, avoiding font baseline and line-height differences
+   between small daily, weekly, and pinned cache info markers. */
+.director-info-symbol{--director-info-size:15px;position:relative;display:inline-grid;place-items:center;flex:0 0 auto;vertical-align:middle;width:var(--director-info-size);height:var(--director-info-size);border:1px solid #a5b8d0;border-radius:50%;box-sizing:border-box;color:#c8d6ed;font-size:0;line-height:0;letter-spacing:0;text-transform:none}
+.director-info-symbol::before,.director-info-symbol::after{content:"";position:absolute;left:50%;transform:translateX(-50%);width:max(1px,12%);background:currentColor;border-radius:1px;pointer-events:none}
+.director-info-symbol::before{top:19%;height:max(1px,13%)}
+.director-info-symbol::after{top:40%;height:41%}
 .director-tooltip-rewards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 12px;min-width:0}
 .director-tooltip-rewards>span{display:flex;align-items:center;gap:6px;font-size:.73rem}
 .director-tooltip-rewards img{width:24px;height:24px;object-fit:contain;flex:none}

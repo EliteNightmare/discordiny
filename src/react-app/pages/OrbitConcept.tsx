@@ -1,9 +1,10 @@
 import {useEffect,useState} from "react";
 import TopBar from "../components/TopBar";
-import {getUiIcon} from "../lib/uiIcons";
+import {getMaterialIcon,getUiIcon} from "../lib/uiIcons";
 import {EXPLORATION_CRATE_NAMES as names,getExplorationCrateIcon,getExplorationEngramIcon} from "../lib/explorationIcons";
 import {getDestinationBanner} from "../lib/destinationBanners";
 import {advanceOrbitPreview,changeOrbitPreviewLevel,claimOrbitPreview,crateTotal,createOrbitPreview,orbitUnlocks,stockTotal,toggleOrbitObjective,CRATE_KINDS,CRATE_RARITIES,ORBIT_IDS,type CrateKind,type CrateRarity,type OrbitConceptData,type OrbitId,type OrbitStock,type OrbitPreviewState} from "../../shared/orbit-concept";
+import {expectedCrateContents,simulateOrbitClaim,type OrbitClaimResult} from "../../shared/orbit-crate-rewards";
 import "./OrbitConcept.css";
 
 const format=(value:number)=>value.toLocaleString();
@@ -30,12 +31,12 @@ function CargoBreakdown({data,state,stock,detail,receipt,onClose}:{data:OrbitCon
   let content;
   if(CRATE_RARITIES.includes(detail as CrateRarity)){
     const rarity=detail as CrateRarity,chance=access.orbit?.rarityOdds[rarity]??0;
-    content=<><header><b>{title(rarity)} crates</b><span>{receipt?format(crateTotal(stock,rarity))+" claimed":chance===100?"Guaranteed every cycle":chance?chance+"% bonus every cycle":"Not yet unlocked"}</span><button type="button" onClick={onClose} aria-label="Close cargo details">×</button></header><div className="orbit-crate-breakdown">{CRATE_KINDS.map(kind=><div key={kind} title={names[kind]+": "+contents[kind]}><CrateIcon rarity={rarity} kind={kind}/><b>×{format(stock.crates[rarity][kind])}</b><small>{title(kind)}</small></div>)}</div><p>{CRATE_KINDS.map(kind=>title(kind)+": "+contents[kind]).join(" · ")}</p></>;
+    content=<><header><b>{title(rarity)} crates</b><span>{receipt?format(crateTotal(stock,rarity))+" claimed":chance===100?"Guaranteed every cycle":chance?chance+"% bonus every cycle":"Not yet unlocked"}</span><button type="button" onClick={onClose} aria-label="Close cargo details">×</button></header><div className="orbit-crate-breakdown">{CRATE_KINDS.map(kind=><div key={kind} title={names[kind]+": "+contents[kind]+" · Average per 100 opened: "+Object.entries(expectedCrateContents(rarity,kind,state.level)).map(([name,value])=>name+" "+(100*value).toLocaleString(undefined,{maximumFractionDigits:2})).join(", ")}><CrateIcon rarity={rarity} kind={kind}/><b>×{format(stock.crates[rarity][kind])}</b><small>{title(kind)}</small></div>)}</div><p>Open in bulk on claim. Hover over a crate type to see its average reward per 100 crates.</p></>;
   }else if(detail==="tokens"){
     content=<><header><b>Weapon Tokens</b><span>{receipt?format(stock.tokens)+" claimed":"1 every "+data.tokenHours+"h"}</span><button type="button" onClick={onClose} aria-label="Close cargo details">×</button></header>{!receipt&&<p>{capped?"Ship Cargo FULL":access.orbit?"Next guaranteed token in "+time(data.tokenHours*3600-state.elapsedSeconds%(data.tokenHours*3600)):"Unlock a destination to begin."}</p>}</>;
   }else{
     const id=detail as OrbitId,group=access.groups.find(group=>group.orbit.id===id),active=!!group?.unlocked.length;
-    content=<><header><b>{title(id)} Engram</b><span>{receipt?format(stock.engrams[id])+" claimed":active?"1 every "+data.engramHours+"h":"Not yet unlocked"}</span><button type="button" onClick={onClose} aria-label="Close cargo details">×</button></header>{active&&<p>Weapon pools: {group?.unlocked.map(d=>d.name).join(" · ")}</p>}{!receipt&&active&&<p>{capped?"Ship Cargo FULL":"Next guaranteed engram in "+time(data.engramHours*3600-state.engramProgress[id])} · {(data.bonusEngramChance*100).toFixed(2)}% bonus per cycle</p>}</>;
+    content=<><header><b>{title(id)} Engram</b><span>{receipt?format(stock.engrams[id])+" claimed":active?"1 every "+data.engramHours+"h":"Not yet unlocked"}</span><button type="button" onClick={onClose} aria-label="Close cargo details">×</button></header>{active&&<p>Weapon pools: {group?.orbit.destinations.map(d=>d.name).join(" · ")}. Grants 1 Weapon Token when this orbit’s entire collection is complete.</p>}{!receipt&&active&&<p>{capped?"Ship Cargo FULL":"Next guaranteed engram in "+time(data.engramHours*3600-state.engramProgress[id])} · {(data.bonusEngramChance*100).toFixed(2)}% bonus per cycle</p>}</>;
   }
   return <div className={"orbit-cargo-breakdown "+detail} role="region" aria-label="Cargo details">{content}</div>;
 }
@@ -47,36 +48,61 @@ function NextObjective({data,state,onComplete}:{data:OrbitConceptData;state:Orbi
     <button type="button" disabled={!objective.available||objective.objectiveComplete} onClick={()=>onComplete(objective.source)}>{objective.levelReady?"Simulate completion":"Level locked"}</button>
   </div>;
 }
-function ExplorationCard({data,state,onClaim,onComplete,receipt,onCloseReceipt}:{data:OrbitConceptData;state:OrbitPreviewState;onClaim:()=>void;onComplete:(source:string)=>void;receipt:OrbitStock|null;onCloseReceipt:()=>void}){
+const rewardOrder=["Glimmer","Enhancement Core","Enhancement Prism","Ascendant Shard","Ascendant Alloy","Armor Plating","Synthweave","Lumia Leaves","Weapon Token","XP"];
+function ClaimedRewards({receipt,compare}:{receipt:OrbitClaimResult;compare:boolean}){
+  const iconFor=(name:string)=>name==="XP"?getUiIcon("progression/xp.png"):getMaterialIcon(name);
+  return <div className="orbit-opened-rewards">
+    <div className="orbit-opened-grid">{rewardOrder.filter(name=>(receipt.rewards[name]??0)>0||compare&&(receipt.original[name]??0)>0).map(name=>{
+      const value=receipt.rewards[name]??0,old=receipt.original[name]??0,icon=iconFor(name);
+      return <div key={name} title={name}><span>{icon&&<img src={icon} alt=""/>}<b>+{format(value)}</b></span><small>{name}</small>{compare&&<small className="orbit-original-amount">Old: {format(old)}</small>}</div>;
+    })}</div>
+    {!!receipt.rewards["Weapon Token"]&&<p>Tokens: {receipt.guaranteedTokens} timed · {receipt.crateTokens} crates · {receipt.engramTokens} completed orbit engrams</p>}
+    {!!receipt.weapons.length&&<div className="orbit-opened-weapons">{receipt.weapons.map(weapon=><div key={weapon.name}><EngramIcon id={weapon.orbit}/><span><b>{weapon.name}</b><small>{title(weapon.orbit)} Engram · {weapon.source}</small></span></div>)}</div>}
+    {compare&&<p>Old system: {receipt.originalGuaranteedWeapons} guaranteed weapon rolls (plus fractional chance). New: {receipt.weapons.length} simulated weapon unlocks; {receipt.engramTokens} completed-collection conversions.</p>}
+    {ORBIT_IDS.some(id=>receipt.unopened[id]>0)&&<p>Unopened engrams retained: {ORBIT_IDS.filter(id=>receipt.unopened[id]>0).map(id=>title(id)+" "+receipt.unopened[id]).join(" · ")}. No catalog available for these pools.</p>}
+    {!Object.keys(receipt.rewards).length&&!receipt.weapons.length&&!ORBIT_IDS.some(id=>receipt.unopened[id]>0)&&<p>No whole material units this claim.</p>}
+  </div>;
+}
+function ExplorationCard({data,state,onClaim,onComplete,receipt,onCloseReceipt}:{data:OrbitConceptData;state:OrbitPreviewState;onClaim:()=>void;onComplete:(source:string)=>void;receipt:OrbitClaimResult|null;onCloseReceipt:()=>void}){
   const access=orbitUnlocks(data,state),n=access.destinations.length,capped=state.elapsedSeconds>=data.capHours*3600;
   const [detail,setDetail]=useState<CargoDetail|null>(null);
+  const [showCrates,setShowCrates]=useState(false),[compare,setCompare]=useState(false);
   const expectedRate=n*3600/data.crateSeconds*(access.orbit?CRATE_RARITIES.reduce<number>((sum,rarity)=>sum+access.orbit!.rarityOdds[rarity],0)/100:0);
-  const stock=receipt??state.stock;
+  const stock=receipt?.stock??state.stock;
   return <section className={"orbit-exploration-card orbit-"+(access.orbit?.id??"locked")} aria-label="Exploration card preview">
     <header className="orbit-card-head"><div><span className="orbit-eyebrow">EXPLORATION</span><h2>{access.orbit?.name??"Awaiting deployment"}</h2><p>{n} / {data.orbits.reduce((sum,o)=>sum+o.destinations.length,0)} destinations · {expectedRate.toLocaleString(undefined,{maximumFractionDigits:1})} crates/hr avg.</p></div><div className="orbit-timer"><b>{time(state.elapsedSeconds)}</b><span>/ {data.capHours}h</span></div></header>
     <progress max={data.capHours*3600} value={state.elapsedSeconds} aria-label="Exploration accumulation"/>
-    {receipt&&<div className="orbit-claim-summary" role="status"><span>Simulated claim · {format(stockTotal(receipt))} rewards</span><button type="button" onClick={()=>{onCloseReceipt();setDetail(null);}}>Back to cargo</button></div>}
-    <StockTiles stock={stock} data={data} state={state} detail={detail} receipt={!!receipt} onDetail={value=>setDetail(current=>current===value?null:value)}/>
-    {detail&&<CargoBreakdown data={data} state={state} stock={stock} detail={detail} receipt={!!receipt} onClose={()=>setDetail(null)}/>}
-    <div className="orbit-card-foot"><span>{capped?<strong className="orbit-cargo-full">Ship Cargo FULL</strong>:n?"Next crate in "+time((data.crateSeconds-state.crateWork)/n):"Unlock a destination to begin"}</span><button type="button" className="orbit-claim" disabled={!stockTotal(state.stock)} onClick={()=>{onClaim();setDetail(null);}}>CLAIM</button></div>
+    {receipt&&<><div className="orbit-claim-summary" role="status"><span>Simulated claim · {format(crateTotal(receipt.stock))} crates opened</span><button type="button" onClick={()=>{onCloseReceipt();setDetail(null);}}>Back to cargo</button></div><div className="orbit-claim-actions"><button type="button" aria-pressed={showCrates} onClick={()=>{setShowCrates(value=>!value);setDetail(null);}}>{showCrates?"Opened rewards":"View claimed crates"}</button>{!showCrates&&<button type="button" aria-pressed={compare} onClick={()=>setCompare(value=>!value)}>Compare original</button>}</div>{!showCrates&&<ClaimedRewards receipt={receipt} compare={compare}/>}</>}
+    {(!receipt||showCrates)&&<><StockTiles stock={stock} data={data} state={state} detail={detail} receipt={!!receipt} onDetail={value=>setDetail(current=>current===value?null:value)}/>
+    {detail&&<CargoBreakdown data={data} state={state} stock={stock} detail={detail} receipt={!!receipt} onClose={()=>setDetail(null)}/>}</>}
+    <div className="orbit-card-foot"><span>{capped?<strong className="orbit-cargo-full">Ship Cargo FULL</strong>:n?"Next crate in "+time((data.crateSeconds-state.crateWork)/n):"Unlock a destination to begin"}</span><button type="button" className="orbit-claim" disabled={!stockTotal(state.stock)} onClick={()=>{onClaim();setDetail(null);setShowCrates(false);setCompare(false);}}>CLAIM</button></div>
     <NextObjective data={data} state={state} onComplete={onComplete}/>
   </section>;
 }
 
 function Simulator({data}:{data:OrbitConceptData}){
   const [state,setState]=useState(()=>createOrbitPreview(data));
-  const [receipt,setReceipt]=useState<OrbitStock|null>(null);
+  const [receipt,setReceipt]=useState<OrbitClaimResult|null>(null);
+  const [ownershipMode,setOwnershipMode]=useState<"actual"|"empty"|"complete">("actual");
+  const ownershipFor=(mode:"actual"|"empty"|"complete")=>data.weapons.filter(weapon=>mode==="complete"||(mode==="actual"&&weapon.owned)).map(weapon=>weapon.name);
+  const [owned,setOwned]=useState(()=>ownershipFor("actual"));
   const [mobile,setMobile]=useState(false);
   const [resetKey,setResetKey]=useState(0);
   const advance=(seconds:number)=>{setReceipt(null);setState(current=>advanceOrbitPreview(data,current,seconds));};
   const access=orbitUnlocks(data,state);
-  function reset(){setState(createOrbitPreview(data,1));setReceipt(null);setResetKey(key=>key+1);}
-  function claim(){setReceipt(state.stock);setState(current=>claimOrbitPreview(current));}
+  function reset(){setState(createOrbitPreview(data,1));setReceipt(null);setOwned(ownershipFor(ownershipMode));setResetKey(key=>key+1);}
+  function claim(){
+    const result=simulateOrbitClaim(data,state,owned);
+    setReceipt(result);setOwned(current=>[...current,...result.weapons.map(weapon=>weapon.name)]);
+    setState(current=>{const next=claimOrbitPreview(current);return {...next,stock:{...next.stock,engrams:result.unopened}};});
+  }
+  function changeOwnership(mode:"actual"|"empty"|"complete"){setOwnershipMode(mode);setOwned(ownershipFor(mode));setReceipt(null);}
   return <>
     <header className="orbit-heading"><a href="/activities">‹ Back to Director</a><h1>Exploration concept</h1><p>Owner simulator · No real rewards or progression changes</p></header>
     <section className="orbit-sim-tools" aria-label="Simulation controls">
       <div className="orbit-tool-group"><label htmlFor="orbit-level">Guardian level</label><div><input id="orbit-level" type="number" min={0} step={1} value={state.level} onChange={event=>setState(current=>changeOrbitPreviewLevel(current,Number(event.target.value)))}/><button type="button" onClick={()=>setState(current=>changeOrbitPreviewLevel(current,data.level))}>My level ({data.level})</button></div></div>
       <div className="orbit-tool-group"><span>Advance exploration clock</span><div>{[[120,"+2m"],[3600,"+1h"],[21600,"+6h"],[28800,"+8h"],[86400,"24h"]].map(([seconds,label])=><button type="button" key={label} disabled={!access.orbit||state.elapsedSeconds>=data.capHours*3600} onClick={()=>advance(Number(seconds))}>{label}</button>)}<button type="button" onClick={reset}>Reset simulation</button></div></div>
+      <div className="orbit-tool-group"><span>Simulated weapon ownership ({owned.length}/{data.weapons.length})</span><div>{(["actual","empty","complete"] as const).map(mode=><button type="button" key={mode} aria-pressed={ownershipMode===mode} onClick={()=>changeOwnership(mode)}>{mode==="actual"?"My collection":mode==="empty"?"Empty":"Complete"}</button>)}</div></div>
       <div className="orbit-tool-group"><span>Card size</span><div><button type="button" aria-pressed={!mobile} onClick={()=>setMobile(false)}>Desktop</button><button type="button" aria-pressed={mobile} onClick={()=>setMobile(true)}>Mobile</button></div></div>
     </section>
     <div className={"orbit-preview-frame"+(mobile?" orbit-preview-mobile":"")}><ExplorationCard key={resetKey} data={data} state={state} onClaim={claim} onComplete={source=>setState(current=>toggleOrbitObjective(data,current,source))} receipt={receipt} onCloseReceipt={()=>setReceipt(null)}/></div>

@@ -98,7 +98,7 @@
 .weekly-objectives h4{margin-top:5px}
 .weekly-progress-label{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:.75rem;line-height:1.2}
 .weekly-progress-label>span{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}
-.weekly-progress-label .director-info-symbol{width:12px;height:12px;font-size:8px}
+.weekly-progress-label .director-info-symbol{--director-info-size:12px}
 .weekly-progress-line progress{height:5px}
 .weekly-preview{gap:6px;padding-top:7px}
 .weekly-preview h4{justify-content:flex-start}
@@ -142,7 +142,7 @@
 .weekly-ingame-objectives .weekly-objective-rows{grid-template-rows:minmax(36px,auto)}
 .weekly-objective-rows .weekly-progress-line{grid-template-rows:minmax(28px,auto) 5px;gap:3px}
 .weekly-progress-label>span{display:inline;min-width:0;overflow-wrap:normal}
-.weekly-progress-label .director-info-symbol{display:inline-flex;vertical-align:middle;margin-left:4px}
+.weekly-progress-label .director-info-symbol{vertical-align:middle;margin-left:4px}
 .weekly-preview{grid-template-rows:auto 52px 36px}
 .weekly-resource-symbols{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
 .weekly-resource-icons{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,24px);gap:4px;align-items:center;justify-items:center}
