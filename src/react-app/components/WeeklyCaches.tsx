@@ -44,7 +44,7 @@ function RewardPreview({kind}:{kind:CacheKind}){
   return <section className="weekly-preview" aria-label="Cache rewards">
     <h4>Cache rewards <InfoHint label="Five times daily resources">Five times the daily cache's currency, material and XP rewards.</InfoHint></h4>
     <div className="weekly-resource-symbols" aria-label="Five times daily resources">
-      {Object.keys(weeklyRewardRanges(kind)).filter(name=>name!==WEAPON_TOKEN).map(name=><span key={name} title={name}><Asset name={name}/></span>)}<b>×{WEEKLY_REWARD_MULTIPLIER}</b>
+      <div className="weekly-resource-icons">{Object.keys(weeklyRewardRanges(kind)).filter(name=>name!==WEAPON_TOKEN).map(name=><span key={name} title={name}><Asset name={name}/></span>)}</div><b>×{WEEKLY_REWARD_MULTIPLIER}</b>
     </div>
     <div className="weekly-weapon-rewards">
       <div><Asset name="Weapon"/><b>×{WEEKLY_WEAPON_COUNT}</b><InfoHint label="Random weapon rolls">{CACHE_WEAPON_TOOLTIP}{kind==="pinnacle"?" Daily Showdown loot excluded.":""}</InfoHint></div>
@@ -53,11 +53,14 @@ function RewardPreview({kind}:{kind:CacheKind}){
   </section>;
 }
 export default function WeeklyCaches({onClose,onReward,pinnedKind,onPin,onStatus}:{onClose:()=>void;onReward:()=>void;pinnedKind:CacheKind|null;onPin:(cache:WeeklyProgress)=>void;onStatus:(status:WeeklyStatus)=>void}){
+  const receiptPanel=useRef<HTMLElement>(null);
   const dialog=useRef<HTMLDialogElement>(null),refreshGeneration=useRef(0),mounted=useRef(true);
   const [status,setStatus]=useState<WeeklyStatus|null>(null);
   const [busy,setBusy]=useState("");
   const [error,setError]=useState("");
   const [initial,setInitial]=useState(true);
+  const [receiptKind,setReceiptKind]=useState<CacheKind|null>(null);
+  const openedCache=status?.caches.find(cache=>cache.kind===receiptKind&&cache.receipt);
   const refresh=useCallback(async()=>{
     const generation=++refreshGeneration.current;
     try{
@@ -77,6 +80,7 @@ export default function WeeklyCaches({onClose,onReward,pinnedKind,onPin,onStatus
     return()=>{mounted.current=false;window.clearInterval(timer);window.removeEventListener("discordiny-tracker-loot",onTracker);};
   },[refresh]);
   useEffect(()=>{if(status)onStatus(status);},[status,onStatus]);
+  useEffect(()=>{if(openedCache?.kind)receiptPanel.current?.scrollIntoView({block:"nearest"});},[openedCache?.kind]);
   async function submit(kind:CacheKind,weekStart:number){
     if(busy)return;
     setBusy(kind+weekStart);setError("");
@@ -85,6 +89,7 @@ export default function WeeklyCaches({onClose,onReward,pinnedKind,onPin,onStatus
       const result=await response.json() as {error?:string};
       if(!response.ok)throw Error(result.error??"Unable to claim weekly cache.");
       onReward();
+      if(mounted.current)setReceiptKind(kind);
       await refresh();
     }catch(e){await refresh();if(mounted.current)setError(e instanceof Error?e.message:"Unable to claim weekly cache.");}
     finally{if(mounted.current)setBusy("");}
@@ -98,12 +103,19 @@ export default function WeeklyCaches({onClose,onReward,pinnedKind,onPin,onStatus
 
         <div className="weekly-caches-grid">{status.caches.map(cache=><article className={`weekly-cache-card cache-${cache.kind}`} key={cache.kind}>
           <div className="weekly-cache-card-title"><img src={image(cache.kind)} alt=""/><div><h3>{WEEKLY_DEFINITIONS[cache.kind].name}</h3><small>{cache.receipt?"OPENED":cache.ready?"READY TO OPEN":"IN PROGRESS"}</small></div><CachePinButton active={pinnedKind===cache.kind} label={WEEKLY_DEFINITIONS[cache.kind].name} onClick={()=>onPin(cache)}/></div>
-          {!cache.receipt?<><div className="weekly-objectives"><h4>Discordiny</h4>{cache.website.map(o=><ProgressLine key={o.key+":"+o.count} label={o.label} completed={o.completed} required={o.required} completedActivities={o.completedActivities}/>)}<h4>Destiny 2</h4>{cache.inGame.map(o=><ProgressLine key={o.key} label={o.label} completed={o.completed} required={o.required} eligibleActivities={o.eligibleActivities??[]}/>)}</div>
-            <RewardPreview kind={cache.kind}/>
-            <button type="button" disabled={!cache.ready||!!busy} onClick={()=>void submit(cache.kind,cache.weekStart)}>{busy===cache.kind+cache.weekStart?"OPENING…":cache.ready?"OPEN WEEKLY CACHE":"COMPLETE OBJECTIVES"}</button></>:
-            <><Receipt receipt={cache.receipt}/>{cache.choiceReceipt?<ChoiceReceipt receipt={cache.choiceReceipt}/>:null}</>}
+          <div className="weekly-objectives">
+            <section className="weekly-website-objectives"><h4>Discordiny</h4><div className="weekly-objective-rows">{cache.website.map(o=><ProgressLine key={o.key+":"+o.count} label={o.label} completed={o.completed} required={o.required} completedActivities={o.completedActivities}/>)}</div></section>
+            <section className="weekly-ingame-objectives"><h4>Destiny 2</h4><div className="weekly-objective-rows">{cache.inGame.map(o=><ProgressLine key={o.key} label={o.label} completed={o.completed} required={o.required} eligibleActivities={o.eligibleActivities??[]}/>)}</div></section>
+          </div>
+          <RewardPreview kind={cache.kind}/>
+          {cache.receipt?<button type="button" aria-expanded={receiptKind===cache.kind} disabled={!!busy} onClick={()=>setReceiptKind(current=>current===cache.kind?null:cache.kind)}>{receiptKind===cache.kind?"HIDE REWARDS":"VIEW REWARDS"}</button>:
+            <button type="button" disabled={!cache.ready||!!busy} onClick={()=>void submit(cache.kind,cache.weekStart)}>{busy===cache.kind+cache.weekStart?"OPENING…":cache.ready?"OPEN WEEKLY CACHE":"COMPLETE OBJECTIVES"}</button>}
         </article>)}</div>
-
+        {openedCache?.receipt&&<section ref={receiptPanel} className={`weekly-cache-receipt-panel cache-${openedCache.kind}`} aria-label={WEEKLY_DEFINITIONS[openedCache.kind].name+" rewards"}>
+          <div className="weekly-cache-receipt-heading"><h3>{WEEKLY_DEFINITIONS[openedCache.kind].name}</h3><button type="button" onClick={()=>setReceiptKind(null)}>Close rewards</button></div>
+          <Receipt receipt={openedCache.receipt}/>
+          {openedCache.choiceReceipt&&<ChoiceReceipt receipt={openedCache.choiceReceipt}/>}
+        </section>}
       </>}
     </div>
   </dialog>,document.body);

@@ -118,3 +118,39 @@
 
 .weekly-cache-card-title{flex-wrap:wrap}
 .weekly-cache-card-title .cache-pin-button{margin-left:auto!important}
+
+/* Fixed shared tracks keep the four cache cards aligned, even after claiming. */
+.weekly-caches-grid{grid-auto-rows:1fr}
+.weekly-cache-card-title{
+  display:grid;grid-template-columns:62px minmax(0,1fr) auto;grid-template-rows:30px minmax(36px,auto) minmax(1rem,auto);
+  grid-template-areas:"art . pin" "art name name" "state state state";gap:3px 6px;align-items:center
+}
+.weekly-cache-card-title img{grid-area:art}
+.weekly-cache-card-title>.cache-pin-button{
+  grid-area:pin;align-self:start!important;justify-self:end;width:30px;height:30px;min-height:30px;
+  margin:0!important;padding:0!important
+}
+.weekly-cache-card-title>.cache-pin-button span{display:none}
+.weekly-cache-card-title>div{display:contents}
+.weekly-cache-card-title h3{grid-area:name;align-self:start;line-height:1.15}
+.weekly-cache-card-title small{grid-area:state;align-self:center;line-height:1.2}
+.weekly-objectives{flex:1;align-content:start;gap:8px}
+.weekly-website-objectives,.weekly-ingame-objectives{display:grid;gap:5px}
+.weekly-objectives h4{margin:0;line-height:1.2}
+.weekly-objective-rows{display:grid;gap:5px}
+.weekly-website-objectives .weekly-objective-rows{grid-template-rows:repeat(3,minmax(36px,auto))}
+.weekly-ingame-objectives .weekly-objective-rows{grid-template-rows:minmax(36px,auto)}
+.weekly-objective-rows .weekly-progress-line{grid-template-rows:minmax(28px,auto) 5px;gap:3px}
+.weekly-progress-label>span{display:inline;min-width:0;overflow-wrap:normal}
+.weekly-progress-label .director-info-symbol{display:inline-flex;vertical-align:middle;margin-left:4px}
+.weekly-preview{grid-template-rows:auto 52px 36px}
+.weekly-resource-symbols{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.weekly-resource-icons{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,24px);gap:4px;align-items:center;justify-items:center}
+.weekly-resource-icons>span{display:grid;place-items:center;width:22px;height:22px}
+.weekly-weapon-rewards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.weekly-weapon-rewards>div{min-width:0;padding:4px 6px}
+.weekly-weapon-rewards .weekly-weapon-symbol{transform:scale(1.55);margin-right:4px}
+.weekly-cache-card>button{margin-top:0;min-height:38px;line-height:1.15}
+.weekly-cache-receipt-panel{display:grid;gap:10px;min-width:0;padding:12px;border:1px solid rgba(var(--cache-rgb),.55);border-radius:8px;background:radial-gradient(ellipse at 10% 0%,rgba(var(--cache-rgb),.12),transparent 75%),#1c2430}
+.weekly-cache-receipt-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.weekly-cache-receipt-heading h3{margin:0;font-size:.95rem;color:rgb(var(--cache-rgb))}

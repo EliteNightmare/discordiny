@@ -489,3 +489,29 @@ test("Sieve weapons are available to Pinnacle caches, and the retired Elivagar p
  assert.deepEqual(pool.map(w=>[w.name,w.source]),[["Agape","sieve"],["Agape (Adept)","sieve"]]);
  assert.equal(pool.filter(w=>cacheWeaponSources("pinnacle").includes(w.source)).length,2);
 });
+
+test("daily and weekly card tracks accommodate every cache's objectives and rewards",()=>{
+  for(const kind of CACHE_KINDS){
+    assert.ok(CACHE_DEFINITIONS[kind].objectives.length<=3);
+    assert.ok(WEEKLY_DEFINITIONS[kind].website.length<=3);
+    assert.equal(WEEKLY_DEFINITIONS[kind].game.length,1);
+    assert.ok(Object.keys(weeklyRewardRanges(kind)).length-1<=8);
+  }
+  const daily=readFileSync(new URL("../src/react-app/pages/Activities.css",import.meta.url),"utf8");
+  const weekly=readFileSync(new URL("../src/react-app/components/WeeklyCaches.css",import.meta.url),"utf8");
+  assert.match(daily,/\.director-drawer \.director-pinnacle-caches\{grid-auto-rows:1fr\}/);
+  assert.match(weekly,/\.weekly-caches-grid\{grid-auto-rows:1fr\}/);
+  assert.match(daily,/grid-template-rows:repeat\(2,24px\) 32px/);
+  assert.match(weekly,/\.weekly-resource-icons\{[^}]*grid-template-rows:repeat\(2,24px\)/);
+  assert.match(daily,/\.director-drawer \.director-cache-hero>\.cache-pin-button\{[^}]*width:30px;height:30px/);
+  assert.match(weekly,/\.weekly-cache-card-title>\.cache-pin-button\{[^}]*width:30px;height:30px/);
+});
+
+test("opened weekly caches keep their objective and reward previews and expose receipts separately",()=>{
+  const ui=readFileSync(new URL("../src/react-app/components/WeeklyCaches.tsx",import.meta.url),"utf8");
+  assert.match(ui,/<div className="weekly-objectives">[\s\S]*?<RewardPreview kind=\{cache.kind\}\/>\s*\{cache.receipt\?/);
+  assert.match(ui,/<\/article>\)\}<\/div>\s*\{openedCache\?\.receipt&&<section/);
+  assert.match(ui,/VIEW REWARDS/);
+  assert.match(ui,/<Receipt receipt=\{openedCache.receipt\}/);
+  assert.match(ui,/<ChoiceReceipt receipt=\{openedCache.choiceReceipt\}/);
+});

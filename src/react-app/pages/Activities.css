@@ -2681,3 +2681,47 @@
   .activities-screen .fishing-activity-card-content>small,.activities-screen .fishing-activity-eyebrow{display:none}
   .activities-screen .fishing-activity-status{right:6px;bottom:8px;font-size:.54rem;letter-spacing:0}
 }
+
+/* Each daily cache reserves identical space for its header, objectives,
+   resource icons and weapon/token counts, including across grid rows. */
+.director-drawer .director-pinnacle-caches{grid-auto-rows:1fr}
+.director-drawer .director-cache-hero{
+  --daily-cache-art:60px;
+  display:grid;grid-template-columns:var(--daily-cache-art) minmax(0,1fr) auto;
+  grid-template-areas:"art . pin" "art name name" "state state count";
+  grid-template-rows:30px minmax(2rem,auto) minmax(1rem,auto);
+  gap:3px 6px;align-items:center
+}
+.director-drawer .director-cache-hero>.director-cache-icon{grid-area:art;width:var(--daily-cache-art);height:var(--daily-cache-art)}
+.director-drawer .director-cache-hero>div{display:contents}
+.director-drawer .director-cache-hero strong{grid-area:name;align-self:start;line-height:1.15}
+.director-drawer .director-cache-hero small{grid-area:state;letter-spacing:.045em;line-height:1.15}
+.director-drawer .director-cache-hero>b{grid-area:count;justify-self:end;white-space:nowrap;font-variant-numeric:tabular-nums}
+.director-drawer .director-cache-hero>.cache-pin-button{
+  grid-area:pin;align-self:start!important;justify-self:end;width:30px;height:30px;min-height:30px;
+  margin:0!important;padding:0!important
+}
+.director-drawer .director-cache-hero>.cache-pin-button span{display:none}
+.director-drawer .director-cache-day{height:25px;box-sizing:border-box}
+.director-drawer .director-cache-day:disabled{opacity:.65}
+.director-cache-objectives{display:grid;grid-template-rows:repeat(3,minmax(30px,auto));gap:4px;align-content:start;flex:1}
+.director-cache-objectives .director-cache-objective{grid-template-rows:minmax(22px,auto) 4px;gap:4px}
+.director-cache-objectives .director-cache-objective-label>span{display:inline;min-width:0}
+.director-cache-objectives .director-info-symbol{display:inline-flex;vertical-align:middle}
+.director-drawer .director-cache-card .cache-reward-preview{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,24px) 32px;
+  gap:4px;align-items:center;justify-items:center;margin-top:auto;padding:6px 0 2px;
+  border-top:1px solid rgba(var(--cache-rgb),.24)
+}
+.director-cache-card .cache-reward-preview>.cache-weapon-count{grid-row:3;justify-self:stretch;justify-content:center;gap:6px}
+.director-cache-card .cache-reward-preview>.cache-weapon-count:nth-last-child(2){grid-column:1/3}
+.director-cache-card .cache-reward-preview>.cache-weapon-count:last-child{grid-column:3/5}
+.director-cache-card .cache-reward-preview>.cache-weapon-count:nth-last-child(2)>.cache-reward-icon{width:26px;height:26px;margin-inline:3px}
+.director-drawer .director-cache-card .cache-weapon-count img[src*="/icons/general/"]{transform:scale(1.65)}
+.director-drawer .director-cache-card>button{margin-top:0;min-height:35px;line-height:1.15}
+.director-drawer .director-weekly-caches{margin-top:10px}
+@media(max-width:520px){
+ .director-drawer .director-cache-hero{--daily-cache-art:46px}
+ .director-cache-objectives{grid-template-rows:repeat(3,minmax(36px,auto))}
+ .director-cache-objectives .director-cache-objective{grid-template-rows:minmax(28px,auto) 4px}
+}
