@@ -1,6 +1,7 @@
 import {useEffect,useState} from "react";
 import TopBar from "../components/TopBar";
 import {getUiIcon} from "../lib/uiIcons";
+import {EXPLORATION_CRATE_NAMES as names,getExplorationCrateIcon,getExplorationEngramIcon} from "../lib/explorationIcons";
 import {getDestinationBanner} from "../lib/destinationBanners";
 import {advanceOrbitPreview,changeOrbitPreviewLevel,claimOrbitPreview,completeAvailableObjectives,crateTotal,createOrbitPreview,orbitUnlocks,stockTotal,toggleOrbitObjective,CRATE_KINDS,CRATE_RARITIES,ORBIT_IDS,type CrateKind,type CrateRarity,type OrbitConceptData,type OrbitId,type OrbitStock,type OrbitPreviewState} from "../../shared/orbit-concept";
 import "./OrbitConcept.css";
@@ -8,20 +9,11 @@ import "./OrbitConcept.css";
 const format=(value:number)=>value.toLocaleString();
 const title=(name:string)=>name[0].toUpperCase()+name.slice(1);
 const time=(seconds:number)=>{const s=Math.ceil(Math.max(0,seconds)),h=Math.floor(s/3600),m=Math.floor(s/60)%60;return h? h+"h "+String(m).padStart(2,"0")+"m":m+"m "+String(s%60).padStart(2,"0")+"s";};
-const names:Record<CrateKind,string>={weapon:"Weapon Material Crate",currency:"Currency Crate",armor:"Armor Material Crate",random:"Random Material Crate"};
 const contents:Record<CrateKind,string>={weapon:"Enhancement Cores, Prisms, Ascendant Shards and Alloys",currency:"Glimmer, Lumia Leaves and Weapon Tokens",armor:"Armor Plating and Synthweave",random:"A random material or currency bundle"};
-const suffixes:Partial<Record<string,string>>={"rare-armor":"(2)","legendary-armor":"(3)","legendary-random":"(1)"};
-const assetBase="https://assets.discordiny.com/icons/exploration/";
-function ExplorationIcon({name,suffix="",className=""}:{name:string;suffix?:string;className?:string}){
-  // Some uploaded artwork keeps the exported (1)/(2)/(3) suffix. Support
-  // both exact attachment names and cleaned object keys without repo copies.
-  const [fallback,setFallback]=useState(false);
-  return <img key={name+suffix} className={className} src={assetBase+encodeURIComponent(name+(fallback?"":suffix)+".webp")} alt="" onError={()=>{if(suffix&&!fallback)setFallback(true);}}/>;
-}
 function CrateIcon({rarity,kind}:{rarity:CrateRarity;kind:CrateKind}){
-  return <ExplorationIcon name={rarity.toUpperCase()+" "+names[kind]} suffix={suffixes[rarity+"-"+kind]}/>;
+  return <img src={getExplorationCrateIcon(rarity,kind)} alt="" loading="lazy"/>;
 }
-function EngramIcon({id}:{id:OrbitId}){return <ExplorationIcon name={title(id)+" Engram"} suffix="(1)"/>;}
+function EngramIcon({id}:{id:OrbitId}){return <img src={getExplorationEngramIcon(id)} alt="" loading="lazy"/>;}
 function StockTiles({stock,data,all=false}:{stock:OrbitStock;data:OrbitConceptData;all?:boolean}){
   return <div className="orbit-stock-tiles">{CRATE_RARITIES.map(rarity=>(all||crateTotal(stock,rarity)>0)&&<div className={"orbit-stock-tile "+rarity} key={rarity} title={CRATE_KINDS.map(kind=>names[kind]+": "+format(stock.crates[rarity][kind])).join("\n")}><CrateIcon rarity={rarity} kind="random"/><span><b>{format(crateTotal(stock,rarity))}</b><small>{title(rarity)}</small></span></div>)}{ORBIT_IDS.map(id=>(all||stock.engrams[id]>0)&&<div className={"orbit-stock-tile "+id} key={id} title={title(id)+" Engrams: weapons from unlocked "+title(id)+" Orbit destinations"}><EngramIcon id={id}/><span><b>{format(stock.engrams[id])}</b><small>{title(id)}</small></span></div>)}<div className="orbit-stock-tile" title={"Weapon Token every "+data.tokenHours+" hours"}><img src={getUiIcon("currencies/weapon-token.png")} alt=""/><span><b>{format(stock.tokens)}</b><small>Tokens</small></span></div></div>;
 }

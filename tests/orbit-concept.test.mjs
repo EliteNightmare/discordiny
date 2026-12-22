@@ -4,6 +4,7 @@ import {Hono} from "hono";
 import {readFileSync} from "node:fs";
 import {registerOrbitConceptRoutes} from "../src/worker/orbit-concept.routes.ts";
 import {createOrbitPreview,changeOrbitPreviewLevel,advanceOrbitPreview,orbitUnlocks,toggleOrbitObjective,completeAvailableObjectives,claimOrbitPreview,crateTotal,stockTotal} from "../src/shared/orbit-concept.ts";
+import {getExplorationCrateIcon,getExplorationEngramIcon} from "../src/react-app/lib/explorationIcons.ts";
 import {VAULT_CATEGORIES} from "../src/shared/vault-categories.ts";
 import {totalXpForLevel} from "../src/worker/game/level.ts";
 
@@ -162,10 +163,34 @@ test("Direct preview requests use Worker-first assets protection and the authent
   assert.match(ui,/fetch\("\/api\/dev\/orbit-concept"/);
   assert.doesNotMatch(ui,/api\/game\/explore\/claim/);
   assert.match(ui,/<ExplorationCard data=\{data\} state=\{state\} onClaim=\{claim\}/);
-  assert.match(ui,/icons\/exploration\//);
+  assert.match(ui,/getExplorationCrateIcon/);
+  assert.match(ui,/getExplorationEngramIcon/);
   assert.match(ui,/Simulate completion/);
   assert.match(ui,/Ship Cargo FULL/);
   assert.doesNotMatch(ui,/OrbitCard|orbit-card-grid|orbit-card-destinations/);
   assert.match(ui,/orbit-preview-mobile/);
   assert.match(read("src/react-app/pages/Activities.tsx"),/data.canManageDestinyLinks && <button[^>]*onClick=\{\(\)=>window.location.assign\("\/activities\/orbits"\)\}/);
+});
+
+
+test("the 15 exploration icons use the exact case-sensitive PNG keys in R2",()=>{
+  const keys=[];
+  for(const rarity of ["uncommon","rare","legendary"]){
+    for(const kind of ["armor","currency","random","weapon"]){
+      const url=new URL(getExplorationCrateIcon(rarity,kind));
+      assert.equal(url.origin,"https://assets.discordiny.com");
+      keys.push(decodeURIComponent(url.pathname));
+    }
+  }
+  for(const id of ["inner","central","outer"]){
+    const url=new URL(getExplorationEngramIcon(id));
+    assert.equal(url.origin,"https://assets.discordiny.com");
+    keys.push(decodeURIComponent(url.pathname));
+  }
+  assert.deepEqual(keys.sort(),[
+    "Central Engram.png","Inner Engram.png","Outer Engram.png",
+    "LEGENDARY Armor Material Crate.png","LEGENDARY Currency Crate.png","LEGENDARY Random Material Crate.png","LEGENDARY Weapon Material Crate.png",
+    "RARE Armor Material Crate.png","RARE Currency Crate.png","RARE Random Material Crate.png","RARE Weapon Material Crate.png",
+    "UNCOMMON Armor Material Crate.png","UNCOMMON Currency Crate.png","UNCOMMON Random Material Crate.png","UNCOMMON Weapon Material Crate.png"
+  ].map(name=>"/icons/exploration/"+name).sort());
 });
