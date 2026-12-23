@@ -1,19 +1,9 @@
-.orbit-concept-page{min-height:100dvh;color:#e8eef5;background:radial-gradient(ellipse at 30% 0%,#24394d50,transparent 58%),#0a0e14}
-.orbit-concept-shell{width:min(900px,100%);margin:0 auto;padding:96px 24px 48px;display:grid;gap:14px}
-.orbit-concept-shell *{box-sizing:border-box}
-.orbit-heading a,.orbit-concept-access a{color:#a7bacd;text-decoration:none;font-size:.81rem}
-.orbit-heading h1{font-size:clamp(1.7rem,4vw,2.4rem);line-height:1.04;margin:10px 0 7px;letter-spacing:-.03em}
-.orbit-heading p{color:#aab9c8;margin:0;font-size:.8rem;line-height:1.45}
-.orbit-sim-tools{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px;padding:12px;border:1px solid #344250;border-radius:6px;background:#141d27}
-.orbit-tool-group{display:grid;gap:6px;min-width:0}
-.orbit-tool-group>span,.orbit-tool-group>label{font-size:.72rem;color:#aeccdf}
-.orbit-tool-group>div{display:flex;flex-wrap:wrap;gap:5px}
-.orbit-concept-shell button,.orbit-tool-group input{font:inherit;font-size:.73rem;border:1px solid #53677d;border-radius:4px;padding:6px 9px;background:#253343;color:#e1edf7;cursor:pointer}
-.orbit-tool-group input{width:72px;cursor:text}
-.orbit-concept-shell button[aria-pressed=true]{border-color:#a6cde9;background:#3a5771;color:#f2f9ff}
-.orbit-concept-shell button:disabled{opacity:.42;cursor:default}
-.orbit-concept-shell button:not(:disabled):hover,.orbit-concept-shell button:focus-visible{border-color:#c3dfef;background:#354b61}
-.orbit-preview-frame{container-type:inline-size;width:100%;min-width:0}
+.orbit-exploration-shell *{box-sizing:border-box}
+.orbit-exploration-shell button{font:inherit;font-size:.73rem;border:1px solid #53677d;border-radius:4px;padding:6px 9px;background:#253343;color:#e1edf7;cursor:pointer}
+.orbit-exploration-shell button[aria-pressed=true]{border-color:#a6cde9;background:#3a5771;color:#f2f9ff}
+.orbit-exploration-shell button:disabled{opacity:.42;cursor:default}
+.orbit-exploration-shell button:not(:disabled):hover,.orbit-exploration-shell button:focus-visible{border-color:#c3dfef;background:#354b61}
+.orbit-exploration-shell{container-type:inline-size;width:100%;min-width:0;display:grid;align-items:stretch;color:#e8eef5;text-align:left}
 .orbit-exploration-card{--orbit-rgb:157,174,195;position:relative;display:grid;gap:9px;padding:11px 13px;border:1px solid rgba(var(--orbit-rgb),.44);border-radius:8px;background:radial-gradient(ellipse at 0% 0%,rgba(var(--orbit-rgb),.15),transparent 75%),linear-gradient(112deg,#151e28,#111720);box-shadow:0 6px 24px #0005,inset 0 0 20px rgba(var(--orbit-rgb),.035)}
 .orbit-card-content{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0}
 .orbit-cargo-column{display:grid;gap:7px;min-width:0;align-content:start}
@@ -32,20 +22,20 @@
 .orbit-exploration-card progress::-webkit-progress-value{background:rgb(var(--orbit-rgb))}
 .orbit-exploration-card progress::-moz-progress-bar{background:rgb(var(--orbit-rgb))}
 .orbit-stock-tiles{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
-.orbit-concept-shell .orbit-stock-tile{--tint:#c4cbd5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;padding:4px 2px;border-radius:4px;background:#0a1018a8;border:1px solid #3c52645e}
+.orbit-exploration-shell .orbit-stock-tile{--tint:#c4cbd5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;padding:4px 2px;border-radius:4px;background:#0a1018a8;border:1px solid #3c52645e}
 .orbit-stock-tile img{width:32px;height:32px;object-fit:contain;flex-shrink:0}
 .orbit-stock-tile b{font-size:.81rem;color:#f5f8fc;font-variant-numeric:tabular-nums;line-height:1.1}
 .orbit-stock-tile small{font-size:.60rem;color:var(--tint);white-space:nowrap;line-height:1.1}
 .orbit-stock-tile.locked img{opacity:.33;filter:saturate(.6)}
 .orbit-stock-tile.locked b,.orbit-stock-tile.locked small{opacity:.52}
-.orbit-concept-shell .orbit-stock-tile.uncommon,.orbit-cargo-breakdown.uncommon,.orbit-concept-shell .orbit-stock-tile.inner,.orbit-cargo-breakdown.inner{--tint:#8ed8ac}
-.orbit-concept-shell .orbit-stock-tile.rare,.orbit-cargo-breakdown.rare,.orbit-concept-shell .orbit-stock-tile.central,.orbit-cargo-breakdown.central{--tint:#74bcea}
-.orbit-concept-shell .orbit-stock-tile.legendary,.orbit-cargo-breakdown.legendary,.orbit-concept-shell .orbit-stock-tile.outer,.orbit-cargo-breakdown.outer{--tint:#cc98f5}
-.orbit-concept-shell .orbit-stock-tile[aria-pressed=true]{border-color:var(--tint);background:#253343}
+.orbit-exploration-shell .orbit-stock-tile.uncommon,.orbit-cargo-breakdown.uncommon,.orbit-exploration-shell .orbit-stock-tile.inner,.orbit-cargo-breakdown.inner{--tint:#8ed8ac}
+.orbit-exploration-shell .orbit-stock-tile.rare,.orbit-cargo-breakdown.rare,.orbit-exploration-shell .orbit-stock-tile.central,.orbit-cargo-breakdown.central{--tint:#74bcea}
+.orbit-exploration-shell .orbit-stock-tile.legendary,.orbit-cargo-breakdown.legendary,.orbit-exploration-shell .orbit-stock-tile.outer,.orbit-cargo-breakdown.outer{--tint:#cc98f5}
+.orbit-exploration-shell .orbit-stock-tile[aria-pressed=true]{border-color:var(--tint);background:#253343}
 .orbit-card-foot{display:flex;align-items:center;gap:6px}
 .orbit-card-foot>span{font-size:.72rem;color:#aebdcb;flex:1}
-.orbit-concept-shell .orbit-claim{font-weight:750;letter-spacing:.08em;border-color:rgba(var(--orbit-rgb),.65);background:rgba(var(--orbit-rgb),.16);padding:7px 14px;color:#f3f8fd;white-space:nowrap}
-.orbit-concept-shell .orbit-claim:not(:disabled):hover{background:rgba(var(--orbit-rgb),.28)}
+.orbit-exploration-shell .orbit-claim{font-weight:750;letter-spacing:.08em;border-color:rgba(var(--orbit-rgb),.65);background:rgba(var(--orbit-rgb),.16);padding:7px 14px;color:#f3f8fd;white-space:nowrap}
+.orbit-exploration-shell .orbit-claim:not(:disabled):hover{background:rgba(var(--orbit-rgb),.28)}
 .orbit-cargo-full{color:#f3c983;font-weight:800;letter-spacing:.035em;text-shadow:0 0 10px #d791334d}
 .orbit-next-objective{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;border:1px solid #52677b80;border-radius:5px;background-color:#101820;background-size:cover;background-position:center}
 .orbit-next-objective>div{display:grid;gap:3px;min-width:0}
@@ -53,7 +43,7 @@
 .orbit-next-objective b{color:#eef5fc;font-size:.86rem;line-height:1.2}
 .orbit-next-objective>div>span{color:#c5ccd3;font-size:.68rem}
 .orbit-next-objective>div>span.met{color:#a5e5bb}
-.orbit-concept-shell .orbit-next-objective .orbit-upgrade-action button{flex-shrink:0;min-height:29px;background:#17222d;border-color:#63798a;line-height:1.15;text-align:center;padding:6px 8px}
+.orbit-exploration-shell .orbit-next-objective .orbit-upgrade-action button{flex-shrink:0;min-height:29px;background:#17222d;border-color:#63798a;line-height:1.15;text-align:center;padding:6px 8px}
 .orbit-all-unlocked{justify-content:flex-start;border-color:#76ae8b77}
 .orbit-all-unlocked>span{color:#a5e5bb;font-size:1.2rem}
 .orbit-all-unlocked small{letter-spacing:0;font-size:.7rem}
@@ -61,14 +51,13 @@
 .orbit-cargo-breakdown>header{display:flex;align-items:center;gap:6px}
 .orbit-cargo-breakdown>header>b{font-size:.78rem;color:var(--tint)}
 .orbit-cargo-breakdown>header>span{margin-left:auto;font-size:.65rem;color:#aebdcb;text-align:right}
-.orbit-concept-shell .orbit-cargo-breakdown>header>button{padding:1px 5px;background:transparent;border-color:transparent;font-size:1rem}
+.orbit-exploration-shell .orbit-cargo-breakdown>header>button{padding:1px 5px;background:transparent;border-color:transparent;font-size:1rem}
 .orbit-crate-breakdown{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
 .orbit-crate-breakdown>div{display:grid;justify-items:center;gap:3px;border-radius:4px;background:#080e1677;padding:5px 2px;min-width:0}
 .orbit-crate-breakdown img{width:min(45px,100%);aspect-ratio:1;object-fit:contain}
 .orbit-crate-breakdown b{font-size:.8rem}
 .orbit-crate-breakdown small{font-size:.65rem;color:#aebdcb}
 .orbit-cargo-breakdown p{font-size:.67rem;color:#aab9c8;line-height:1.35;margin:0}
-.orbit-concept-access{max-width:560px;margin:6vh auto;text-align:center;padding:30px;background:#18222d;border:1px solid #526478;border-radius:7px}
 @container(max-width:480px){
   .orbit-stock-tiles{grid-template-columns:repeat(12,minmax(0,1fr))}
   .orbit-stock-tile{grid-column:span 3}
@@ -82,7 +71,7 @@
   .orbit-card-head p{font-size:.62rem}
   .orbit-timer b{font-size:1rem}
   .orbit-timer span{font-size:.62rem}
-  .orbit-concept-shell .orbit-stock-tile{padding:3px 1px}
+  .orbit-exploration-shell .orbit-stock-tile{padding:3px 1px}
   .orbit-stock-tile img{width:25px;height:25px}
   .orbit-stock-tile b{font-size:.72rem}
   .orbit-stock-tile small{font-size:.55rem}
@@ -90,16 +79,13 @@
   .orbit-next-objective{padding:7px;gap:5px}
   .orbit-next-objective b{font-size:.78rem}
   .orbit-next-objective>div>span{font-size:.62rem}
-  .orbit-concept-shell .orbit-next-objective .orbit-upgrade-action button{font-size:.61rem;padding:5px}
+  .orbit-exploration-shell .orbit-next-objective .orbit-upgrade-action button{font-size:.61rem;padding:5px}
   .orbit-cargo-breakdown>header{flex-wrap:wrap;gap:3px}
   .orbit-cargo-breakdown>header>span{font-size:.6rem}
 }
 @media(max-width:600px){
-  .orbit-concept-shell{padding:84px 12px 30px;gap:10px}
-  .orbit-sim-tools{padding:10px}
 }
 /* Bulk cargo opening. One short animated reveal, regardless of crate count. */
-.orbit-sim-tools{margin:0;min-inline-size:0}
 .orbit-cargo-opening{
   --opening-rgb:157,174,195;
   position:absolute;inset:0;z-index:2;isolation:isolate;overflow:hidden;
@@ -156,7 +142,7 @@
 .orbit-opening-caption{position:relative;z-index:5;display:grid;justify-items:center;gap:4px}
 .orbit-opening-caption strong{font-size:.85rem;letter-spacing:.1em;color:rgb(var(--opening-rgb));text-transform:uppercase}
 .orbit-opening-caption small{font-size:.67rem;color:#c3d1de}
-.orbit-concept-shell .orbit-opening-skip{position:absolute;right:8px;top:8px;z-index:6;background:#141e2b9e;padding:4px 8px;font-size:.66rem}
+.orbit-exploration-shell .orbit-opening-skip{position:absolute;right:8px;top:8px;z-index:6;background:#141e2b9e;padding:4px 8px;font-size:.66rem}
 @keyframes orbit-opening-charge{
   0%{transform:translateY(12px) scale(.72);opacity:0}
   18%{transform:translateY(-2px) scale(1);opacity:1}
@@ -181,35 +167,14 @@
   .orbit-opening-rays,.orbit-opening-ring,.orbit-opening-flare,.orbit-opening-particles{display:none}
 }
 
-/* Preview-only reward HUD mirrors the website's blue loot rail. It uses
-   the final receipt totals, not one notification per crate. */
-.orbit-sim-loot-rail{
-  position:fixed;top:clamp(72px,9vh,112px);right:clamp(12px,3vw,48px);
-  z-index:2147482000;width:min(338px,calc(100vw - 24px));display:grid;gap:5px;
-  pointer-events:none;color:#edf6fb;font-family:inherit;text-align:left;
-  transition:opacity .65s ease;
-}
-.orbit-sim-loot-rail.fading{opacity:0}
-.orbit-sim-loot-heading{font-size:.64rem;letter-spacing:.13em;color:#9fc6df;text-shadow:0 2px 6px #000;padding:2px 4px}
-.orbit-sim-loot-row{
-  min-width:0;display:flex;align-items:center;gap:9px;padding:7px 10px;
-  background:linear-gradient(90deg,#182830f5,#202b37df);border-left:3px solid #8ab8ce;
-  box-shadow:0 4px 16px #0009;animation:orbit-sim-loot-in .28s ease-out both;
-  animation-delay:var(--reveal-delay,0ms);
-}
-.orbit-sim-loot-row img{width:30px;height:30px;object-fit:contain;flex:0 0 auto}
-.orbit-sim-loot-row div{display:grid;gap:2px;min-width:0}
-.orbit-sim-loot-row b{font-size:.82rem;line-height:1.13;color:#e6f3fb;overflow-wrap:anywhere}
-.orbit-sim-loot-row small{font-size:.62rem;color:#b1bfcc}
-@keyframes orbit-sim-loot-in{from{opacity:0;transform:translateX(26px);filter:brightness(1.7)}to{opacity:1;transform:none;filter:none}}
-.orbit-sim-weapon-dialog{
+.orbit-weapon-dialog{
   position:fixed;inset:0;margin:0;width:100%;height:100dvh;max-width:none;max-height:none;
   padding:0;border:0;background:transparent;color:#e9f1fb;box-sizing:border-box;overflow:hidden;
 }
-.orbit-sim-weapon-dialog[open]{display:flex;align-items:center;justify-content:center}
-.orbit-sim-weapon-dialog::backdrop{background:#050a12b8;backdrop-filter:blur(4px)}
-.orbit-sim-weapon-dialog *{box-sizing:border-box}
-.orbit-sim-weapon-panel{
+.orbit-weapon-dialog[open]{display:flex;align-items:center;justify-content:center}
+.orbit-weapon-dialog::backdrop{background:#050a12b8;backdrop-filter:blur(4px)}
+.orbit-weapon-dialog *{box-sizing:border-box}
+.orbit-weapon-panel{
   position:relative;width:min(580px,calc(100vw - 36px));max-height:calc(100dvh - 48px);
   display:flex;flex-direction:column;gap:13px;padding:20px;overflow:auto;
   border:1px solid #718ca8;border-radius:8px;
@@ -217,41 +182,29 @@
   box-shadow:0 16px 70px #0009,0 0 36px #638aad35;scrollbar-color:#50687e #101720;scrollbar-width:thin;
   animation:orbit-reward-reveal .3s ease-out both;
 }
-.orbit-sim-weapon-panel header{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.orbit-sim-weapon-panel header span{font-size:.69rem;color:#a8bed3;letter-spacing:.13em;font-weight:700}
-.orbit-sim-weapon-panel h2{margin:0;font-size:clamp(1.35rem,4vw,2rem);line-height:1.1}
-.orbit-sim-weapon-panel button{cursor:pointer;font:inherit;color:#e7f3ff;background:#263b4b;border:1px solid #69869f;border-radius:4px;padding:8px 13px;font-size:.73rem;font-weight:700}
-.orbit-sim-weapon-panel button:hover,.orbit-sim-weapon-panel button:focus-visible{background:#395a73;border-color:#c5e0fa}
-.orbit-sim-weapon-panel header button{font-size:1.1rem;padding:3px 9px}
-.orbit-sim-weapon-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-.orbit-sim-weapon-card{min-width:0;display:flex;align-items:center;gap:10px;padding:8px;border:1px solid #8059a68f;border-radius:4px;background:linear-gradient(125deg,#332744aa,#141b25 72%);animation:orbit-reward-reveal .36s ease-out both;animation-delay:var(--reveal-delay,0ms)}
-.orbit-sim-weapon-card.adept{border-color:#d8b260;background:linear-gradient(125deg,#574527a0,#201b1a 72%);box-shadow:inset 0 0 15px #d8b26024}
-.orbit-sim-weapon-art{width:64px;height:64px;flex:0 0 64px}
-.orbit-sim-weapon-art img{width:100%;height:100%;object-fit:contain;border-radius:3px}
-.orbit-sim-weapon-card>div:last-child{display:grid;gap:4px;min-width:0}
-.orbit-sim-weapon-card b{font-size:.84rem;line-height:1.14;overflow-wrap:anywhere}
-.orbit-sim-weapon-card small,.orbit-sim-weapon-card span{font-size:.64rem;color:#aabbcb}
-.orbit-sim-weapon-card.adept small{color:#e6c982}
-.orbit-sim-weapon-panel footer{display:flex;justify-content:flex-end}
-@media(min-width:1000px){.orbit-sim-weapon-dialog[open]:has(.orbit-sim-loot-rail:not(.fading)){padding-right:min(328px,28vw)}}
-@media(max-width:999px){
-  .orbit-sim-weapon-dialog[open]:has(.orbit-sim-loot-rail){align-items:flex-end;padding-bottom:22px}
-  .orbit-sim-weapon-dialog[open]:has(.orbit-sim-loot-rail) .orbit-sim-weapon-panel{max-height:49dvh}
-  .orbit-sim-loot-rail{width:min(360px,calc(100vw - 24px));top:12px;right:12px;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
-  .orbit-sim-loot-heading{grid-column:1/-1}
-  .orbit-sim-loot-row{padding:5px 6px;gap:5px;min-height:37px}
-  .orbit-sim-loot-row img{width:23px;height:23px}
-  .orbit-sim-loot-row b{font-size:.67rem}
-  .orbit-sim-loot-row small{font-size:.55rem}
-  .orbit-sim-loot-rail:not(dialog *){top:72px}
-}
+.orbit-weapon-panel header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.orbit-weapon-panel header span{font-size:.69rem;color:#a8bed3;letter-spacing:.13em;font-weight:700}
+.orbit-weapon-panel h2{margin:0;font-size:clamp(1.35rem,4vw,2rem);line-height:1.1}
+.orbit-weapon-panel button{cursor:pointer;font:inherit;color:#e7f3ff;background:#263b4b;border:1px solid #69869f;border-radius:4px;padding:8px 13px;font-size:.73rem;font-weight:700}
+.orbit-weapon-panel button:hover,.orbit-weapon-panel button:focus-visible{background:#395a73;border-color:#c5e0fa}
+.orbit-weapon-panel header button{font-size:1.1rem;padding:3px 9px}
+.orbit-weapon-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.orbit-weapon-card{min-width:0;display:flex;align-items:center;gap:10px;padding:8px;border:1px solid #8059a68f;border-radius:4px;background:linear-gradient(125deg,#332744aa,#141b25 72%);animation:orbit-reward-reveal .36s ease-out both;animation-delay:var(--reveal-delay,0ms)}
+.orbit-weapon-card.adept{border-color:#d8b260;background:linear-gradient(125deg,#574527a0,#201b1a 72%);box-shadow:inset 0 0 15px #d8b26024}
+.orbit-weapon-art{width:64px;height:64px;flex:0 0 64px}
+.orbit-weapon-art img{width:100%;height:100%;object-fit:contain;border-radius:3px}
+.orbit-weapon-card>div:last-child{display:grid;gap:4px;min-width:0}
+.orbit-weapon-card b{font-size:.84rem;line-height:1.14;overflow-wrap:anywhere}
+.orbit-weapon-card small,.orbit-weapon-card span{font-size:.64rem;color:#aabbcb}
+.orbit-weapon-card.adept small{color:#e6c982}
+.orbit-weapon-panel footer{display:flex;justify-content:flex-end}
 @media(max-width:520px){
-  .orbit-sim-weapon-grid{grid-template-columns:1fr}
-  .orbit-sim-weapon-panel{padding:13px;gap:8px}
-  .orbit-sim-weapon-art{width:49px;height:49px;flex-basis:49px}
-  .orbit-sim-weapon-card{padding:5px}
+  .orbit-weapon-grid{grid-template-columns:1fr}
+  .orbit-weapon-panel{padding:13px;gap:8px}
+  .orbit-weapon-art{width:49px;height:49px;flex-basis:49px}
+  .orbit-weapon-card{padding:5px}
 }
-@media(prefers-reduced-motion:reduce){.orbit-sim-loot-row,.orbit-sim-weapon-panel,.orbit-sim-weapon-card{animation:none}.orbit-sim-loot-rail{transition:none}}
+@media(prefers-reduced-motion:reduce){.orbit-weapon-panel,.orbit-weapon-card{animation:none}}
 
 .orbit-patrol-boost {display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid #ffffff20;padding:10px 0;}
 .orbit-patrol-boost>div {flex:1;min-width:100px;display:grid;gap:3px;}
@@ -261,7 +214,7 @@
 
 /* Keep cargo and the one next objective in a single card. On wider cards,
    the right-side objective uses the destination banner and aligns to the
-   cargo panel. Container queries also respect the simulator's mobile mode. */
+   cargo panel. Container queries adapt to the actual card width. */
 .orbit-destination-upgrade{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:9px}
 .orbit-destination-upgrade .orbit-objective-info{display:grid;min-width:0;gap:5px}
 .orbit-objective-info>span{line-height:1.35;color:#c5ccd3;font-size:.68rem}
@@ -277,19 +230,19 @@
 .orbit-upgrade-cost img{width:22px;height:22px;object-fit:contain;flex:0 0 auto}
 .orbit-upgrade-cost>strong{font-variant-numeric:tabular-nums;font-size:.82rem}
 .orbit-upgrade-cost>small{font-size:.64rem;letter-spacing:0;color:#aab9c8;overflow-wrap:anywhere}
-.orbit-concept-shell .orbit-destination-upgrade .orbit-upgrade-action button{max-width:none;min-width:70px;font-weight:750;letter-spacing:.06em}
+.orbit-exploration-shell .orbit-destination-upgrade .orbit-upgrade-action button{max-width:none;min-width:70px;font-weight:750;letter-spacing:.06em}
 .orbit-patrol-boost{padding:5px 0 0;gap:5px}
 .orbit-patrol-boost>div{flex:1 1 124px;min-width:0;gap:2px}
 .orbit-patrol-boost strong{font-size:.76rem}
 .orbit-patrol-boost small{font-size:.65rem;line-height:1.25}
-.orbit-concept-shell .orbit-patrol-boost button{padding:5px 6px;font-size:.65rem;white-space:nowrap}
+.orbit-exploration-shell .orbit-patrol-boost button{padding:5px 6px;font-size:.65rem;white-space:nowrap}
 @container(min-width:540px){
   .orbit-card-content{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);align-items:stretch}
   .orbit-cargo-column{gap:6px}
   .orbit-card-head h2{font-size:1.08rem}
   .orbit-timer b{font-size:1.08rem}
   .orbit-stock-tiles{grid-template-columns:repeat(12,minmax(0,1fr));gap:4px}
-  .orbit-concept-shell .orbit-stock-tile{grid-column:span 3;display:grid;grid-template-columns:minmax(0,25px) minmax(0,1fr);grid-template-areas:"icon count" "label label";align-items:center;justify-items:center;gap:2px 3px;padding:4px}
+  .orbit-exploration-shell .orbit-stock-tile{grid-column:span 3;display:grid;grid-template-columns:minmax(0,25px) minmax(0,1fr);grid-template-areas:"icon count" "label label";align-items:center;justify-items:center;gap:2px 3px;padding:4px}
   .orbit-stock-tile:nth-child(-n+3){grid-column:span 4}
   .orbit-stock-tile img{grid-area:icon;width:25px;height:25px}
   .orbit-stock-tile b{grid-area:count;font-size:.76rem;overflow-wrap:anywhere;max-width:100%}
@@ -301,13 +254,13 @@
 }
 @container(max-width:320px){
   .orbit-objective-progress>span{font-size:.62rem}
-  .orbit-concept-shell .orbit-destination-upgrade .orbit-upgrade-action button{min-width:70px}
+  .orbit-exploration-shell .orbit-destination-upgrade .orbit-upgrade-action button{min-width:70px}
 }
 
 /* Mobile keeps all seven cargo counts and both objective counters visible
    without permanently occupying a second row of tiles or a full objective. */
 .orbit-destination-upgrade>.orbit-objective-details{display:contents}
-.orbit-concept-shell .orbit-objective-mobile-toggle,.orbit-patrol-mobile-copy{display:none}
+.orbit-exploration-shell .orbit-objective-mobile-toggle,.orbit-patrol-mobile-copy{display:none}
 @container(max-width:539px){
   .orbit-exploration-card{padding:7px 8px;gap:4px}
   .orbit-card-content,.orbit-cargo-column{gap:5px}
@@ -321,22 +274,22 @@
   .orbit-timer span{font-size:.6rem}
   .orbit-exploration-card progress{height:3px}
   .orbit-stock-tiles{grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
-  .orbit-concept-shell .orbit-stock-tile,.orbit-concept-shell .orbit-stock-tile:nth-child(-n+3){grid-column:auto;padding:3px 1px;gap:1px;min-height:37px}
+  .orbit-exploration-shell .orbit-stock-tile,.orbit-exploration-shell .orbit-stock-tile:nth-child(-n+3){grid-column:auto;padding:3px 1px;gap:1px;min-height:37px}
   .orbit-stock-tile img{width:min(23px,100%);height:23px}
   .orbit-stock-tile b{font-size:.62rem;line-height:1.1;max-width:100%;overflow-wrap:anywhere}
   .orbit-stock-tile small{display:none}
   .orbit-card-foot{gap:4px}
   .orbit-card-foot>span{font-size:.65rem}
-  .orbit-concept-shell .orbit-claim{padding:4px 9px;font-size:.67rem;min-height:28px}
+  .orbit-exploration-shell .orbit-claim{padding:4px 9px;font-size:.67rem;min-height:28px}
   .orbit-patrol-boost{padding:4px 0 0;gap:4px;flex-wrap:nowrap}
   .orbit-patrol-boost>div{flex:1;min-width:0}
   .orbit-patrol-boost strong,.orbit-patrol-desktop-copy{display:none}
   .orbit-patrol-mobile-copy{display:inline}
   .orbit-patrol-boost small{font-size:.61rem;line-height:1.2}
-  .orbit-concept-shell .orbit-patrol-boost button{padding:3px 6px;min-height:28px}
-  .orbit-concept-shell .orbit-patrol-refresh{font-size:.95rem;min-width:28px;padding:2px 4px;line-height:1}
+  .orbit-exploration-shell .orbit-patrol-boost button{padding:3px 6px;min-height:28px}
+  .orbit-exploration-shell .orbit-patrol-refresh{font-size:.95rem;min-width:28px;padding:2px 4px;line-height:1}
   .orbit-destination-upgrade{padding:0;gap:0;align-content:stretch;overflow:hidden}
-  .orbit-concept-shell .orbit-objective-mobile-toggle{display:grid;grid-template-columns:minmax(0,1fr) 18px;gap:3px 4px;min-height:43px;min-width:0;max-width:none;width:100%;padding:5px 7px;background:transparent;border:0;text-align:left;border-radius:4px;justify-items:stretch;line-height:1.2}
+  .orbit-exploration-shell .orbit-objective-mobile-toggle{display:grid;grid-template-columns:minmax(0,1fr) 18px;gap:3px 4px;min-height:43px;min-width:0;max-width:none;width:100%;padding:5px 7px;background:transparent;border:0;text-align:left;border-radius:4px;justify-items:stretch;line-height:1.2}
   .orbit-objective-mobile-title{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0}
   .orbit-objective-mobile-title>b{font-size:.74rem;min-width:0;overflow-wrap:break-word;word-break:normal}
   .orbit-objective-mobile-title>small{font-size:.6rem;letter-spacing:0;flex-shrink:0}
@@ -352,92 +305,47 @@
   .orbit-all-unlocked small{display:none}
 }
 
-/* Preview the real slot rather than an arbitrary card width. These layout
-   profiles mirror the Director and authenticated home dashboard grids. */
-.orbit-concept-shell{width:min(1488px,100%);grid-template-columns:minmax(0,1fr)}
-.orbit-heading,.orbit-sim-tools{width:100%;max-width:1000px}
-.orbit-preview-scene{width:min(1440px,100%);min-width:0}
-.orbit-preview-scene.orbit-preview-mobile{width:min(390px,100%);margin-inline:auto}
-.orbit-preview-caption{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;font-size:.73rem;color:#acbdcd}
-.orbit-preview-caption b{color:#e8eef5;font-size:.86rem}
-.orbit-preview-viewport{container-type:inline-size;background:#080b10;border:1px solid #48596d65;border-radius:8px;padding:12px 0}
-.orbit-preview-layout{display:grid;min-width:0}
-.orbit-preview-row{display:grid;min-width:0;align-items:stretch}
-.orbit-preview-frame{width:100%;max-width:none;min-width:0;display:grid;align-items:stretch}
-.orbit-preview-frame>.orbit-exploration-card{min-height:var(--orbit-slot-height);border-radius:var(--orbit-slot-radius,12px);padding:var(--orbit-slot-padding,16px 18px);align-items:center}
-.orbit-surface-activities{--orbit-slot-height:199px;--orbit-slot-padding:16px 18px}
-.orbit-surface-activities .orbit-preview-layout{grid-template-columns:minmax(0,1fr) 300px;gap:28px;padding-inline:clamp(48px,4cqw,70px)}
-.orbit-surface-activities .orbit-preview-row{grid-template-columns:minmax(0,1fr) minmax(210px,.34fr);gap:16px}
-.orbit-surface-home{--orbit-slot-height:260px;--orbit-slot-padding:22px}
-.orbit-surface-home .orbit-preview-layout{padding-inline:24px}
-.orbit-surface-home .orbit-preview-row{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px}
-.orbit-preview-neighbor{display:flex;flex-direction:column;justify-content:flex-end;gap:5px;padding:14px;min-width:0;border:1px solid #65798b55;border-radius:var(--orbit-slot-radius,12px);background:linear-gradient(120deg,#1c2633,#10151d);color:#bfccd8}
-.orbit-preview-neighbor b{font-size:.92rem;overflow-wrap:anywhere}
-.orbit-preview-neighbor small{font-size:.65rem;color:#a6b0bd}
-.orbit-preview-fishing{background:linear-gradient(0deg,#090e17d9,#151d2b45),url("https://assets.discordiny.com/banners/pinnacle/fishbg.png") center/cover}
-.orbit-preview-announcements{justify-content:flex-start;background:#121923}
-@container(max-width:1099px){
-  .orbit-surface-activities .orbit-preview-layout{grid-template-columns:minmax(0,1fr);gap:14px}
-  .orbit-preview-announcements{display:none}
-}
-@container(max-width:1000px){
-  .orbit-surface-home .orbit-preview-row{grid-template-columns:repeat(2,minmax(0,1fr))}
-}
-@container(max-width:900px){
-  .orbit-surface-activities:not(.orbit-preview-mobile) .orbit-preview-row{grid-template-columns:minmax(0,1fr)}
-}
-@container(max-width:800px){
-  .orbit-surface-home .orbit-preview-row{grid-template-columns:minmax(0,1fr)}
-}
-.orbit-surface-activities.orbit-preview-mobile{--orbit-slot-height:148px;--orbit-slot-padding:7px;--orbit-slot-radius:6px}
-.orbit-surface-activities.orbit-preview-mobile .orbit-preview-layout{grid-template-columns:minmax(0,1fr);padding:0 12px 0 38px;gap:0}
-.orbit-surface-activities.orbit-preview-mobile .orbit-preview-row{grid-template-columns:minmax(0,1fr) minmax(75px,.37fr);gap:6px}
-.orbit-preview-mobile .orbit-preview-announcements{display:none}
-.orbit-preview-mobile .orbit-preview-fishing{padding:6px;gap:3px}
-.orbit-preview-mobile .orbit-preview-fishing b{font-size:.8rem}
-.orbit-preview-mobile .orbit-preview-fishing small{font-size:.53rem}
-.orbit-surface-home.orbit-preview-mobile .orbit-preview-layout{padding-inline:16px}
-.orbit-surface-home.orbit-preview-mobile .orbit-preview-row{grid-template-columns:minmax(0,1fr)}
-.orbit-preview-mobile .orbit-preview-showdown{min-height:230px;justify-content:space-between}
 
-/* Cargo breakdowns and expanded objectives are anchored panels, not extra
-   grid rows: opening details must not resize either neighbouring activity. */
+/* The actual Director and homepage grids provide the existing slot widths. */
+.orbit-exploration-shell>.orbit-exploration-card{min-height:var(--orbit-slot-height);border-radius:var(--orbit-slot-radius,12px);padding:var(--orbit-slot-padding,16px 18px);align-items:center}
+.orbit-surface-activities{--orbit-slot-height:199px;--orbit-slot-padding:16px 18px}
+.orbit-surface-home{--orbit-slot-height:260px;--orbit-slot-padding:22px}
 .orbit-cargo-breakdown{position:absolute;z-index:5;inset:auto 8px calc(100% + 5px);box-shadow:0 10px 24px #0009}
-.orbit-concept-shell .orbit-tracker-toggle{display:none}
+.orbit-exploration-shell .orbit-tracker-toggle{display:none}
+.orbit-legacy-ready{color:#f3c983;font-weight:650}
+.orbit-card-message{position:absolute;z-index:8;bottom:calc(100% + 4px);left:6px;right:6px;padding:7px;background:#141e29;border:1px solid #52677b;border-radius:4px;color:#e1edf7;font-size:.72rem}
 @container(max-width:539px){
-  .orbit-preview-frame>.orbit-exploration-card{padding:var(--orbit-slot-padding,8px)}
   .orbit-destination-upgrade{position:relative;overflow:visible}
   .orbit-destination-upgrade[data-expanded="true"] .orbit-objective-details{position:absolute;z-index:6;top:calc(100% + 4px);left:0;right:0;border:1px solid #52677b;background:#141e29;border-radius:5px;box-shadow:0 8px 22px #0009}
-  .orbit-preview-frame .orbit-objective-mobile-toggle{min-height:38px}
+  .orbit-exploration-shell .orbit-objective-mobile-toggle{min-height:38px}
 }
-.orbit-surface-activities.orbit-preview-mobile .orbit-card-content,
-.orbit-surface-activities.orbit-preview-mobile .orbit-cargo-column{gap:3px}
-.orbit-surface-activities.orbit-preview-mobile .orbit-card-head h2{font-size:.9rem;line-height:1;margin:1px 0}
-.orbit-surface-activities.orbit-preview-mobile .orbit-card-head p{font-size:.59rem}
-.orbit-surface-activities.orbit-preview-mobile .orbit-eyebrow{font-size:.5rem}
-.orbit-surface-activities.orbit-preview-mobile .orbit-timer b{font-size:.83rem}
-.orbit-concept-shell .orbit-surface-activities.orbit-preview-mobile .orbit-stock-tile{min-height:30px;padding:2px 0;gap:0}
-.orbit-surface-activities.orbit-preview-mobile .orbit-stock-tile img{width:min(20px,100%);height:20px}
-.orbit-surface-activities.orbit-preview-mobile .orbit-stock-tile b{font-size:.59rem}
-.orbit-concept-shell .orbit-surface-activities.orbit-preview-mobile .orbit-claim{min-height:25px;padding:3px 6px}
-.orbit-concept-shell .orbit-surface-activities.orbit-preview-mobile .orbit-tracker-toggle{display:inline-flex;align-items:center;gap:3px;padding:3px 5px;min-height:25px;font-size:.68rem}
-.orbit-surface-activities.orbit-preview-mobile .orbit-patrol-boost{display:none}
-.orbit-surface-activities.orbit-preview-mobile .orbit-patrol-boost[data-expanded="true"]{display:flex;position:absolute;z-index:7;inset:auto 6px calc(100% + 5px);padding:8px;background:#141e29;border:1px solid #52677b;border-radius:5px;box-shadow:0 8px 22px #0009}
-.orbit-concept-shell .orbit-surface-activities.orbit-preview-mobile .orbit-objective-mobile-toggle{min-height:32px;padding:3px 5px;gap:2px 3px}
-.orbit-surface-activities.orbit-preview-mobile .orbit-objective-mobile-title>b{font-size:.66rem}
-.orbit-surface-activities.orbit-preview-mobile .orbit-objective-mobile-counts{font-size:.57rem}
-.orbit-surface-activities.orbit-preview-mobile .orbit-card-foot>span{min-width:0;line-height:1.15}
-.orbit-surface-activities.orbit-preview-mobile .orbit-card-foot>button{flex-shrink:0}
-@media(max-width:600px){
-  .orbit-preview-scene.orbit-preview-mobile{width:calc(100% + 24px);max-width:390px;margin-inline:-12px}
-  .orbit-preview-mobile .orbit-preview-caption{padding-inline:12px}
+@media(max-width:700px){
+  .orbit-surface-activities{--orbit-slot-height:148px;--orbit-slot-padding:7px;--orbit-slot-radius:6px}
+  .orbit-surface-activities .orbit-card-content,
+  .orbit-surface-activities .orbit-cargo-column{gap:3px}
+  .orbit-surface-activities .orbit-card-head h2{font-size:.9rem;line-height:1;margin:1px 0}
+  .orbit-surface-activities .orbit-card-head p{font-size:.59rem}
+  .orbit-surface-activities .orbit-eyebrow{font-size:.5rem}
+  .orbit-surface-activities .orbit-timer b{font-size:.83rem}
+  .orbit-exploration-shell.orbit-surface-activities .orbit-stock-tile{min-height:30px;padding:2px 0;gap:0}
+  .orbit-surface-activities .orbit-stock-tile img{width:min(20px,100%);height:20px}
+  .orbit-surface-activities .orbit-stock-tile b{font-size:.59rem}
+  .orbit-exploration-shell.orbit-surface-activities .orbit-claim{min-height:25px;padding:3px 6px}
+  .orbit-exploration-shell.orbit-surface-activities .orbit-tracker-toggle{display:inline-flex;align-items:center;gap:3px;padding:3px 5px;min-height:25px;font-size:.68rem}
+  .orbit-surface-activities .orbit-patrol-boost{display:none}
+  .orbit-surface-activities .orbit-patrol-boost[data-expanded="true"]{display:flex;position:absolute;z-index:7;inset:auto 6px calc(100% + 5px);padding:8px;background:#141e29;border:1px solid #52677b;border-radius:5px;box-shadow:0 8px 22px #0009}
+  .orbit-exploration-shell.orbit-surface-activities .orbit-objective-mobile-toggle{min-height:32px;padding:3px 5px;gap:2px 3px}
+  .orbit-surface-activities .orbit-objective-mobile-title>b{font-size:.66rem}
+  .orbit-surface-activities .orbit-objective-mobile-counts{font-size:.57rem}
+  .orbit-surface-activities .orbit-card-foot>span{min-width:0;line-height:1.15}
+  .orbit-surface-activities .orbit-card-foot>button{flex-shrink:0}
 }
 /* Director desktop: seven small cargo counters in one row keep the new
    design close to the travel card's intrinsic height, even with objectives. */
 @container(min-width:540px){
   .orbit-surface-activities .orbit-stock-tiles{grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
-  .orbit-concept-shell .orbit-surface-activities .orbit-stock-tile,
-  .orbit-concept-shell .orbit-surface-activities .orbit-stock-tile:nth-child(-n+3){grid-column:auto;display:flex;flex-direction:column;gap:1px;padding:2px 1px}
+  .orbit-exploration-shell.orbit-surface-activities .orbit-stock-tile,
+  .orbit-exploration-shell.orbit-surface-activities .orbit-stock-tile:nth-child(-n+3){grid-column:auto;display:flex;flex-direction:column;gap:1px;padding:2px 1px}
   .orbit-surface-activities .orbit-stock-tile img{width:min(22px,100%);height:22px}
   .orbit-surface-activities .orbit-stock-tile small{display:none}
   .orbit-surface-activities .orbit-stock-tile b{font-size:.67rem}
@@ -445,3 +353,16 @@
   .orbit-surface-activities .orbit-destination-upgrade{padding:7px;gap:5px}
   .orbit-surface-activities .orbit-destination-upgrade .orbit-objective-info{gap:4px}
 }
+
+@container(max-width:320px){
+  .orbit-cargo-opening{gap:4px}
+  .orbit-opening-art{width:85px;height:85px}
+  .orbit-opening-caption{gap:2px}
+  .orbit-opening-caption strong{font-size:.72rem}
+  .orbit-opening-caption small{font-size:.6rem}
+}
+
+.orbit-exploration-shell .orbit-card-head h2{line-height:1.12;margin:3px 0}
+.orbit-exploration-shell .orbit-card-head p{margin:0;color:#a7b6c5}
+@container(max-width:539px){.orbit-exploration-shell .orbit-card-head h2{font-size:1rem;margin:2px 0}}
+@media(max-width:700px){.orbit-exploration-shell.orbit-surface-activities .orbit-card-head h2{font-size:.9rem;margin:1px 0}}

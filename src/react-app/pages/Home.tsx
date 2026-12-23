@@ -1,3 +1,4 @@
+import OrbitExploration from "../components/OrbitExploration";
 import {EXPLORATION_DESTINATIONS as DESTINATIONS} from "../../shared/exploration-rewards";
 import ExplorationTokenReward from "../components/ExplorationTokenReward";
 import {invalidateProfileSnapshot} from "../lib/profileRequest";
@@ -255,6 +256,7 @@ function GuardianDashboard({ user }: { user: User }) {
       {([{name:"Vault",href:"/vault",icon:"general/weapon.png"},{name:"Armory",href:"/armory",icon:"general/armor.png"},{name:"Artifacts",href:"/artifacts",icon:"general/artifact.png"}] as const).map(item=><a key={item.name} href={item.href}><img src={getUiIcon(item.icon)} alt=""/><strong>{item.name}</strong><span>↗</span></a>)}
     </nav>
     <div className="dh-home-rotations">
+      {window.location.hostname==="beta.discordiny.com"?<OrbitExploration surface="home" onReward={()=>setRetry(n=>n+1)}/>:
       <section className="dh-current-destination exploration-rewards dh-home-exploration" style={{ backgroundImage: `linear-gradient(100deg,rgba(8,11,17,.87),rgba(8,11,17,.35)),url('${imageForDestination(zone)}')` }}>
       <div className="dh-exploration-content">
         <SectionLabel>EXPLORATION</SectionLabel>
@@ -275,7 +277,8 @@ function GuardianDashboard({ user }: { user: User }) {
         {explorationError && <p className="dh-exploration-message" role="alert">{explorationError}</p>}
         {claimMessage && <p className="dh-exploration-message" role="status">{claimMessage}</p>}
       </div>
-    </section>
+    </section>}
+
       <a className="dh-home-showdown dh-home-panel" href="/activities#director-daily-showdown" style={bannerStyle(getPinnacleBanner(showdown?.weapon_source))}>
         <div className="dh-home-panel-heading"><h2>DAILY SHOWDOWN</h2><DailyCountdown/></div>
         <div className="dh-showdown-copy"><h3>{showdown?.name??(activityLoading?"Loading…":"Unavailable")}</h3>{charges&&<div className="dh-showdown-charges"><span>{charges.remainingCharges} / {charges.maxCharges} charges</span><div>{Array.from({length:charges.maxCharges},(_,i)=><i key={i} className={i<charges.remainingCharges?"full":""}/>)}</div></div>}<span className="dh-home-link-label">VIEW SHOWDOWN ↗</span></div>

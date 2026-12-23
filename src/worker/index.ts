@@ -18,7 +18,7 @@ declare global {
 }
 
 import { Hono, type MiddlewareHandler } from "hono";
-import { registerOrbitConceptRoutes } from "./orbit-concept.routes";
+import { registerOrbitExplorationRoutes } from "./orbit-exploration.routes";
 import { registerTrackerRoutes, registerTrackerOwnerRoutes, registerTrackerLootRoutes } from "./tracker.routes";
 import {processPatrolCredits} from "./game/patrol-credits";
 import { processTrackerPayouts } from "./game/tracker-payouts";
@@ -155,9 +155,7 @@ const requireBetaAccess: MiddlewareHandler<{Bindings:Env}> = async (c, next) => 
   return next();
 };
 app.use("/api/*",requireBetaAccess);
-app.use("/activities/orbits",requireBetaAccess);
-app.use("/activities/orbits/*",requireBetaAccess);
-registerOrbitConceptRoutes(app,request=>betaOwnerRequests.has(request)?betaPlayerRequests.get(request)??null:null);
+registerOrbitExplorationRoutes(app,request=>betaPlayerRequests.get(request)??null);
 
 
 registerBetaPatchnoteRoutes(app,request=>betaPlayerRequests.has(request),request=>betaOwnerRequests.has(request));
@@ -4369,6 +4367,7 @@ app.get("/api/game/profile", async (c) => {
 });
 
 app.post("/api/game/travel", async (c) => {
+  if(c.env.DISCORDINY_ENV==="beta")return c.json({error:"Exploration now uses the orbit cargo system."},410);
   const sessionId = getCookie(
     c,
     SESSION_COOKIE,
@@ -4478,6 +4477,7 @@ app.post("/api/game/activities/reset-daily-charges", async (c) => {
 
 // Account ID 1 only: set the elapsed exploration claim timer (0–24 hours).
 app.post("/api/game/explore/set-max-timer", async (c) => {
+  if(c.env.DISCORDINY_ENV==="beta")return c.json({error:"Exploration now uses the orbit cargo system."},410);
   const sessionId = getCookie(c, SESSION_COOKIE, "host");
   if (!sessionId) return c.json({ authenticated: false }, 401);
   const session = await c.env.DB
@@ -4505,6 +4505,7 @@ app.post("/api/game/explore/set-max-timer", async (c) => {
 });
 
 app.post("/api/game/explore/claim", async (c) => {
+  if(c.env.DISCORDINY_ENV==="beta")return c.json({error:"Exploration now uses the orbit cargo system."},410);
   const sessionId = getCookie(c, SESSION_COOKIE, "host");
   if (!sessionId) return c.json({ authenticated: false }, 401);
 
@@ -6251,6 +6252,8 @@ app.get("/api/game/activities", async (c) => {
      Accumulation is capped at 24 hours.
   ======================================================= */
 
+  let exploreLastClaim=nowSeconds, exploreElapsed=0, explorePercentage=0;
+  if(c.env.DISCORDINY_ENV!=="beta"){
   let exploreCooldown = await c.env.DB
     .prepare(
       `SELECT timestamp
@@ -6286,7 +6289,7 @@ app.get("/api/game/activities", async (c) => {
     };
   }
 
-  let exploreLastClaim =
+  exploreLastClaim =
     Number(exploreCooldown.timestamp);
 
   if (
@@ -6317,13 +6320,13 @@ app.get("/api/game/activities", async (c) => {
       nowSeconds - exploreLastClaim,
     );
 
-  const exploreElapsed =
+  exploreElapsed =
     Math.min(
       rawExploreElapsed,
       EXPLORE_MAX_SECONDS,
     );
 
-  const explorePercentage =
+  explorePercentage =
     Math.min(
       100,
       Math.max(
@@ -6333,6 +6336,8 @@ app.get("/api/game/activities", async (c) => {
           100,
       ),
     );
+
+  }
 
   /* =======================================================
      SERVER ROTATIONS

@@ -20,6 +20,8 @@ export async function fetchGlobalActivityFeed(): Promise<Response> {
   finally { inFlight = null; }
 }
 
+export function invalidateGlobalActivityFeed():void { cachedBody=null; cachedAt=0; }
+
 export const GLOBAL_FEED_REFRESH_MS = 60_000;
 
 /** Refresh immediately on entry, once per visible minute, and on return to

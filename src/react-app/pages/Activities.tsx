@@ -1,3 +1,4 @@
+import OrbitExploration from "../components/OrbitExploration";
 import {EXPLORATION_DESTINATIONS as DESTINATIONS} from "../../shared/exploration-rewards";
 import ExplorationTokenReward from "../components/ExplorationTokenReward";
 import {WEAPON_TOKEN,DAILY_WEAPON_TOKENS,CACHE_WEAPON_TOOLTIP,WEAPON_TOKEN_TOOLTIP} from "../../shared/weapon-tokens";
@@ -1869,7 +1870,6 @@ export default function Activities() {
                   Click an activity to engage.
                 </p>
                 {data.canManageDestinyLinks && <button className="destiny-link-entry" type="button" onClick={()=>setDestinyManagerOpen(true)}>Destiny 2 Activity Linking</button>}
-                {data.canManageDestinyLinks && <button className="destiny-link-entry" type="button" onClick={()=>window.location.assign("/activities/orbits")}>Orbital Exploration Concept</button>}
                 {data.canManageDestinyLinks && destinyManagerOpen && <DestinyActivityManager onClose={()=>setDestinyManagerOpen(false)}/>}
                 </div>
                 {dailyShowdownCard}
@@ -1922,6 +1922,7 @@ export default function Activities() {
               {/* EXPLORATION REWARDS + FISHING */}
 
               <div className="exploration-activity-row">
+                {window.location.hostname==="beta.discordiny.com"?<OrbitExploration surface="activities" onReward={()=>{void loadActivities();void loadGlobalActivityFeed();}}/>:
                 <section
                   className={[
                   "exploration-rewards",
@@ -2160,7 +2161,8 @@ export default function Activities() {
                   </div>
                 </div>
 
-                </section>
+                </section>}
+
 
                 <button
                   type="button"

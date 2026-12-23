@@ -1,8 +1,6 @@
 import {
   useCallback,
   useState,
-  lazy,
-  Suspense,
 } from "react";
 
 import Home from "./pages/Home";
@@ -33,7 +31,6 @@ import SiteGate, {
 import SivaBoot from "./components/SivaBoot";
 import BetaAccessGate from "./components/BetaAccessGate";
 
-const OrbitConcept=lazy(()=>import("./pages/OrbitConcept"));
 
 function RootUnauthorized() {
   return (
@@ -301,9 +298,7 @@ function DiscordinyRoutes() {
     return <Account />;
   }
 
-  if (path.replace(/\/$/, "") === "/activities/orbits") {
-    return hostname === "beta.discordiny.com" ? <Suspense fallback={<main style={{padding:"110px 24px"}}>Loading preview…</main>}><OrbitConcept /></Suspense> : <Activities />;
-  }
+  if (path.replace(/\/$/, "") === "/activities/orbits") { window.location.replace("/activities"); return null; }
 
   if (path === "/activities") {
     return <Activities />;

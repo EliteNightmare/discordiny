@@ -136,6 +136,7 @@ function Profile(){
         <div className="guardian-metrics power-metrics">{Object.entries(data.power.breakdown).map(([key,value])=><div key={key}><span className="profile-power-label"><img className="profile-power-icon" src={getUiIcon(({weapons:"general/weapon.png",armor:"general/armor.png",artifacts:"general/artifact.png",level:"progression/level.png"} as const)[key as keyof typeof data.power.breakdown])} alt=""/>{pretty(key)}</span><strong>{fmt(value)}</strong></div>)}</div>
       </section>
     </div>
+    {window.location.hostname==="beta.discordiny.com"?<section className="profile-block"><div className="profile-block-header"><div><div className="profile-eyebrow">EXPLORATION</div><h2>Orbital Exploration</h2></div><a href="/activities">Open Director ↗</a></div><p className="profile-help">Unlock destinations and claim ship cargo in the Director.</p></section>:
     <section className="profile-block travel-director"><div className="profile-block-header"><div><div className="profile-eyebrow">DESTINATION DIRECTOR</div><h2>Travel</h2></div></div>
       <button className="travel-director-trigger" type="button" aria-expanded={travelOpen} onClick={()=>setTravelOpen(open=>!open)}>
         <span className="travel-trigger-image" style={{backgroundImage:`linear-gradient(90deg,rgba(5,12,22,.1),rgba(5,12,22,.85)),url("${destinationImage(data.profile.zone)}")`}}/>
@@ -145,7 +146,7 @@ function Profile(){
         <span className="travel-tile-image" style={{backgroundImage:`linear-gradient(0deg,rgba(4,9,18,.9),rgba(4,9,18,.04)),url("${destinationImage(image)}")`}}/><span className="travel-tile-label">{name}</span>{data.profile.zone===name&&<span className="travel-tile-current">CURRENT</span>}
       </button>)}</div>
       <div className="travel-director-footer"><span>{traveling?"Traveling…":"Select a destination to travel immediately."}</span></div></div>}
-    </section>
+    </section>}
     <div className="profile-duo profile-resource-duo"><section className="profile-block"><div className="profile-block-header"><div><div className="profile-eyebrow">WALLET</div><h2>All Currencies</h2></div></div>
       {currencies.length?<div className="currency-grid">{currencies.map(([name,amount])=><div className="currency-card" key={name}><div className="currency-card-label">{getCurrencyIcon(name)?<img className="currency-icon" src={getCurrencyIcon(name)} alt=""/>:<span className="currency-fallback">◆</span>}<span className="currency-name">{name}</span></div><strong>{fmt(amount)}</strong></div>)}</div>:<p className="profile-help">No currency balances recorded.</p>}
     </section>

@@ -1,6 +1,6 @@
 import type {PatrolCredit} from "./patrol-exploration.ts";
 import type {OrbitCatalogWeapon} from "./orbit-crate-rewards.ts";
-// Private design simulator. No gameplay mutations, live timers, or database writes.
+// Pure exploration rules shared by the authoritative Beta server and display.
 export const ORBIT_IDS=["inner","central","outer"] as const;
 export type OrbitId=typeof ORBIT_IDS[number];
 export const CRATE_RARITIES=["uncommon","rare","legendary"] as const;
@@ -92,7 +92,7 @@ export function unlockOrbitDestination(data:OrbitConceptData,state:OrbitPreviewS
   const next=orbitUnlocks(data,state).nextObjective;
   if(!next||next.source!==source||!next.canUnlock)return state;
   // Atomic local transition: each upgrade spends exactly once. Subsequent
-  // destinations keep the preceding pools; reset is the only preview rollback.
+  // destinations keep the preceding pools; live persistence commits the token spend and unlock together.
   return {...state,completed:[...state.completed,source],weaponTokens:state.weaponTokens-next.tokenCost};
 }
 export function crateTotal(stock:OrbitStock,rarity?:CrateRarity){
@@ -135,7 +135,7 @@ export function applyPatrolBoost(data:OrbitConceptData,state:OrbitPreviewState){
   const available=availablePatrolBoost(data,state);
   if(!available.length)return state;
   const stock=copyStock(state.stock),patrolApplied={...state.patrolApplied};
-  // Keep the preview responsive even for very large historical backfills.
+  // Bound work per bonus import, even for very large historical backfills.
   // Excess credits remain importable; no playtime is discarded.
   let remaining=720,rolls=0;
   for(const entry of available){

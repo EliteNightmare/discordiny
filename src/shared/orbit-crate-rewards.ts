@@ -1,4 +1,4 @@
-// Balance prototype only. Crates contribute tiny fixed-value material credits;
+// Crate opening balance. Crates contribute tiny fixed-value material credits;
 // bulk opening rounds the aggregate once, with unbiased fractional rounding.
 import {CRATE_KINDS,CRATE_RARITIES,ORBIT_IDS,type CrateKind,type CrateRarity,type OrbitConceptData,type OrbitId,type OrbitPreviewState,type OrbitStock} from "./orbit-concept.ts";
 import {EXPLORE_MAX_SECONDS,explorationWeaponTokens} from "./exploration-rewards.ts";
