@@ -1,4 +1,5 @@
 import type {Context,Hono} from "hono";
+import {EXPLORATION_TOKEN_INTERVAL_SECONDS} from "../shared/exploration-rewards.ts";
 import {VAULT_CATEGORIES} from "../shared/vault-categories.ts";
 import type {OrbitConceptData,OrbitDefinition,OrbitId,CrateRarity} from "../shared/orbit-concept.ts";
 import type {OrbitCatalogWeapon} from "../shared/orbit-crate-rewards.ts";
@@ -34,7 +35,7 @@ export function registerOrbitConceptRoutes(app:Hono<{Bindings:Env}>,ownerUser:(r
       c.env.DB.prepare("SELECT w.name,lower(trim(w.source)) AS source,w.rarity,CASE WHEN p.weapon_name IS NULL THEN 0 ELSE 1 END AS owned FROM weapons w LEFT JOIN player_weapons p ON p.weapon_name=w.name AND p.user_id=? WHERE lower(trim(w.source)) IN ("+sources.map(()=>"?").join(",")+") ORDER BY w.source,w.name").bind(user,...sources).all<Omit<OrbitCatalogWeapon,"owned">&{owned:number}>(),
     ]);
     const weapons=(catalog.results??[]).map(weapon=>({...weapon,owned:!!weapon.owned}));
-    return c.json({level:calculateLevel(Number(profile?.exp)||0),orbits:ORBITS,capHours:24,crateSeconds:120,engramHours:8,tokenHours:6,bonusEngramChance:0.0005,weapons} satisfies OrbitConceptData);
+    return c.json({level:calculateLevel(Number(profile?.exp)||0),orbits:ORBITS,capHours:24,crateSeconds:120,engramHours:8,tokenHours:EXPLORATION_TOKEN_INTERVAL_SECONDS/3600,bonusEngramChance:0.0005,weapons} satisfies OrbitConceptData);
   });
   const page=async(c:Context<{Bindings:Env}>)=>{
     const status=c.env.DISCORDINY_ENV!=="beta"?404:ownerUser(c.req.raw)===null?403:200;

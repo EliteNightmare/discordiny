@@ -6,7 +6,7 @@ import {registerOrbitConceptRoutes} from "../src/worker/orbit-concept.routes.ts"
 import {emptyOrbitStock,createOrbitPreview,changeOrbitPreviewLevel,advanceOrbitPreview,orbitUnlocks,toggleOrbitObjective,claimOrbitPreview,crateTotal,stockTotal} from "../src/shared/orbit-concept.ts";
 import {ENGRAM_WEAPON_CHANCE,simulateOrbitClaim,originalOrbitClaim,expectedCrateContents} from "../src/shared/orbit-crate-rewards.ts";
 import {getExplorationCrateIcon,getExplorationEngramIcon,getExplorationOpeningVisual} from "../src/react-app/lib/explorationIcons.ts";
-import {EXPLORATION_DESTINATIONS,activeExplorationDestination,isExplorationDestination} from "../src/shared/exploration-rewards.ts";
+import {EXPLORATION_DESTINATIONS,EXPLORATION_TOKEN_INTERVAL_SECONDS,activeExplorationDestination,isExplorationDestination} from "../src/shared/exploration-rewards.ts";
 import {VAULT_CATEGORIES} from "../src/shared/vault-categories.ts";
 import {totalXpForLevel} from "../src/worker/game/level.ts";
 
@@ -66,7 +66,7 @@ test("orbit prototype route and data are owner-only, Beta-only and never cached"
   assert.deepEqual(data.orbits.map(orbit=>orbit.id),["inner","central","outer"]);
   assert.deepEqual(data.orbits.flatMap(orbit=>orbit.destinations.map(d=>d.level)),[1,5,10,25,30,40,50,60,75]);
   assert.deepEqual(data.orbits.map(orbit=>orbit.rarityOdds),[{uncommon:100,rare:0,legendary:0},{uncommon:100,rare:50,legendary:0},{uncommon:100,rare:100,legendary:35}]);
-  assert.equal(data.tokenHours,6);assert.equal(data.engramHours,8);assert.equal(data.crateSeconds,120);
+  assert.equal(data.tokenHours,4);assert.equal(data.tokenHours*3600,EXPLORATION_TOKEN_INTERVAL_SECONDS);assert.equal(data.engramHours,8);assert.equal(data.crateSeconds,120);
   const sources=data.orbits.flatMap(orbit=>orbit.destinations.map(destination=>destination.source));
   const actual=VAULT_CATEGORIES.find(category=>category.slug==="destinations").activities.map(activity=>activity.weaponSource);
   assert.deepEqual(sources.slice().sort(),actual.slice().sort());
@@ -163,22 +163,23 @@ test("each Outer drop cycle guarantees two crates even when the Legendary roll f
     assert.ok([2,3].includes(crateTotal(state.stock)-crateTotal(before)));
   }
 });
-test("guaranteed six-hour tokens and eight-hour engrams accrue independently; no retroactive or locked-tier rewards",async()=>{
+test("guaranteed four-hour tokens and eight-hour engrams accrue independently; no retroactive or locked-tier rewards",async()=>{
   const {request}=fixture();const data={...await (await request("/api/dev/orbit-concept")).json(),bonusEngramChance:0};
   let state=completeAvailableObjectives(data,createOrbitPreview(data,15));
-  state=advanceOrbitPreview(data,state,21600-1);assert.equal(state.stock.tokens,0);
+  state=advanceOrbitPreview(data,state,14400-1);assert.equal(state.stock.tokens,0);
   state=advanceOrbitPreview(data,state,1);assert.equal(state.stock.tokens,1);
   assert.deepEqual(state.stock.engrams,{inner:0,central:0,outer:0});
+  state=advanceOrbitPreview(data,state,7200);assert.equal(state.stock.tokens,1);
   state=completeAvailableObjectives(data,changeOrbitPreviewLevel(state,75));
-  state=advanceOrbitPreview(data,state,7200);
+  state=advanceOrbitPreview(data,state,7200);assert.equal(state.stock.tokens,2);
   assert.deepEqual(state.stock.engrams,{inner:1,central:0,outer:0});
   state=advanceOrbitPreview(data,state,21600);
   assert.deepEqual(state.stock.engrams,{inner:1,central:1,outer:1});
-  assert.equal(state.stock.tokens,2);
+  assert.equal(state.stock.tokens,3);
   state=advanceOrbitPreview(data,state,1000000);
   assert.equal(state.elapsedSeconds,24*3600);
   assert.equal(advanceOrbitPreview(data,state,86400),state,"full ship cannot accumulate more rewards");
-  assert.equal(state.stock.tokens,4);
+  assert.equal(state.stock.tokens,6);
   assert.deepEqual(state.stock.engrams,{inner:3,central:2,outer:2});
   const old=state.stock,claimed=claimOrbitPreview(state);
   assert.ok(stockTotal(old)>0);assert.equal(stockTotal(claimed.stock),0);assert.equal(claimed.elapsedSeconds,0);
@@ -253,7 +254,7 @@ test("crate credit simulation stays near legacy high-level balances and respects
     assert.ok(result.rewards[name]>original[name]*1.03&&result.rewards[name]<original[name]*1.31,name+" stays around 1.17x legacy after removing one destination");
   }
   assert.equal(result.rewards.XP,150000);
-  assert.equal(result.guaranteedTokens,4);
+  assert.equal(result.guaranteedTokens,6);
   assert.deepEqual(result,simulateOrbitClaim(data,state,[]),"Deterministic opening, no mutations");
   const low=advanceOrbitPreview(data,completeAvailableObjectives(data,createOrbitPreview(data,1)),86400);
   const lowResult=simulateOrbitClaim(data,low,[]);
@@ -374,4 +375,18 @@ test("claim completion reveals one local total per resource and a dismissible mo
   assert.doesNotMatch(ui,/showActivityLoot|discordiny-tracker-loot|\/api\/game\/explore\/claim|\/api\/game\/activity\/feed/);
   assert.ok(css.includes(".orbit-sim-loot-rail{"));
   assert.ok(css.includes(".orbit-sim-weapon-card.adept"));
+});
+
+test("every complete four-hour interval grants one guaranteed token, up to six per cargo",async()=>{
+  const {request}=fixture();const data=await (await request("/api/dev/orbit-concept")).json();
+  let state=completeAvailableObjectives(data,createOrbitPreview(data,1));
+  for(let n=1;n<=6;n++){
+    state=advanceOrbitPreview(data,state,14400-1);assert.equal(state.stock.tokens,n-1);
+    state=advanceOrbitPreview(data,state,1);assert.equal(state.stock.tokens,n);
+  }
+  assert.equal(advanceOrbitPreview(data,state,14400).stock.tokens,6);
+  assert.equal(simulateOrbitClaim(data,state,[]).guaranteedTokens,6);
+  const next=claimOrbitPreview(state);
+  assert.equal(advanceOrbitPreview(data,next,14399).stock.tokens,0);
+  assert.equal(advanceOrbitPreview(data,next,14400).stock.tokens,1);
 });
