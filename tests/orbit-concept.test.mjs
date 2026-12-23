@@ -4,8 +4,9 @@ import {Hono} from "hono";
 import {readFileSync} from "node:fs";
 import {registerOrbitConceptRoutes} from "../src/worker/orbit-concept.routes.ts";
 import {emptyOrbitStock,createOrbitPreview,changeOrbitPreviewLevel,advanceOrbitPreview,orbitUnlocks,toggleOrbitObjective,claimOrbitPreview,crateTotal,stockTotal} from "../src/shared/orbit-concept.ts";
-import {simulateOrbitClaim,originalOrbitClaim,expectedCrateContents} from "../src/shared/orbit-crate-rewards.ts";
+import {ENGRAM_WEAPON_CHANCE,simulateOrbitClaim,originalOrbitClaim,expectedCrateContents} from "../src/shared/orbit-crate-rewards.ts";
 import {getExplorationCrateIcon,getExplorationEngramIcon,getExplorationOpeningVisual} from "../src/react-app/lib/explorationIcons.ts";
+import {EXPLORATION_DESTINATIONS,activeExplorationDestination,isExplorationDestination} from "../src/shared/exploration-rewards.ts";
 import {VAULT_CATEGORIES} from "../src/shared/vault-categories.ts";
 import {totalXpForLevel} from "../src/worker/game/level.ts";
 
@@ -29,7 +30,7 @@ function fixture(){
   });
   const DB={prepare(sql){
     if(sql.startsWith("SELECT w.name,lower(trim(w.source)) AS source,w.rarity")){
-      return {bind(user,...sources){assert.equal(user,63);assert.equal(sources.length,10);return this;},async all(){reads++;return {results:[
+      return {bind(user,...sources){assert.equal(user,63);assert.equal(sources.length,9);assert.ok(!sources.includes("plaguelands"));return this;},async all(){reads++;return {results:[
         {name:"Inner Test",source:"cosmodrome",rarity:"legendary",owned:1},
         {name:"Inner Test (Adept)",source:"cosmodrome",rarity:"adept",owned:0},
         {name:"Central Test",source:"nessus",rarity:"legendary",owned:0},
@@ -63,13 +64,13 @@ test("orbit prototype route and data are owner-only, Beta-only and never cached"
   assert.equal(response.status,200);assert.match(response.headers.get("cache-control"),/no-store/);
   const data=await response.json();assert.equal(data.level,147);
   assert.deepEqual(data.orbits.map(orbit=>orbit.id),["inner","central","outer"]);
-  assert.deepEqual(data.orbits.flatMap(orbit=>orbit.destinations.map(d=>d.level)),[1,5,10,15,25,30,40,50,60,75]);
+  assert.deepEqual(data.orbits.flatMap(orbit=>orbit.destinations.map(d=>d.level)),[1,5,10,25,30,40,50,60,75]);
   assert.deepEqual(data.orbits.map(orbit=>orbit.rarityOdds),[{uncommon:100,rare:0,legendary:0},{uncommon:100,rare:50,legendary:0},{uncommon:100,rare:100,legendary:35}]);
   assert.equal(data.tokenHours,6);assert.equal(data.engramHours,8);assert.equal(data.crateSeconds,120);
   const sources=data.orbits.flatMap(orbit=>orbit.destinations.map(destination=>destination.source));
   const actual=VAULT_CATEGORIES.find(category=>category.slug==="destinations").activities.map(activity=>activity.weaponSource);
   assert.deepEqual(sources.slice().sort(),actual.slice().sort());
-  assert.equal(new Set(sources).size,10);
+  assert.equal(new Set(sources).size,9);
   assert.equal((await request("/api/dev/orbit-concept","owner","beta","POST")).status,404);
   assert.deepEqual(counts(),{reads:2,assets:2});
   assert.equal(data.weapons.length,4);assert.equal(data.weapons[0].owned,true);
@@ -91,14 +92,15 @@ test("destination unlocks require both level and simulated objective, and each o
   assert.equal(toggleOrbitObjective(data,state,"nessus"),state);
   assert.equal(orbitUnlocks(data,state).nextObjective.source,"edz");
   assert.equal(toggleOrbitObjective(data,state,"moon"),state,"Cannot skip EDZ even with sufficient level");
-  for(const id of ["edz","moon","plaguelands"])state=toggleOrbitObjective(data,state,id);
-  assert.equal(orbitUnlocks(data,state).destinations.length,4);
+  for(const id of ["edz","moon"])state=toggleOrbitObjective(data,state,id);
+  assert.equal(orbitUnlocks(data,state).destinations.length,3);
+  assert.equal(toggleOrbitObjective(data,state,"plaguelands"),state);
   state=toggleOrbitObjective(data,state,"nessus");
   assert.equal(orbitUnlocks(data,state).orbit.id,"central");
-  assert.equal(orbitUnlocks(data,state).destinations.length,5);
+  assert.equal(orbitUnlocks(data,state).destinations.length,4);
   state=completeAvailableObjectives(data,state);
   assert.equal(orbitUnlocks(data,state).orbit.id,"outer");
-  assert.equal(orbitUnlocks(data,state).destinations.length,10);
+  assert.equal(orbitUnlocks(data,state).destinations.length,9);
   assert.equal(orbitUnlocks(data,state).nextObjective,null);
   state=toggleOrbitObjective(data,state,"cosmodrome");
   assert.equal(orbitUnlocks(data,state).orbit,null);
@@ -128,34 +130,34 @@ test("crate cadence scales per destination, tiers restrict rarity, and upgrades 
   state=advanceOrbitPreview(data,state,119);assert.equal(crateTotal(state.stock),0);
   state=advanceOrbitPreview(data,state,1);assert.equal(crateTotal(state.stock),1);
   state=completeAvailableObjectives(data,changeOrbitPreviewLevel(state,15));
-  state=advanceOrbitPreview(data,state,3600);assert.equal(crateTotal(state.stock),121);
+  state=advanceOrbitPreview(data,state,3600);assert.equal(crateTotal(state.stock),91);
   assert.equal(crateTotal(state.stock,"rare"),0);assert.equal(crateTotal(state.stock,"legendary"),0);
   const old=state.stock;
   state=completeAvailableObjectives(data,changeOrbitPreviewLevel(state,40));
   assert.deepEqual(state.stock,old);
   state=advanceOrbitPreview(data,state,3600);
-  assert.equal(crateTotal(state.stock,"uncommon"),331);
+  assert.equal(crateTotal(state.stock,"uncommon"),271);
   const rareBeforeOuter=crateTotal(state.stock,"rare");
   assert.ok(rareBeforeOuter>70&&rareBeforeOuter<140,"Central rares are extra 50% rolls");
-  assert.equal(crateTotal(state.stock),331+rareBeforeOuter);
+  assert.equal(crateTotal(state.stock),271+rareBeforeOuter);
   assert.equal(crateTotal(state.stock,"legendary"),0);
   assert.equal(state.stock.engrams.outer,0);
   state=completeAvailableObjectives(data,changeOrbitPreviewLevel(state,75));
   state=advanceOrbitPreview(data,state,3600);
-  assert.equal(crateTotal(state.stock,"uncommon"),631);
-  assert.equal(crateTotal(state.stock,"rare"),rareBeforeOuter+300);
+  assert.equal(crateTotal(state.stock,"uncommon"),541);
+  assert.equal(crateTotal(state.stock,"rare"),rareBeforeOuter+270);
   const legendary=crateTotal(state.stock,"legendary");
   assert.ok(legendary>70&&legendary<140,"Outer legendaries are extra 35% rolls");
-  assert.equal(crateTotal(state.stock),631+rareBeforeOuter+300+legendary);
+  assert.equal(crateTotal(state.stock),541+rareBeforeOuter+270+legendary);
   assert.ok(crateTotal(state.stock,"uncommon")>=crateTotal(old,"uncommon"));
-  assert.equal(crateTotal(old),121);
+  assert.equal(crateTotal(old),91);
 });
 test("each Outer drop cycle guarantees two crates even when the Legendary roll fails",async()=>{
   const {request}=fixture();const data=await (await request("/api/dev/orbit-concept")).json();
   let state=completeAvailableObjectives(data,createOrbitPreview(data,75));
   for(let i=0;i<100;i++){
     const before=state.stock;
-    state=advanceOrbitPreview(data,state,12);
+    state=advanceOrbitPreview(data,state,Math.ceil((data.crateSeconds-state.crateWork)/9));
     assert.equal(crateTotal(state.stock,"uncommon")-crateTotal(before,"uncommon"),1);
     assert.equal(crateTotal(state.stock,"rare")-crateTotal(before,"rare"),1);
     assert.ok([2,3].includes(crateTotal(state.stock)-crateTotal(before)));
@@ -180,7 +182,7 @@ test("guaranteed six-hour tokens and eight-hour engrams accrue independently; no
   assert.deepEqual(state.stock.engrams,{inner:3,central:2,outer:2});
   const old=state.stock,claimed=claimOrbitPreview(state);
   assert.ok(stockTotal(old)>0);assert.equal(stockTotal(claimed.stock),0);assert.equal(claimed.elapsedSeconds,0);
-  assert.equal(orbitUnlocks(data,claimed).destinations.length,10);
+  assert.equal(orbitUnlocks(data,claimed).destinations.length,9);
   assert.equal(advanceOrbitPreview(data,claimed,120).stock.tokens,0);
 });
 test("bonus engrams are limited to unlocked orbit tiers and simulation is reproducible",async()=>{
@@ -248,7 +250,7 @@ test("crate credit simulation stays near legacy high-level balances and respects
   const state=advanceOrbitPreview(data,completeAvailableObjectives(data,createOrbitPreview(data,75)),86400);
   const result=simulateOrbitClaim(data,state,[]);
   for(const name of ["Glimmer","Enhancement Core","Enhancement Prism","Ascendant Shard","Ascendant Alloy"]){
-    assert.ok(result.rewards[name]>original[name]*1.15&&result.rewards[name]<original[name]*1.45,name+" stays around 1.3x legacy");
+    assert.ok(result.rewards[name]>original[name]*1.03&&result.rewards[name]<original[name]*1.31,name+" stays around 1.17x legacy after removing one destination");
   }
   assert.equal(result.rewards.XP,150000);
   assert.equal(result.guaranteedTokens,4);
@@ -259,18 +261,20 @@ test("crate credit simulation stays near legacy high-level balances and respects
   assert.equal(lowResult.rewards["Ascendant Shard"],undefined);
   assert.equal(lowResult.rewards["Ascendant Alloy"],undefined);
 });
-test("engrams use exactly their own orbit pool, never repeat weapons, and convert only a completed orbit to a token",async()=>{
+test("engrams only use their own orbit pool, never repeat weapons, and completed collections always yield tokens",async()=>{
   const {request}=fixture();const data=await (await request("/api/dev/orbit-concept")).json();
   let state=completeAvailableObjectives(data,createOrbitPreview(data,75));
-  state={...state,stock:{...state.stock,engrams:{inner:3,central:2,outer:2}}};
+  state={...state,stock:{...state.stock,engrams:{inner:40,central:40,outer:40}}};
+  // Even if an event weapon appears in the input catalog, it cannot drop.
+  data.weapons.push({name:"Event Test",source:"plaguelands",rarity:"legendary",owned:false});
   const receipt=simulateOrbitClaim(data,state,[]);
   assert.deepEqual(receipt.weapons.map(w=>[w.orbit,w.source]),[["inner","cosmodrome"],["inner","cosmodrome"],["central","nessus"],["outer","neomuna"]]);
   assert.equal(new Set(receipt.weapons.map(w=>w.name)).size,4);
-  assert.equal(receipt.engramTokens,3);
-  assert.equal(receipt.rewards["Weapon Token"],3);
+  assert.equal(receipt.engramTokens,116);
+  assert.equal(receipt.rewards["Weapon Token"],116);
   const owned=data.weapons.map(w=>w.name);
   const completed=simulateOrbitClaim(data,state,owned);
-  assert.equal(completed.engramTokens,7);
+  assert.equal(completed.engramTokens,120);
   assert.equal(completed.weapons.length,0);
   const onlyInner={...state,stock:{...state.stock,engrams:{inner:3,central:0,outer:0}}};
   const inner=simulateOrbitClaim(data,onlyInner,owned.filter(name=>name.startsWith("Inner")));
@@ -278,7 +282,7 @@ test("engrams use exactly their own orbit pool, never repeat weapons, and conver
   assert.equal(inner.weapons.length,0,"Must not fall back into Central or Outer");
   const missing=simulateOrbitClaim({...data,weapons:[]},state,[]);
   assert.equal(missing.engramTokens,0);
-  assert.deepEqual(missing.unopened,{inner:3,central:2,outer:2});
+  assert.deepEqual(missing.unopened,{inner:40,central:40,outer:40});
 });
 
 test("cargo opening uses the highest collected rarity and actual crate type, with engram and token fallbacks",()=>{
@@ -314,4 +318,40 @@ test("cargo opening locks repeat claims and reveals every engram weapon using it
   assert.match(css,/@keyframes orbit-opening-lid/);
   assert.match(css,/@keyframes orbit-opening-flare/);
   assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
+});
+
+test("each orbit engram rolls approximately 25% weapon or 75% token while weapons remain",async()=>{
+  const {request}=fixture();const data=await (await request("/api/dev/orbit-concept")).json();
+  assert.equal(ENGRAM_WEAPON_CHANCE,.25);
+  const state=completeAvailableObjectives(data,createOrbitPreview(data,75));
+  for(const id of ["inner","central","outer"]){
+    let weapons=0,tokens=0;
+    for(let i=0;i<2000;i++){
+      const stock=emptyOrbitStock();stock.engrams[id]=1;
+      const rolled=simulateOrbitClaim(data,{...state,seed:Math.imul(i+1,2654435761)>>>0,stock},[]);
+      assert.equal(rolled.weapons.length+rolled.engramTokens,1);
+      assert.ok(rolled.weapons.every(w=>w.orbit===id));
+      weapons+=rolled.weapons.length;tokens+=rolled.engramTokens;
+    }
+    assert.ok(weapons>=450&&weapons<=550,id+" weapon rolls: "+weapons);
+    assert.equal(tokens,2000-weapons);
+  }
+});
+test("Plaguelands remains a Vault Event collection, but cannot be traveled to or explored",()=>{
+  assert.equal(VAULT_CATEGORIES.find(c=>c.slug==="events").activities.find(a=>a.slug==="plaguelands").weaponSource,"plaguelands");
+  assert.ok(!VAULT_CATEGORIES.find(c=>c.slug==="destinations").activities.some(a=>a.weaponSource==="plaguelands"));
+  assert.equal(EXPLORATION_DESTINATIONS.length,9);
+  assert.equal(isExplorationDestination("Plaguelands"),false);
+  assert.equal(activeExplorationDestination("Plaguelands"),"Cosmodrome");
+  assert.equal(activeExplorationDestination(" PLAGUELANDS "),"Cosmodrome");
+  assert.equal(activeExplorationDestination("Pale Heart"),"Pale Heart");
+  const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
+  const worker=read("src/worker/index.ts");
+  assert.ok(worker.includes("if (!isExplorationDestination(body.destination))"));
+  assert.ok(worker.includes("const explorationDestination = activeExplorationDestination(profile.zone)"));
+  assert.ok(worker.includes("const destinationSource = explorationDestination.toLowerCase()"));
+  assert.ok(worker.includes('Events: ["plaguelands"]'));
+  for(const page of ["Home","Activities","Profile"]){
+    assert.ok(read("src/react-app/pages/"+page+".tsx").includes("EXPLORATION_DESTINATIONS"));
+  }
 });

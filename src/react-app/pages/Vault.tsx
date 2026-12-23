@@ -339,6 +339,7 @@ function Vault() {
                       {!category.activities?.length && <p className="collections-empty">Collections coming soon.</p>}
                     </nav>
                     <div className="collections-grid-panel">
+                      {category.slug==="events" && selectedActivity?.weaponSource==="plaguelands" && <p className="collections-empty">This event is currently unavailable. Previously unlocked weapons remain in your collection.</p>}
                       {selectedStats && selectedStats.total > 0 && <div className="collections-progress">{selectedStats.owned >= selectedStats.total ? `${selectedStats.maxed}/${selectedStats.total} MAXED` : `${selectedStats.owned}/${selectedStats.total} UNLOCKED`}</div>}
                       {hasCollection && (selectedActivity || category.directSource) ? <div key={`${category.slug}-${animationKey}`} className="collections-weapon-content">
                         <WeaponVault embedded tokenBalance={overview?.weaponTokens} onTokenPurchase={updateTokenBalance} focusWeapon={focusWeapon} favorites={overview?.favorites ?? []} onToggleFavorite={toggleFavorite} selectedTier={tier} onTierChange={setTier} categorySlug={category.slug} activitySlug={selectedActivity?.slug} />

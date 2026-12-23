@@ -1,3 +1,4 @@
+import {EXPLORATION_DESTINATIONS as DESTINATIONS} from "../../shared/exploration-rewards";
 import ExplorationTokenReward from "../components/ExplorationTokenReward";
 import {WEAPON_TOKEN,DAILY_WEAPON_TOKENS,CACHE_WEAPON_TOOLTIP,WEAPON_TOKEN_TOOLTIP} from "../../shared/weapon-tokens";
 import DirectorTooltip,{CompletedActivitiesHint} from "../components/DirectorTooltip";
@@ -213,18 +214,7 @@ type ActivityCardProps = {
   onClick?: () => void;
 };
 
-const DESTINATIONS = [
-  "Cosmodrome",
-  "EDZ",
-  "Nessus",
-  "Dreaming City",
-  "Moon",
-  "Europa",
-  "Throne World",
-  "Neomuna",
-  "Pale Heart",
-  "Plaguelands",
-] as const;
+
 
 function CacheRewardIcon({name}:{name:string}){
  const src=name==="XP"?getUiIcon("progression/xp.png"):name==="Weapon"?getUiIcon("general/weapon.png"):getMaterialIcon(name);
@@ -2061,10 +2051,6 @@ export default function Activities() {
                                         ? "active"
                                         : "",
 
-                                      destination ===
-                                      "Plaguelands"
-                                        ? "plaguelands"
-                                        : "",
                                     ]
                                       .filter(
                                         Boolean,

@@ -1,3 +1,4 @@
+import {EXPLORATION_DESTINATIONS} from "../../shared/exploration-rewards";
 import { cacheKindFromFeedType, cacheFeedIsWeekly } from "../../shared/pinnacle-caches";
 import { getCurrencyIcon, getUpgradeMaterialIcon, getUiIcon } from "../lib/uiIcons";
 import { getWeaponImage } from "../lib/weaponIcons";
@@ -23,11 +24,7 @@ type ProfileResponse = {
   upgradeMaterials: Record<string,number>;
 };
 type FeedEvent = { id:number; player:string; avatarUrl:string|null; activity:string; activityType:string; origin?:"destiny2"|"discordiny"; result:string; weapon:{name:string;adept:boolean}|null; createdAt:string };
-const DESTINATIONS = [
-  ["Cosmodrome","cosmodrome"],["EDZ","edz"],["Nessus","nessus"],["Dreaming City","dreaming_city"],
-  ["Moon","moon"],["Europa","europa"],["Throne World","throne_world"],["Neomuna","neomuna"],
-  ["Pale Heart","pale_heart"],["Plaguelands","plaguelands"]
-] as const;
+const DESTINATIONS = EXPLORATION_DESTINATIONS.map(name=>[name,name.toLowerCase().replace(/ /g,"_")] as const);
 function formatFeedTime(createdAt:string, now:number):string {
   const parsed=Date.parse(createdAt.includes("T")?createdAt:`${createdAt.replace(" ","T")}Z`);
   if(!Number.isFinite(parsed))return "";
@@ -144,7 +141,7 @@ function Profile(){
         <span className="travel-trigger-image" style={{backgroundImage:`linear-gradient(90deg,rgba(5,12,22,.1),rgba(5,12,22,.85)),url("${destinationImage(data.profile.zone)}")`}}/>
         <span className="travel-trigger-copy"><small>CURRENT DESTINATION</small><strong>{data.profile.zone}</strong><em>{travelOpen?"CLOSE DIRECTOR ↑":"SELECT DESTINATION ↓"}</em></span>
       </button>
-      {travelOpen&&<div className="travel-director-menu"><div className="travel-destination-grid">{DESTINATIONS.map(([name,image])=><button key={name} type="button" className={`travel-destination-tile ${name==="Plaguelands"?"travel-destination-tile-siva":""} ${data.profile.zone===name?"travel-destination-tile-selected":""}`} onClick={()=>void travel(name)} disabled={traveling||data.profile.zone===name} aria-pressed={data.profile.zone===name}>
+      {travelOpen&&<div className="travel-director-menu"><div className="travel-destination-grid">{DESTINATIONS.map(([name,image])=><button key={name} type="button" className={`travel-destination-tile ${data.profile.zone===name?"travel-destination-tile-selected":""}`} onClick={()=>void travel(name)} disabled={traveling||data.profile.zone===name} aria-pressed={data.profile.zone===name}>
         <span className="travel-tile-image" style={{backgroundImage:`linear-gradient(0deg,rgba(4,9,18,.9),rgba(4,9,18,.04)),url("${destinationImage(image)}")`}}/><span className="travel-tile-label">{name}</span>{data.profile.zone===name&&<span className="travel-tile-current">CURRENT</span>}
       </button>)}</div>
       <div className="travel-director-footer"><span>{traveling?"Traveling…":"Select a destination to travel immediately."}</span></div></div>}

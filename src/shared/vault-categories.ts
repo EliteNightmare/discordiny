@@ -13,7 +13,6 @@ export const VAULT_CATEGORIES: VaultCategory[] = [
     { name: "Throne World", slug: "throne-world", weaponSource: "throne world" },
     { name: "Neomuna", slug: "neomuna", weaponSource: "neomuna" },
     { name: "The Pale Heart", slug: "the-pale-heart", weaponSource: "pale heart" },
-    { name: "Plaguelands", slug: "plaguelands", weaponSource: "plaguelands" },
   ] },
   { name: "Vanguard", slug: "vanguard", description: "", activities: [
     { name: "Solo Ops", slug: "strikes", weaponSource: "strike" },
@@ -60,6 +59,7 @@ export const VAULT_CATEGORIES: VaultCategory[] = [
     { name: "Ultimate DP", slug: "ultimate-desert-perpetual", weaponSource: "udp", group: "Raids" },
   ] },
   { name: "Events", slug: "events", description: "", activities: [
+    { name: "Plaguelands", slug: "plaguelands", weaponSource: "plaguelands" },
   ] },
   { name: "Fishing", slug: "fishing", description: "", activities: [
     { name: "Fishing", slug: "fishing", weaponSource: "fishing" },

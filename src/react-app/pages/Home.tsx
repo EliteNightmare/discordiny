@@ -1,3 +1,4 @@
+import {EXPLORATION_DESTINATIONS as DESTINATIONS} from "../../shared/exploration-rewards";
 import ExplorationTokenReward from "../components/ExplorationTokenReward";
 import {invalidateProfileSnapshot} from "../lib/profileRequest";
 import { dailyResetIndex, secondsUntilDailyReset } from "../../shared/daily-reset";
@@ -44,7 +45,7 @@ function NewsPreview() {
 }
 type Session = { status: "loading" | "guest" | "authenticated" | "error"; user?: User };
 
-const DESTINATIONS = ["Cosmodrome", "EDZ", "Nessus", "Dreaming City", "Moon", "Europa", "Throne World", "Neomuna", "Pale Heart", "Plaguelands"] as const;
+
 const fishBackground = getPinnacleImage("fishbg.png");
 function ActionLink({ href, children, primary = false }: { href: string; children: React.ReactNode; primary?: boolean }) {
   return <a className={`dh-action ${primary ? "dh-action-primary" : ""}`} href={href}>{children}<span aria-hidden="true">↗</span></a>;
@@ -262,7 +263,7 @@ function GuardianDashboard({ user }: { user: User }) {
             <button type="button" className="activity-travel-button" disabled={!exploration || traveling} aria-expanded={travelOpen} aria-haspopup="true" onClick={() => setTravelOpen(open => !open)}>
               {traveling ? "TRAVELING..." : "TRAVEL"}{!traveling && <span className={`activity-travel-arrow ${travelOpen ? "open" : ""}`}>▼</span>}
             </button>
-            {travelOpen && <div className="activity-travel-menu">{DESTINATIONS.map(destination => <button key={destination} type="button" className={["activity-travel-option",destination === zone ? "active" : "",destination === "Plaguelands" ? "plaguelands" : ""].filter(Boolean).join(" ")} onClick={() => void travel(destination)}><span>{destination}</span>{destination === zone && <small>CURRENT</small>}</button>)}</div>}
+            {travelOpen && <div className="activity-travel-menu">{DESTINATIONS.map(destination => <button key={destination} type="button" className={["activity-travel-option",destination === zone ? "active" : ""].filter(Boolean).join(" ")} onClick={() => void travel(destination)}><span>{destination}</span>{destination === zone && <small>CURRENT</small>}</button>)}</div>}
           </div></div>
         <p>Rewards accumulate while exploring, up to {Math.round(maxSeconds/3600)} hours.</p>
         <div className="dh-exploration-time"><strong>{exploration ? explorationTime : "--:--:--"}</strong><span> / {Math.round(maxSeconds/3600)}h</span></div>

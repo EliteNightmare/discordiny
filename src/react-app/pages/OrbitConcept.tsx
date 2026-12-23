@@ -5,7 +5,7 @@ import {EXPLORATION_CRATE_NAMES as names,getExplorationCrateIcon,getExplorationE
 import {findWeaponIcon,getWeaponImage,fallbackWeaponIconOnError} from "../lib/weaponIcons";
 import {getDestinationBanner} from "../lib/destinationBanners";
 import {advanceOrbitPreview,changeOrbitPreviewLevel,claimOrbitPreview,crateTotal,createOrbitPreview,orbitUnlocks,stockTotal,toggleOrbitObjective,CRATE_KINDS,CRATE_RARITIES,ORBIT_IDS,type CrateKind,type CrateRarity,type OrbitConceptData,type OrbitId,type OrbitStock,type OrbitPreviewState} from "../../shared/orbit-concept";
-import {expectedCrateContents,simulateOrbitClaim,type OrbitClaimResult,type OrbitWeaponDrop} from "../../shared/orbit-crate-rewards";
+import {ENGRAM_WEAPON_CHANCE,expectedCrateContents,simulateOrbitClaim,type OrbitClaimResult,type OrbitWeaponDrop} from "../../shared/orbit-crate-rewards";
 import "./OrbitConcept.css";
 
 const format=(value:number)=>value.toLocaleString();
@@ -37,7 +37,7 @@ function CargoBreakdown({data,state,stock,detail,receipt,onClose}:{data:OrbitCon
     content=<><header><b>Weapon Tokens</b><span>{receipt?format(stock.tokens)+" claimed":"1 every "+data.tokenHours+"h"}</span><button type="button" onClick={onClose} aria-label="Close cargo details">×</button></header>{!receipt&&<p>{capped?"Ship Cargo FULL":access.orbit?"Next guaranteed token in "+time(data.tokenHours*3600-state.elapsedSeconds%(data.tokenHours*3600)):"Unlock a destination to begin."}</p>}</>;
   }else{
     const id=detail as OrbitId,group=access.groups.find(group=>group.orbit.id===id),active=!!group?.unlocked.length;
-    content=<><header><b>{title(id)} Engram</b><span>{receipt?format(stock.engrams[id])+" claimed":active?"1 every "+data.engramHours+"h":"Not yet unlocked"}</span><button type="button" onClick={onClose} aria-label="Close cargo details">×</button></header>{active&&<p>Weapon pools: {group?.orbit.destinations.map(d=>d.name).join(" · ")}. Grants 1 Weapon Token when this orbit’s entire collection is complete.</p>}{!receipt&&active&&<p>{capped?"Ship Cargo FULL":"Next guaranteed engram in "+time(data.engramHours*3600-state.engramProgress[id])} · {(data.bonusEngramChance*100).toFixed(2)}% bonus per cycle</p>}</>;
+    content=<><header><b>{title(id)} Engram</b><span>{receipt?format(stock.engrams[id])+" claimed":active?"1 every "+data.engramHours+"h":"Not yet unlocked"}</span><button type="button" onClick={onClose} aria-label="Close cargo details">×</button></header>{active&&<p>Weapon pools: {group?.orbit.destinations.map(d=>d.name).join(" · ")}. {ENGRAM_WEAPON_CHANCE*100}% chance for an unowned weapon · {(1-ENGRAM_WEAPON_CHANCE)*100}% chance for 1 Weapon Token. Completed collections always grant 1 token.</p>}{!receipt&&active&&<p>{capped?"Ship Cargo FULL":"Next guaranteed engram in "+time(data.engramHours*3600-state.engramProgress[id])} · {(data.bonusEngramChance*100).toFixed(2)}% bonus per cycle</p>}</>;
   }
   return <div className={"orbit-cargo-breakdown "+detail} role="region" aria-label="Cargo details">{content}</div>;
 }
@@ -91,9 +91,9 @@ function ClaimedRewards({receipt,compare}:{receipt:OrbitClaimResult;compare:bool
       const value=receipt.rewards[name]??0,old=receipt.original[name]??0,icon=iconFor(name);
       return <div key={name} title={name} style={{"--reveal-delay":Math.min(index,12)*38+"ms"} as CSSProperties}><span>{icon&&<img src={icon} alt=""/>}<b>+{format(value)}</b></span><small>{name}</small>{compare&&<small className="orbit-original-amount">Old: {format(old)}</small>}</div>;
     })}</div>
-    {!!receipt.rewards["Weapon Token"]&&<p>Tokens: {receipt.guaranteedTokens} timed · {receipt.crateTokens} crates · {receipt.engramTokens} completed orbit engrams</p>}
+    {!!receipt.rewards["Weapon Token"]&&<p>Tokens: {receipt.guaranteedTokens} timed · {receipt.crateTokens} crates · {receipt.engramTokens} from engrams</p>}
     {!!receipt.weapons.length&&<section className="orbit-weapon-reveal" aria-label="Weapons from engrams"><header><b>{receipt.weapons.length} new {receipt.weapons.length===1?"weapon":"weapons"}</b><small>Engram drops</small></header><div className="orbit-opened-weapons">{receipt.weapons.map((weapon,index)=><div key={weapon.name} className={weapon.adept?"orbit-weapon-drop adept":"orbit-weapon-drop"} style={{"--reveal-delay":Math.min(index,14)*45+90+"ms"} as CSSProperties}><WeaponRevealIcon weapon={weapon}/><span><b>{weapon.name}</b><small>{title(weapon.orbit)} Engram · {title(weapon.source)}</small>{weapon.adept&&<small className="orbit-adept-label">ADEPT</small>}</span></div>)}</div></section>}
-    {compare&&<p>Old system: {receipt.originalGuaranteedWeapons} guaranteed weapon rolls (plus fractional chance). New: {receipt.weapons.length} simulated weapon unlocks; {receipt.engramTokens} completed-collection conversions.</p>}
+    {compare&&<p>Old system: {receipt.originalGuaranteedWeapons} guaranteed weapon rolls (plus fractional chance). New: {receipt.weapons.length} simulated weapon unlocks; {receipt.engramTokens} engram token rewards.</p>}
     {ORBIT_IDS.some(id=>receipt.unopened[id]>0)&&<p>Unopened engrams retained: {ORBIT_IDS.filter(id=>receipt.unopened[id]>0).map(id=>title(id)+" "+receipt.unopened[id]).join(" · ")}. No catalog available for these pools.</p>}
     {!Object.keys(receipt.rewards).length&&!receipt.weapons.length&&!ORBIT_IDS.some(id=>receipt.unopened[id]>0)&&<p>No whole material units this claim.</p>}
   </div>;

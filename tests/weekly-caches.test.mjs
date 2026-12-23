@@ -216,7 +216,7 @@ test("Vault weapon prices follow all displayed categories and exclude Daily Show
       assert.equal(isTokenWeaponSource(a.weaponSource),!!expected);
     }
   }
-  for(const source of ["events","fishing","cos","sos","eow","elivagar","unknown"])assert.equal(tokenWeaponPrices(source),undefined);
+  for(const source of ["events","plaguelands","fishing","cos","sos","eow","elivagar","unknown"])assert.equal(tokenWeaponPrices(source),undefined);
   const worker=readFileSync(new URL("../src/worker/index.ts",import.meta.url),"utf8");
   assert.match(worker,/const tokenPrices=c.env.DISCORDINY_ENV==="beta"\?tokenWeaponPrices\(source\):undefined/);
   assert.match(worker,/tokenCost:tokenPool.has\(normalName\)\?tokenPrices\?\.normal:undefined/);
@@ -224,9 +224,9 @@ test("Vault weapon prices follow all displayed categories and exclude Daily Show
 });
 test("Vault purchasing charges the correct category price for every Normal and Adept tier",async()=>{
   const {db,sqlite}=database();
-  catalog(sqlite,[["Raid","lw"],["Raid (Timelost)","lw","adept"],["Vanguard","gm"],["Pinnacle","sieve"],["Destination","edz"],["Dungeon","goa"],["Daily","cos"],["Daily Two","sos"],["Daily Three","eow"],["Fish","fishing"],["Event","events"],["Exotic","lw","exotic"]]);
+  catalog(sqlite,[["Raid","lw"],["Raid (Timelost)","lw","adept"],["Vanguard","gm"],["Pinnacle","sieve"],["Destination","edz"],["Dungeon","goa"],["Daily","cos"],["Daily Two","sos"],["Daily Three","eow"],["Fish","fishing"],["Event","events"],["Plague","plaguelands"],["Exotic","lw","exotic"]]);
   sqlite.prepare("INSERT INTO player_currencies VALUES(?,?,?)").run(user,"Weapon Token",48);
-  for(const [name,source] of [["Daily","cos"],["Daily Two","sos"],["Daily Three","eow"],["Fish","fishing"],["Event","events"],["Exotic","lw"],["Fake","lw"]]){
+  for(const [name,source] of [["Daily","cos"],["Daily Two","sos"],["Daily Three","eow"],["Fish","fishing"],["Event","events"],["Plague","plaguelands"],["Exotic","lw"],["Fake","lw"]]){
     assert.equal((await purchaseTokenWeapon(db,user,source,name)).status,400);
   }
   assert.equal(await weaponTokenBalance(db,user),48);

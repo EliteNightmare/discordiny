@@ -1,4 +1,4 @@
-import {EXPLORE_MAX_SECONDS,EXPLORATION_TOKEN_INTERVAL_SECONDS,explorationWeaponTokens} from "../shared/exploration-rewards";
+import {EXPLORE_MAX_SECONDS,EXPLORATION_TOKEN_INTERVAL_SECONDS,explorationWeaponTokens,activeExplorationDestination,isExplorationDestination} from "../shared/exploration-rewards";
 import {WEAPON_TOKEN} from "../shared/weapon-tokens";
 import {commitExplorationClaim} from "./game/exploration-claims";
 import {weaponTokenBalance,purchaseTokenWeapon,tokenWeaponPrices,exchangeTokenMaterial} from "./game/weapon-tokens";
@@ -2975,7 +2975,8 @@ app.post("/api/bungie/unlink", async (c) => {
 
 const VAULT_MAX_MASTERWORK = 77;
 const VAULT_ACHIEVEMENT_GROUPS: Record<string, string[]> = {
-  Destinations: ["cosmodrome","edz","nessus","dreaming city","moon","europa","throne world","neomuna","pale heart","plaguelands"],
+  Destinations: ["cosmodrome","edz","nessus","dreaming city","moon","europa","throne world","neomuna","pale heart"],
+  Events: ["plaguelands"],
   Vanguard: ["strike","nf","gm"],
   Pinnacle: ["bgs","emph","nigh","seraph","sieve","lucent","cos","sos","eow","coil","contest","nether"],
   Endgame: ["goa","wr","dual","st","poh","vh","sd","gotd","proph","sotw","eq","scourge","levi","lw","gos","dsc","vow","ron","se","vog","kf","ce","udp"],
@@ -4268,7 +4269,7 @@ app.get("/api/game/profile", async (c) => {
 
   if (view === "overview") return c.json({
     authenticated: true,
-    profile: {level:levelProgress.level, exp:levelProgress.totalXp, power:calculatedPower, zone:profile.zone},
+    profile: {level:levelProgress.level, exp:levelProgress.totalXp, power:calculatedPower, zone:activeExplorationDestination(profile.zone)},
     level,
     weapons: {owned:Number(weaponSummary?.owned ?? 0), masterworked:Number(weaponSummary?.masterworked ?? 0), total:totalWeaponCount},
   });
@@ -4328,7 +4329,7 @@ app.get("/api/game/profile", async (c) => {
       level: levelProgress.level,
       exp: levelProgress.totalXp,
       power: calculatedPower,
-      zone: profile.zone,
+      zone: activeExplorationDestination(profile.zone),
     },
 
     level,
@@ -4410,23 +4411,7 @@ app.post("/api/game/travel", async (c) => {
     );
   }
 
-  const destinations = [
-    "Plaguelands",
-    "Cosmodrome",
-    "EDZ",
-    "Nessus",
-    "Dreaming City",
-    "Moon",
-    "Europa",
-    "Throne World",
-    "Neomuna",
-    "Pale Heart",
-  ];
-
-  if (
-    typeof body.destination !== "string" ||
-    !destinations.includes(body.destination)
-  ) {
+  if (!isExplorationDestination(body.destination)) {
     return c.json(
       { error: "Invalid destination" },
       400,
@@ -4636,7 +4621,8 @@ app.post("/api/game/explore/claim", async (c) => {
   const adeptChance = 0.10; // Same successful-drop Adept chance as Showdown.
 
   // Destination sources in D1 are lowercase. Explicitly normalize the lookup.
-  const destinationSource = profile.zone.trim().toLowerCase();
+  const explorationDestination = activeExplorationDestination(profile.zone);
+  const destinationSource = explorationDestination.toLowerCase();
   const weaponCatalog = await sourceWeaponCatalog(c,destinationSource,"trim-lower");
 
   const ownedWeapons = await readPoolOwnership(c.env.DB, session.user_id, weaponCatalog.results);
@@ -4687,7 +4673,7 @@ app.post("/api/game/explore/claim", async (c) => {
   }
 
   const claimed=await commitExplorationClaim(c.env.DB,{
-    user:session.user_id,lastClaim,nowSeconds,zone:profile.zone,tokenRewardsEnabled,
+    user:session.user_id,lastClaim,nowSeconds,zone:explorationDestination,tokenRewardsEnabled,
     currencies:{Glimmer:glimmer},
     upgrades:{"Enhancement Core":enhancementCores,"Enhancement Prism":enhancementPrisms,"Ascendant Shard":ascendantShards,"Ascendant Alloy":ascendantAlloys},
     xp,weapons:droppedWeapons,
@@ -4696,7 +4682,7 @@ app.post("/api/game/explore/claim", async (c) => {
 
   return c.json({
     success: true,
-    destination: profile.zone,
+    destination: explorationDestination,
     elapsedSeconds,
     percentage: Math.min(100, elapsedSeconds / EXPLORE_MAX_SECONDS * 100),
     level,
@@ -6251,7 +6237,7 @@ app.get("/api/game/activities", async (c) => {
   }
 
   const destination =
-    profile.zone;
+    activeExplorationDestination(profile.zone);
 
   /* =======================================================
      EXPLORE / CLAIM TIMER
@@ -6400,8 +6386,8 @@ app.get("/api/game/activities", async (c) => {
   /* =======================================================
      CURRENT DESTINATION DUNGEON / RAID
 
-     Plaguelands naturally returns null for both because no
-     regular Dungeon or Raid is assigned to it.
+     Retired event destinations resolve to the active
+     exploration destination before activity selection.
   ======================================================= */
 
   const destinationDungeon =
@@ -9356,7 +9342,7 @@ app.post("/api/game/activity/run", async (c) => {
 
   if (
     regularRaid &&
-    (c.env.DISCORDINY_ENV === "beta" || regularRaid.destination === profile.zone)
+    (c.env.DISCORDINY_ENV === "beta" || regularRaid.destination === activeExplorationDestination(profile.zone))
   ) {
     activity =
       makeActivityEntry(
@@ -9375,7 +9361,7 @@ app.post("/api/game/activity/run", async (c) => {
 
     if (
       regularDungeon &&
-      (c.env.DISCORDINY_ENV === "beta" || regularDungeon.destination === profile.zone)
+      (c.env.DISCORDINY_ENV === "beta" || regularDungeon.destination === activeExplorationDestination(profile.zone))
     ) {
       activity =
         makeActivityEntry(
