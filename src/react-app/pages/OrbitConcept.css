@@ -264,8 +264,9 @@
    the right-side objective uses the destination banner and aligns to the
    cargo panel. Container queries also respect the simulator's mobile mode. */
 .orbit-destination-upgrade{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:9px}
-.orbit-destination-upgrade .orbit-objective-info{min-width:0;gap:5px}
-.orbit-objective-info>span{line-height:1.35}
+.orbit-destination-upgrade .orbit-objective-info{display:grid;min-width:0;gap:5px}
+.orbit-objective-info>span{line-height:1.35;color:#c5ccd3;font-size:.68rem}
+.orbit-objective-info>span.met{color:#a5e5bb}
 .orbit-objective-task{display:grid;min-width:0;gap:3px}
 .orbit-objective-progress{display:flex;align-items:baseline;justify-content:space-between;gap:5px;min-width:0}
 .orbit-objective-progress>span{min-width:0;line-height:1.3;font-size:.68rem;color:#c5ccd3;overflow-wrap:anywhere}
@@ -302,4 +303,52 @@
 @container(max-width:320px){
   .orbit-objective-progress>span{font-size:.62rem}
   .orbit-concept-shell .orbit-destination-upgrade .orbit-upgrade-action button{min-width:70px}
+}
+
+/* Mobile keeps all seven cargo counts and both objective counters visible
+   without permanently occupying a second row of tiles or a full objective. */
+.orbit-destination-upgrade>.orbit-objective-details{display:contents}
+.orbit-concept-shell .orbit-objective-mobile-toggle,.orbit-patrol-mobile-copy{display:none}
+@container(max-width:539px){
+  .orbit-exploration-card{padding:7px 8px;gap:4px}
+  .orbit-card-content,.orbit-cargo-column{gap:5px}
+  .orbit-card-head{gap:5px;align-items:center}
+  .orbit-card-head h2{font-size:1rem;margin:2px 0}
+  .orbit-card-head p{font-size:.64rem;line-height:1.15}
+  .orbit-eyebrow{font-size:.56rem}
+  .orbit-rate-label{display:none}
+  .orbit-timer{gap:1px}
+  .orbit-timer b{font-size:.95rem}
+  .orbit-timer span{font-size:.6rem}
+  .orbit-exploration-card progress{height:3px}
+  .orbit-stock-tiles{grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+  .orbit-concept-shell .orbit-stock-tile,.orbit-concept-shell .orbit-stock-tile:nth-child(-n+3){grid-column:auto;padding:3px 1px;gap:1px;min-height:37px}
+  .orbit-stock-tile img{width:min(23px,100%);height:23px}
+  .orbit-stock-tile b{font-size:.62rem;line-height:1.1;max-width:100%;overflow-wrap:anywhere}
+  .orbit-stock-tile small{display:none}
+  .orbit-card-foot{gap:4px}
+  .orbit-card-foot>span{font-size:.65rem}
+  .orbit-concept-shell .orbit-claim{padding:4px 9px;font-size:.67rem;min-height:28px}
+  .orbit-patrol-boost{padding:4px 0 0;gap:4px;flex-wrap:nowrap}
+  .orbit-patrol-boost>div{flex:1;min-width:0}
+  .orbit-patrol-boost strong,.orbit-patrol-desktop-copy{display:none}
+  .orbit-patrol-mobile-copy{display:inline}
+  .orbit-patrol-boost small{font-size:.61rem;line-height:1.2}
+  .orbit-concept-shell .orbit-patrol-boost button{padding:3px 6px;min-height:28px}
+  .orbit-concept-shell .orbit-patrol-refresh{font-size:.95rem;min-width:28px;padding:2px 4px;line-height:1}
+  .orbit-destination-upgrade{padding:0;gap:0;align-content:stretch;overflow:hidden}
+  .orbit-concept-shell .orbit-objective-mobile-toggle{display:grid;grid-template-columns:minmax(0,1fr) 18px;gap:3px 4px;min-height:43px;max-width:none;width:100%;padding:5px 7px;background:transparent;border:0;text-align:left;border-radius:4px;justify-items:stretch}
+  .orbit-objective-mobile-title{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0}
+  .orbit-objective-mobile-title>b{font-size:.74rem;min-width:0;overflow-wrap:anywhere}
+  .orbit-objective-mobile-title>small{font-size:.6rem;letter-spacing:0;flex-shrink:0}
+  .orbit-objective-mobile-counts{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;font-size:.63rem;color:#c5ccd3;font-variant-numeric:tabular-nums}
+  .orbit-objective-mobile-counts>span{white-space:nowrap}
+  .orbit-objective-mobile-toggle .met{color:#a5e5bb}
+  .orbit-objective-chevron{grid-column:2;grid-row:1/3;align-self:center;text-align:center;font-size:.98rem;line-height:1;color:#c2d1dd}
+  .orbit-destination-upgrade>.orbit-objective-details{display:none}
+  .orbit-destination-upgrade[data-expanded="true"] .orbit-objective-details{display:grid;gap:7px;padding:7px;border-top:1px solid #71869b55}
+  .orbit-objective-details .orbit-objective-info>small,.orbit-objective-details .orbit-objective-info>b{display:none}
+  .orbit-objective-details .orbit-objective-info{gap:5px}
+  .orbit-next-objective.orbit-all-unlocked{padding:6px;gap:4px}
+  .orbit-all-unlocked small{display:none}
 }

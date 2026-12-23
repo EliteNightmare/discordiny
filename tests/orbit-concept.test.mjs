@@ -547,3 +547,21 @@ test("exploration preview puts the objective next to cargo on wide cards and sta
   assert.match(ui,/Refresh verified patrol progress/);
   assert.match(css,/\.orbit-cargo-opening\{[^}]*position:absolute;inset:0/);
 });
+
+test("mobile exploration collapses objectives, preserves accessible progress and uses one row of cargo counts",()=>{
+  const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
+  const ui=read("src/react-app/pages/OrbitConcept.tsx"),css=read("src/react-app/pages/OrbitConcept.css");
+  assert.match(ui,/useState<string\|null>\(null\)/);
+  assert.match(ui,/aria-expanded=\{expanded\} aria-controls=\{detailsId\}/);
+  assert.match(ui,/setExpandedSource\(expanded\?null:objective.source\)/);
+  assert.match(ui,/className="orbit-objective-mobile-counts"/);
+  assert.match(ui,/className="orbit-objective-details" id=\{detailsId\}/);
+  assert.match(ui,/disabled=\{!objective.canUnlock\}/);
+  assert.match(ui,/aria-label=\{title\(rarity\)\+" crates: "\+format\(amount\)\}/);
+  assert.match(css,/\.orbit-objective-details\{display:contents\}/);
+  const mobile=css.slice(css.lastIndexOf("@container(max-width:539px)"));
+  assert.match(mobile,/\.orbit-stock-tiles\{grid-template-columns:repeat\(7,minmax\(0,1fr\)\)/);
+  assert.match(mobile,/\.orbit-stock-tile small\{display:none\}/);
+  assert.match(mobile,/\.orbit-objective-details\{display:none\}/);
+  assert.match(mobile,/\[data-expanded="true"\] \.orbit-objective-details\{display:grid/);
+});
