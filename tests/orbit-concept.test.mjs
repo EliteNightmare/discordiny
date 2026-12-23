@@ -312,12 +312,12 @@ test("cargo opening locks repeat claims and reveals every engram weapon using it
   assert.match(ui,/getWeaponImage\(weapon.name\)/);
   assert.match(ui,/receipt.weapons.map\(\(weapon,index\)/);
   assert.match(ui,/<WeaponRevealIcon weapon=\{weapon\}/);
-  assert.match(ui,/weapon.adept\?"orbit-weapon-drop adept"/);
+  assert.match(ui,/orbit-sim-weapon-card.*weapon.adept\?" adept"/);
   assert.match(ui,/if\(openingLock.current\|\|!stockTotal\(state.stock\)\)return/);
   assert.match(ui,/disabled=\{opening\}/);
   assert.match(ui,/opening&&receipt\?<CargoOpening/);
   assert.match(ui,/window.clearTimeout\(timer\)/);
-  assert.match(ui,/onClick=\{onFinish\}>Skip/);
+  assert.match(ui,/onClick=\{onFinish\} autoFocus>Skip/);
   assert.match(css,/@keyframes orbit-opening-lid/);
   assert.match(css,/@keyframes orbit-opening-flare/);
   assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
@@ -416,4 +416,19 @@ test("patrol boosts round each verified report down, respect unlocks, and never 
   assert.equal(Object.values(state.stock.crates.uncommon).reduce((a,b)=>a+b,0),2);
   assert.equal(Object.values(state.stock.crates.rare).reduce((a,b)=>a+b,0),2);
   assert.equal(state.elapsedSeconds,0);
+});
+
+test("claim loot stays in popups and opening animation overlays the unchanged cargo card",()=>{
+  const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
+  const ui=read("src/react-app/pages/OrbitConcept.tsx"),css=read("src/react-app/pages/OrbitConcept.css");
+  const card=ui.slice(ui.indexOf("function ExplorationCard("),ui.indexOf("function Simulator("));
+  assert.doesNotMatch(card,/ClaimedRewards|orbit-claim-summary|orbit-claim-actions|View claimed crates|Compare original/);
+  assert.match(card,/const stock=state.stock/);
+  assert.match(card,/className="orbit-card-content" inert=\{opening\}/);
+  assert.match(card,/<StockTiles[\s\S]*<NextObjective[\s\S]*<\/div>\s*\{opening&&receipt\?<CargoOpening/);
+  assert.match(css,/\.orbit-exploration-card\{[^}]*position:relative/);
+  assert.match(css,/\.orbit-cargo-opening\{[^}]*position:absolute;inset:0/);
+  assert.match(ui,/setOpening\(false\);setReceipt\(null\)/);
+  assert.match(ui,/unopened.*retained/);
+  assert.match(ui,/No whole material units this claim/);
 });
