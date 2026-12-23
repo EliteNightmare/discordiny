@@ -5,7 +5,14 @@ import {EXPLORE_MAX_SECONDS,explorationWeaponTokens} from "./exploration-rewards
 
 export const CRATE_VALUE_MULTIPLIERS:Record<CrateRarity,number>={uncommon:1,rare:1.5,legendary:2.5};
 export const CURRENCY_TOKEN_CHANCE=0.00025;
-export const ENGRAM_WEAPON_CHANCE=0.25;
+export const ENGRAM_WEAPON_CHANCE=0.35;
+export const ENGRAM_TOKEN_REWARDS=[{amount:1,chance:0.70},{amount:2,chance:0.25},{amount:3,chance:0.05}] as const;
+export function rollEngramTokenReward(random:()=>number):1|2|3{
+  const roll=random();
+  if(roll<ENGRAM_TOKEN_REWARDS[0].chance)return 1;
+  if(roll<ENGRAM_TOKEN_REWARDS[0].chance+ENGRAM_TOKEN_REWARDS[1].chance)return 2;
+  return 3;
+}
 export const CRATE_BASE_CREDITS={
   weapon:{"Enhancement Core":0.16,"Enhancement Prism":0.12,"Ascendant Shard":0.08,"Ascendant Alloy":0.08},
   currency:{Glimmer:40,"Lumia Leaves":0.025},
@@ -74,9 +81,10 @@ export function simulateOrbitClaim(data:OrbitConceptData,state:OrbitPreviewState
     for(let i=0;i<state.stock.engrams[id];i++){
       if(!pool.length){result.unopened[id]++;continue;} // An absent catalog is not a completed collection.
       const available=pool.filter(w=>!owned.has(key(w.name)));
-      // Every engram with a valid catalog independently rolls 25% weapon,
-      // 75% token. A finished collection always yields one token.
-      if(!available.length||random()>=ENGRAM_WEAPON_CHANCE){result.engramTokens++;continue;}
+      // A completed collection still guarantees exactly one token. Otherwise
+      // roll 35% weapon / 65% tokens, then roll the token quantity separately.
+      if(!available.length){result.engramTokens++;continue;}
+      if(random()>=ENGRAM_WEAPON_CHANCE){result.engramTokens+=rollEngramTokenReward(random);continue;}
       const normal=available.filter(w=>!isAdept(w)),adept=available.filter(isAdept);
       const candidates=!normal.length?adept:adept.length&&random()<0.10?adept:normal;
       const weapon=candidates[Math.floor(random()*candidates.length)];

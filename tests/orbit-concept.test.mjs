@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import {orbitData} from "../src/worker/game/orbit-exploration.ts";
 import {patrolCycles} from "../src/shared/patrol-exploration.ts";
 import {availablePatrolBoost,applyPatrolBoost,emptyOrbitStock,createOrbitPreview,changeOrbitPreviewLevel,advanceOrbitPreview,orbitUnlocks,unlockOrbitDestination,simulateOrbitPatrol,simulateOrbitObjectives,changeOrbitPreviewTokens,claimOrbitPreview,crateTotal,stockTotal} from "../src/shared/orbit-concept.ts";
-import {ENGRAM_WEAPON_CHANCE,simulateOrbitClaim,originalOrbitClaim,expectedCrateContents} from "../src/shared/orbit-crate-rewards.ts";
+import {ENGRAM_WEAPON_CHANCE,ENGRAM_TOKEN_REWARDS,rollEngramTokenReward,simulateOrbitClaim,originalOrbitClaim,expectedCrateContents} from "../src/shared/orbit-crate-rewards.ts";
 import {getExplorationCrateIcon,getExplorationEngramIcon,getExplorationOpeningVisual} from "../src/react-app/lib/explorationIcons.ts";
 import {EXPLORATION_DESTINATIONS,EXPLORATION_TOKEN_INTERVAL_SECONDS,activeExplorationDestination,isExplorationDestination} from "../src/shared/exploration-rewards.ts";
 import {VAULT_CATEGORIES} from "../src/shared/vault-categories.ts";
@@ -235,8 +235,8 @@ test("engrams only use their own orbit pool, never repeat weapons, and completed
   const receipt=simulateOrbitClaim(data,state,[]);
   assert.deepEqual(receipt.weapons.map(w=>[w.orbit,w.source]),[["inner","cosmodrome"],["inner","cosmodrome"],["central","nessus"],["outer","neomuna"]]);
   assert.equal(new Set(receipt.weapons.map(w=>w.name)).size,4);
-  assert.equal(receipt.engramTokens,116);
-  assert.equal(receipt.rewards["Weapon Token"],116);
+  assert.ok(receipt.engramTokens>=116&&receipt.engramTokens<=116*3);
+  assert.equal(receipt.rewards["Weapon Token"],receipt.engramTokens);
   const owned=data.weapons.map(w=>w.name);
   const completed=simulateOrbitClaim(data,state,owned);
   assert.equal(completed.engramTokens,120);
@@ -285,21 +285,29 @@ test("cargo opening locks repeat claims and reveals every engram weapon using it
   assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
 });
 
-test("each orbit engram rolls approximately 25% weapon or 75% token while weapons remain",async()=>{
+test("engram token quantity rolls have exact 70/25/5 boundaries",()=>{
+  assert.deepEqual(ENGRAM_TOKEN_REWARDS,[{amount:1,chance:.7},{amount:2,chance:.25},{amount:3,chance:.05}]);
+  for(const [roll,amount] of [[0,1],[.699999,1],[.7,2],[.949999,2],[.95,3],[.999999,3]])assert.equal(rollEngramTokenReward(()=>roll),amount);
+});
+test("each orbit engram rolls approximately 35% weapon or 65% token with 70/25/5 quantity odds",()=>{
   const data=fixture();
-  assert.equal(ENGRAM_WEAPON_CHANCE,.25);
+  assert.equal(ENGRAM_WEAPON_CHANCE,.35);
   const state=completeAvailableObjectives(data,createOrbitPreview(data,75));
   for(const id of ["inner","central","outer"]){
-    let weapons=0,tokens=0;
-    for(let i=0;i<2000;i++){
+    let weapons=0;const tokens=[0,0,0,0];
+    const trials=10000;
+    for(let i=0;i<trials;i++){
       const stock=emptyOrbitStock();stock.engrams[id]=1;
       const rolled=simulateOrbitClaim(data,{...state,seed:Math.imul(i+1,2654435761)>>>0,stock},[]);
-      assert.equal(rolled.weapons.length+rolled.engramTokens,1);
+      assert.ok(rolled.weapons.length===1?rolled.engramTokens===0:rolled.engramTokens>=1&&rolled.engramTokens<=3);
       assert.ok(rolled.weapons.every(w=>w.orbit===id));
-      weapons+=rolled.weapons.length;tokens+=rolled.engramTokens;
+      weapons+=rolled.weapons.length;if(rolled.engramTokens)tokens[rolled.engramTokens]++;
+      assert.equal(rolled.rewards["Weapon Token"]??0,rolled.engramTokens);
     }
-    assert.ok(weapons>=450&&weapons<=550,id+" weapon rolls: "+weapons);
-    assert.equal(tokens,2000-weapons);
+    assert.ok(weapons>=3400&&weapons<=3600,id+" weapon rolls: "+weapons);
+    const total=tokens[1]+tokens[2]+tokens[3];
+    assert.equal(total,trials-weapons);
+    for(const {amount,chance} of ENGRAM_TOKEN_REWARDS)assert.ok(Math.abs(tokens[amount]/total-chance)<.025,id+" token amount "+amount+": "+tokens[amount]/total);
   }
 });
 test("Plaguelands remains a Vault Event collection, but cannot be traveled to or explored",()=>{

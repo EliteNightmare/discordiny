@@ -127,6 +127,19 @@ test("claim rollback preserves cargo, XP, balances and version if a grant fails"
   const retained=await readLiveOrbit(db,user,now+14400);assert.equal(retained.state.stock.tokens,before.state.stock.tokens);assert.ok(crateTotal(retained.state.stock)>=1000);
   sql.close();
 });
+test("an engram triple-token roll credits all three tokens exactly once",async()=>{
+  const {db,sql,patrol,act,stored,balance}=fixture();
+  await readLiveOrbit(db,user,now);patrol();await act("unlock",0,{source:"cosmodrome"});
+  // The deterministic opening stream for this seed rolls tokens, then three tokens.
+  const state=JSON.parse(stored().state);state.seed=513;state.stock.engrams.inner=1;
+  sql.prepare("UPDATE orbit_exploration_v1 SET state=? WHERE user_id=?").run(JSON.stringify(state),user);
+  const paid=await act("claim",1);
+  assert.equal(paid.receipt.weapons.length,0);assert.equal(paid.receipt.engramTokens,3);
+  assert.equal(paid.receipt.rewards["Weapon Token"],3);assert.equal(balance(),102);
+  assert.equal(paid.snapshot.state.stock.engrams.inner,0);
+  assert.equal((await act("claim",1)).status,409);assert.equal(balance(),102);
+  sql.close();
+});
 test("all missing weapon pools retain engrams; a complete catalog pays tokens instead",async()=>{
   const {db,sql,patrol,act}=fixture();
   await readLiveOrbit(db,user,now);patrol();await act("unlock",0,{source:"cosmodrome"});

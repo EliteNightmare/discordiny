@@ -9,7 +9,7 @@ import {EXPLORATION_CRATE_NAMES as names,getExplorationCrateIcon,getExplorationE
 import {findWeaponIcon,getWeaponImage,fallbackWeaponIconOnError} from "../lib/weaponIcons";
 import {getDestinationBanner} from "../lib/destinationBanners";
 import {availablePatrolBoost,crateTotal,orbitUnlocks,stockTotal,CRATE_KINDS,CRATE_RARITIES,ORBIT_IDS,type CrateKind,type CrateRarity,type OrbitConceptData,type OrbitId,type OrbitStock,type OrbitPreviewState} from "../../shared/orbit-concept";
-import {ENGRAM_WEAPON_CHANCE,expectedCrateContents,type OrbitClaimResult,type OrbitWeaponDrop} from "../../shared/orbit-crate-rewards";
+import {ENGRAM_WEAPON_CHANCE,ENGRAM_TOKEN_REWARDS,expectedCrateContents,type OrbitClaimResult,type OrbitWeaponDrop} from "../../shared/orbit-crate-rewards";
 import "./OrbitExploration.css";
 
 const format=(value:number)=>value.toLocaleString();
@@ -41,7 +41,7 @@ function CargoBreakdown({data,state,stock,detail,onClose}:{data:OrbitConceptData
     content=<><header><b>Weapon Tokens</b><span>{"1 every "+data.tokenHours+"h"}</span><button type="button" onClick={onClose} aria-label="Close cargo details">×</button></header><p>{capped?"Ship Cargo FULL":access.orbit?"Next guaranteed token in "+time(data.tokenHours*3600-state.elapsedSeconds%(data.tokenHours*3600)):"Unlock a destination to begin."}</p></>;
   }else{
     const id=detail as OrbitId,group=access.groups.find(group=>group.orbit.id===id),active=!!group?.unlocked.length;
-    content=<><header><b>{title(id)} Engram</b><span>{active?"1 every "+data.engramHours+"h":"Not yet unlocked"}</span><button type="button" onClick={onClose} aria-label="Close cargo details">×</button></header>{active&&<p>Weapon pools: {group?.orbit.destinations.map(d=>d.name).join(" · ")}. {ENGRAM_WEAPON_CHANCE*100}% chance for an unowned weapon · {(1-ENGRAM_WEAPON_CHANCE)*100}% chance for 1 Weapon Token. Completed collections always grant 1 token.</p>}{active&&<p>{capped?"Ship Cargo FULL":"Next guaranteed engram in "+time(data.engramHours*3600-state.engramProgress[id])} · {(data.bonusEngramChance*100).toFixed(2)}% bonus per cycle</p>}</>;
+    content=<><header><b>{title(id)} Engram</b><span>{active?"1 every "+data.engramHours+"h":"Not yet unlocked"}</span><button type="button" onClick={onClose} aria-label="Close cargo details">×</button></header>{active&&<p>Weapon pools: {group?.orbit.destinations.map(d=>d.name).join(" · ")}. {ENGRAM_WEAPON_CHANCE*100}% chance for an unowned weapon · {Math.round((1-ENGRAM_WEAPON_CHANCE)*100)}% chance for Weapon Tokens ({ENGRAM_TOKEN_REWARDS.map(reward=>Math.round(reward.chance*100)+"% ×"+reward.amount).join(" · ")}). Completed collections always grant 1 token.</p>}{active&&<p>{capped?"Ship Cargo FULL":"Next guaranteed engram in "+time(data.engramHours*3600-state.engramProgress[id])} · {(data.bonusEngramChance*100).toFixed(2)}% bonus per cycle</p>}</>;
   }
   return <div className={"orbit-cargo-breakdown "+detail} role="region" aria-label="Cargo details">{content}</div>;
 }
