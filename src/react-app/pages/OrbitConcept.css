@@ -16,7 +16,8 @@
 .orbit-preview-frame{container-type:inline-size;width:100%;max-width:620px}
 .orbit-preview-frame.orbit-preview-mobile{width:min(260px,100%)}
 .orbit-exploration-card{--orbit-rgb:157,174,195;position:relative;display:grid;gap:9px;padding:11px 13px;border:1px solid rgba(var(--orbit-rgb),.44);border-radius:8px;background:radial-gradient(ellipse at 0% 0%,rgba(var(--orbit-rgb),.15),transparent 75%),linear-gradient(112deg,#151e28,#111720);box-shadow:0 6px 24px #0005,inset 0 0 20px rgba(var(--orbit-rgb),.035)}
-.orbit-card-content{display:contents}
+.orbit-card-content{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0}
+.orbit-cargo-column{display:grid;gap:7px;min-width:0;align-content:start}
 .orbit-inner{--orbit-rgb:142,216,172}
 .orbit-central{--orbit-rgb:116,188,234}
 .orbit-outer{--orbit-rgb:204,152,245}
@@ -70,7 +71,9 @@
 .orbit-cargo-breakdown p{font-size:.67rem;color:#aab9c8;line-height:1.35;margin:0}
 .orbit-concept-access{max-width:560px;margin:6vh auto;text-align:center;padding:30px;background:#18222d;border:1px solid #526478;border-radius:7px}
 @container(max-width:480px){
-  .orbit-stock-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .orbit-stock-tiles{grid-template-columns:repeat(12,minmax(0,1fr))}
+  .orbit-stock-tile{grid-column:span 3}
+  .orbit-stock-tile:nth-child(-n+3){grid-column:span 4}
   .orbit-stock-tile img{width:28px;height:28px}
 }
 @container(max-width:320px){
@@ -257,28 +260,46 @@
 .orbit-patrol-boost button {background:#16222e;color:#e2edf7;border:1px solid #607c90;padding:7px 9px;border-radius:4px;font-size:10px;font-weight:700;cursor:pointer;}
 .orbit-patrol-boost button:disabled {opacity:.4;cursor:default;}
 
-/* Only the next sequential destination is shown, with its playtime and token cost. */
-.orbit-destination-upgrade{align-items:center;gap:12px}
-.orbit-destination-upgrade .orbit-objective-info{flex:1;min-width:0;gap:5px}
+/* Keep cargo and the one next objective in a single card. On wider cards,
+   the right-side objective uses the destination banner and aligns to the
+   cargo panel. Container queries also respect the simulator's mobile mode. */
+.orbit-destination-upgrade{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:9px}
+.orbit-destination-upgrade .orbit-objective-info{min-width:0;gap:5px}
 .orbit-objective-info>span{line-height:1.35}
-.orbit-objective-progress{display:flex;align-items:center;gap:6px;min-width:0}
-.orbit-objective-progress>progress{flex:1;min-width:16px}
-.orbit-objective-progress>b{font-variant-numeric:tabular-nums;font-size:.67rem;white-space:nowrap;color:#c5ccd3}
-.orbit-objective-progress>b.met{color:#a5e5bb}
-.orbit-destination-upgrade .orbit-upgrade-action{flex:0 0 auto;align-items:center;justify-items:center;gap:6px}
-.orbit-destination-upgrade .orbit-upgrade-cost{display:flex;align-items:center;gap:4px;color:#e3c88a;white-space:nowrap}
-.orbit-destination-upgrade .orbit-upgrade-cost.met{color:#a5e5bb}
-.orbit-upgrade-cost img{width:24px;height:24px;object-fit:contain}
-.orbit-upgrade-cost>strong{font-variant-numeric:tabular-nums;font-size:.86rem}
-.orbit-upgrade-cost>small{font-size:.64rem;letter-spacing:0;color:#aab9c8}
-.orbit-concept-shell .orbit-destination-upgrade .orbit-upgrade-action button{max-width:none;width:100%;font-weight:750;letter-spacing:.06em}
-@container(max-width:320px){
-  .orbit-destination-upgrade{flex-wrap:wrap;gap:7px}
-  .orbit-destination-upgrade .orbit-objective-info{flex-basis:100%}
-  .orbit-destination-upgrade .orbit-upgrade-action{display:flex;justify-content:space-between;width:100%;gap:8px}
-  .orbit-concept-shell .orbit-destination-upgrade .orbit-upgrade-action button{width:auto;min-width:80px}
-}
 .orbit-objective-task{display:grid;min-width:0;gap:3px}
-.orbit-objective-task>span{font-size:.68rem;color:#c5ccd3;line-height:1.35}
-.orbit-objective-task>span.met{color:#a5e5bb}
-@container(max-width:320px){.orbit-objective-task>span{font-size:.62rem}}
+.orbit-objective-progress{display:flex;align-items:baseline;justify-content:space-between;gap:5px;min-width:0}
+.orbit-objective-progress>span{min-width:0;line-height:1.3;font-size:.68rem;color:#c5ccd3;overflow-wrap:anywhere}
+.orbit-objective-progress>b{flex:0 0 auto;font-variant-numeric:tabular-nums;font-size:.67rem;white-space:nowrap;color:#c5ccd3}
+.orbit-objective-progress>.met{color:#a5e5bb}
+.orbit-destination-upgrade .orbit-upgrade-action{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+.orbit-destination-upgrade .orbit-upgrade-cost{display:flex;align-items:center;gap:3px;color:#e3c88a;min-width:0;flex-wrap:wrap}
+.orbit-destination-upgrade .orbit-upgrade-cost.met{color:#a5e5bb}
+.orbit-upgrade-cost img{width:22px;height:22px;object-fit:contain;flex:0 0 auto}
+.orbit-upgrade-cost>strong{font-variant-numeric:tabular-nums;font-size:.82rem}
+.orbit-upgrade-cost>small{font-size:.64rem;letter-spacing:0;color:#aab9c8;overflow-wrap:anywhere}
+.orbit-concept-shell .orbit-destination-upgrade .orbit-upgrade-action button{max-width:none;min-width:70px;font-weight:750;letter-spacing:.06em}
+.orbit-patrol-boost{padding:5px 0 0;gap:5px}
+.orbit-patrol-boost>div{flex:1 1 124px;min-width:0;gap:2px}
+.orbit-patrol-boost strong{font-size:.76rem}
+.orbit-patrol-boost small{font-size:.65rem;line-height:1.25}
+.orbit-concept-shell .orbit-patrol-boost button{padding:5px 6px;font-size:.65rem;white-space:nowrap}
+@container(min-width:540px){
+  .orbit-card-content{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);align-items:stretch}
+  .orbit-cargo-column{gap:6px}
+  .orbit-card-head h2{font-size:1.08rem}
+  .orbit-timer b{font-size:1.08rem}
+  .orbit-stock-tiles{grid-template-columns:repeat(12,minmax(0,1fr));gap:4px}
+  .orbit-concept-shell .orbit-stock-tile{grid-column:span 3;display:grid;grid-template-columns:minmax(0,25px) minmax(0,1fr);grid-template-areas:"icon count" "label label";align-items:center;justify-items:center;gap:2px 3px;padding:4px}
+  .orbit-stock-tile:nth-child(-n+3){grid-column:span 4}
+  .orbit-stock-tile img{grid-area:icon;width:25px;height:25px}
+  .orbit-stock-tile b{grid-area:count;font-size:.76rem;overflow-wrap:anywhere;max-width:100%}
+  .orbit-stock-tile small{grid-area:label;font-size:.61rem}
+  .orbit-destination-upgrade{grid-template-rows:1fr auto;align-content:stretch;padding:9px;gap:10px}
+  .orbit-destination-upgrade .orbit-objective-info{align-self:center;gap:7px}
+  .orbit-next-objective.orbit-all-unlocked{justify-content:center;text-align:center;flex-direction:column}
+  .orbit-objective-progress>span{font-size:.69rem}
+}
+@container(max-width:320px){
+  .orbit-objective-progress>span{font-size:.62rem}
+  .orbit-concept-shell .orbit-destination-upgrade .orbit-upgrade-action button{min-width:70px}
+}

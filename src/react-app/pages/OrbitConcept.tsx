@@ -46,15 +46,15 @@ function CargoBreakdown({data,state,stock,detail,onClose}:{data:OrbitConceptData
 function NextObjective({data,state,onComplete}:{data:OrbitConceptData;state:OrbitPreviewState;onComplete:(source:string)=>void}){
   const objective=orbitUnlocks(data,state).nextObjective;
   if(!objective)return <div className="orbit-next-objective orbit-all-unlocked"><span>✓</span><div><b>All destinations unlocked</b><small>Maximum exploration rewards active</small></div></div>;
-  const progress=(label:string,minutes:number,seconds:number,verified:number,simulated:number)=>{
+  const progress=(label:string,description:string,minutes:number,seconds:number,verified:number,simulated:number)=>{
     const done=seconds>=minutes*60;
-    return <div className="orbit-objective-task" title={time(verified)+" verified patrol time"+(simulated?" · "+time(simulated)+" simulated":"")}><span className={done?"met":""}>{done?"✓ ":""}{label}</span><div className="orbit-objective-progress"><progress max={minutes*60} value={Math.min(seconds,minutes*60)} aria-label={label}/><b className={done?"met":""}>{Math.min(minutes,Math.floor(seconds/60))}/{minutes} min</b></div></div>;
+    return <div className="orbit-objective-task" title={description+" · "+time(verified)+" verified"+(simulated?" · "+time(simulated)+" simulated":"")}><div className="orbit-objective-progress"><span className={done?"met":""}>{done?"✓ ":""}{label}</span><b className={done?"met":""}>{Math.min(minutes,Math.floor(seconds/60))}/{minutes}m</b></div><progress max={minutes*60} value={Math.min(seconds,minutes*60)} aria-label={description}/></div>;
   };
   return <div className="orbit-next-objective orbit-destination-upgrade" style={{backgroundImage:'linear-gradient(90deg,rgba(8,12,17,.94),rgba(8,12,17,.8)),url("'+getDestinationBanner(objective.source)+'")'}}>
     <div className="orbit-objective-info"><small>NEXT DESTINATION</small><b>{objective.name}</b>
       <span className={objective.levelReady?"met":""}>{objective.levelReady?"✓":"○"} Level {objective.level}</span>
-      {progress("Spend "+objective.anyPatrolMinutes+" minutes in any Destiny 2 patrol",objective.anyPatrolMinutes,objective.anyPatrolSeconds,objective.anyVerifiedSeconds,objective.anySimulatedSeconds)}
-      {progress("Spend "+objective.destinationMinutes+" minutes in "+objective.name+" in Destiny 2",objective.destinationMinutes,objective.patrolSeconds,objective.verifiedSeconds,objective.simulatedSeconds)}
+      {progress("Any D2 patrol","Spend "+objective.anyPatrolMinutes+" minutes in any Destiny 2 patrol",objective.anyPatrolMinutes,objective.anyPatrolSeconds,objective.anyVerifiedSeconds,objective.anySimulatedSeconds)}
+      {progress("Patrol in "+objective.name,"Spend "+objective.destinationMinutes+" minutes in "+objective.name+" in Destiny 2",objective.destinationMinutes,objective.patrolSeconds,objective.verifiedSeconds,objective.simulatedSeconds)}
     </div>
     <div className="orbit-upgrade-action"><span className={"orbit-upgrade-cost"+(objective.tokenReady?" met":"")} title={format(state.weaponTokens)+" simulated Weapon Tokens available"}><img src={getUiIcon("currencies/weapon-token.png")} alt="Weapon Tokens"/><strong>{objective.tokenCost}</strong><small> / {format(state.weaponTokens)} owned</small></span><button type="button" disabled={!objective.canUnlock} onClick={()=>onComplete(objective.source)}>UNLOCK</button></div>
   </div>;
@@ -155,12 +155,14 @@ function ExplorationCard({data,state,onClaim,onComplete,onBoost,onRefreshCredits
   const displayElapsed=state.elapsedSeconds;
   return <section className={"orbit-exploration-card orbit-"+(access.orbit?.id??"locked")} aria-label="Exploration card preview">
     <div className="orbit-card-content" inert={opening}>
+    <div className="orbit-cargo-column">
     <header className="orbit-card-head"><div><span className="orbit-eyebrow">EXPLORATION</span><h2>{access.orbit?.name??"Awaiting deployment"}</h2><p>{n} / {data.orbits.reduce((sum,o)=>sum+o.destinations.length,0)} destinations · {expectedRate.toLocaleString(undefined,{maximumFractionDigits:1})} crates/hr avg.</p></div><div className="orbit-timer"><b>{time(displayElapsed)}</b><span>/ {data.capHours}h</span></div></header>
     <progress max={data.capHours*3600} value={displayElapsed} aria-label="Exploration accumulation"/>
     <StockTiles stock={stock} data={data} state={state} detail={detail} onDetail={value=>setDetail(current=>current===value?null:value)}/>
     {detail&&<CargoBreakdown data={data} state={state} stock={stock} detail={detail} onClose={()=>setDetail(null)}/>}
     <div className="orbit-card-foot"><span>{capped?<strong className="orbit-cargo-full">Ship Cargo FULL</strong>:n?"Next crate in "+time((data.crateSeconds-state.crateWork)/n):"Unlock a destination to begin"}</span><button type="button" className="orbit-claim" disabled={!stockTotal(state.stock)} onClick={()=>{onClaim();setDetail(null);}}>CLAIM</button></div>
-    <div className="orbit-patrol-boost"><div title={boost.map(c=>c.destination+": "+c.available+" cycles").join("\n")}><strong>Patrol tracker</strong><small>{time((data.patrolCredits??[]).reduce((sum,c)=>sum+c.seconds,0))} verified playtime</small><small>{format(cycles)} cycles ready{locked>0?" · "+format(locked)+" locked":""}</small>{refreshError&&<small role="alert">Unable to refresh credits</small>}</div><button type="button" disabled={refreshing} onClick={async()=>{setRefreshing(true);setRefreshError(false);try{await onRefreshCredits();}catch{setRefreshError(true);}finally{setRefreshing(false);}}}>{refreshing?"Refreshing…":"Refresh progress"}</button><button type="button" disabled={!cycles||capped} onClick={()=>{onBoost();setDetail(null);}}>ADD TO CARGO</button></div>
+    <div className="orbit-patrol-boost"><div title={boost.map(c=>c.destination+": "+c.available+" cycles").join("\n")}><strong>Patrol tracker</strong><small>{time((data.patrolCredits??[]).reduce((sum,c)=>sum+c.seconds,0))} verified · {format(cycles)} cycles ready{locked>0?" · "+format(locked)+" locked":""}</small>{refreshError&&<small role="alert">Unable to refresh credits</small>}</div><button type="button" title="Refresh verified patrol progress" aria-label="Refresh verified patrol progress" disabled={refreshing} onClick={async()=>{setRefreshing(true);setRefreshError(false);try{await onRefreshCredits();}catch{setRefreshError(true);}finally{setRefreshing(false);}}}>{refreshing?"Refreshing…":"Refresh"}</button><button type="button" disabled={!cycles||capped} onClick={()=>{onBoost();setDetail(null);}}>ADD TO CARGO</button></div>
+    </div>
     <NextObjective data={data} state={state} onComplete={onComplete}/>
     </div>
     {opening&&receipt?<CargoOpening receipt={receipt} onFinish={onFinishOpening}/>:null}

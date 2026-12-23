@@ -534,3 +534,16 @@ test("simulate completed patrol objectives fills both requirements and spends to
   assert.equal(state.weaponTokens,99);
   assert.deepEqual(availablePatrolBoost(data,state),[]);
 });
+
+test("exploration preview puts the objective next to cargo on wide cards and stacks it at narrow widths",()=>{
+  const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
+  const ui=read("src/react-app/pages/OrbitConcept.tsx"),css=read("src/react-app/pages/OrbitConcept.css");
+  const card=ui.slice(ui.indexOf("function ExplorationCard("),ui.indexOf("function Simulator("));
+  assert.match(card,/className="orbit-card-content" inert=\{opening\}>\s*<div className="orbit-cargo-column">[\s\S]*<StockTiles[\s\S]*orbit-patrol-boost[\s\S]*<\/div>\s*<NextObjective/);
+  assert.match(css,/\.orbit-card-content\{display:grid;grid-template-columns:minmax\(0,1fr\)/);
+  assert.match(css,/@container\(min-width:540px\)\{\s*\.orbit-card-content\{grid-template-columns:minmax\(0,1\.55fr\) minmax\(0,1fr\)/);
+  assert.match(css,/\.orbit-preview-frame\.orbit-preview-mobile\{width:min\(260px,100%\)\}/);
+  assert.match(ui,/aria-label=\{description\}/);
+  assert.match(ui,/Refresh verified patrol progress/);
+  assert.match(css,/\.orbit-cargo-opening\{[^}]*position:absolute;inset:0/);
+});
