@@ -542,7 +542,13 @@ test("exploration preview puts the objective next to cargo on wide cards and sta
   assert.match(card,/className="orbit-card-content" inert=\{opening\}>\s*<div className="orbit-cargo-column">[\s\S]*<StockTiles[\s\S]*orbit-patrol-boost[\s\S]*<\/div>\s*<NextObjective/);
   assert.match(css,/\.orbit-card-content\{display:grid;grid-template-columns:minmax\(0,1fr\)/);
   assert.match(css,/@container\(min-width:540px\)\{\s*\.orbit-card-content\{grid-template-columns:minmax\(0,1\.55fr\) minmax\(0,1fr\)/);
-  assert.match(css,/\.orbit-preview-frame\.orbit-preview-mobile\{width:min\(260px,100%\)\}/);
+  assert.match(css,/\.orbit-preview-scene\.orbit-preview-mobile\{width:min\(390px,100%\)/);
+  assert.match(css,/\.orbit-surface-activities\.orbit-preview-mobile \.orbit-preview-row\{grid-template-columns:minmax\(0,1fr\) minmax\(75px,\.37fr\);gap:6px/);
+  assert.match(css,/\.orbit-surface-activities \.orbit-preview-row\{grid-template-columns:minmax\(0,1fr\) minmax\(210px,\.34fr\);gap:16px/);
+  assert.match(css,/\.orbit-surface-home \.orbit-preview-row\{grid-template-columns:minmax\(0,1\.2fr\) minmax\(0,1fr\);gap:18px/);
+  assert.match(css,/\.orbit-surface-home\{--orbit-slot-height:260px/);
+  assert.match(ui,/setSurface\("activities"\)/);
+  assert.match(ui,/setSurface\("home"\)/);
   assert.match(ui,/aria-label=\{description\}/);
   assert.match(ui,/Refresh verified patrol progress/);
   assert.match(css,/\.orbit-cargo-opening\{[^}]*position:absolute;inset:0/);
@@ -559,7 +565,7 @@ test("mobile exploration collapses objectives, preserves accessible progress and
   assert.match(ui,/disabled=\{!objective.canUnlock\}/);
   assert.match(ui,/aria-label=\{title\(rarity\)\+" crates: "\+format\(amount\)\}/);
   assert.match(css,/\.orbit-objective-details\{display:contents\}/);
-  const mobile=css.slice(css.lastIndexOf("@container(max-width:539px)"));
+  const mobile=css.slice(css.indexOf("@container(max-width:539px)"));
   assert.match(mobile,/\.orbit-stock-tiles\{grid-template-columns:repeat\(7,minmax\(0,1fr\)\)/);
   assert.match(mobile,/\.orbit-stock-tile small\{display:none\}/);
   assert.match(mobile,/\.orbit-objective-details\{display:none\}/);

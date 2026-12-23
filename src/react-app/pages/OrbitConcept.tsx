@@ -160,6 +160,7 @@ function ExplorationCard({data,state,onClaim,onComplete,onBoost,onRefreshCredits
     image.src=openingUrl;
   },[openingUrl]);
   const [detail,setDetail]=useState<CargoDetail|null>(null);
+  const [trackerOpen,setTrackerOpen]=useState(false);
   const expectedRate=n*3600/data.crateSeconds*(access.orbit?CRATE_RARITIES.reduce<number>((sum,rarity)=>sum+access.orbit!.rarityOdds[rarity],0)/100:0);
   const stock=state.stock;
   const displayElapsed=state.elapsedSeconds;
@@ -169,10 +170,10 @@ function ExplorationCard({data,state,onClaim,onComplete,onBoost,onRefreshCredits
     <div className="orbit-cargo-column">
     <header className="orbit-card-head"><div><span className="orbit-eyebrow">EXPLORATION</span><h2>{access.orbit?.name??"Awaiting deployment"}</h2><p title={expectedRate.toLocaleString(undefined,{maximumFractionDigits:1})+" crates/hr avg."}>{n} / {data.orbits.reduce((sum,o)=>sum+o.destinations.length,0)} destinations<span className="orbit-rate-label"> · {expectedRate.toLocaleString(undefined,{maximumFractionDigits:1})} crates/hr avg.</span></p></div><div className="orbit-timer"><b>{time(displayElapsed)}</b><span>/ {data.capHours}h</span></div></header>
     <progress max={data.capHours*3600} value={displayElapsed} aria-label="Exploration accumulation"/>
-    <StockTiles stock={stock} data={data} state={state} detail={detail} onDetail={value=>setDetail(current=>current===value?null:value)}/>
+    <StockTiles stock={stock} data={data} state={state} detail={detail} onDetail={value=>{setTrackerOpen(false);setDetail(current=>current===value?null:value);}}/>
     {detail&&<CargoBreakdown data={data} state={state} stock={stock} detail={detail} onClose={()=>setDetail(null)}/>}
-    <div className="orbit-card-foot"><span>{capped?<strong className="orbit-cargo-full">Ship Cargo FULL</strong>:n?"Next crate in "+time((data.crateSeconds-state.crateWork)/n):"Unlock a destination to begin"}</span><button type="button" className="orbit-claim" disabled={!stockTotal(state.stock)} onClick={()=>{onClaim();setDetail(null);}}>CLAIM</button></div>
-    <div className="orbit-patrol-boost"><div title={boost.map(c=>c.destination+": "+c.available+" cycles").join("\n")}><strong>Patrol tracker</strong><small className="orbit-patrol-desktop-copy">{time(verifiedPlaytime)} verified · {format(cycles)} cycles ready{locked>0?" · "+format(locked)+" locked":""}</small><small className="orbit-patrol-mobile-copy">{Math.floor(verifiedPlaytime/60)}m verified · {format(cycles)} bonus cycles{locked>0?" · "+format(locked)+" locked":""}</small>{refreshError&&<small role="alert">Unable to refresh credits</small>}</div><button type="button" title="Refresh verified patrol progress" aria-label="Refresh verified patrol progress" className="orbit-patrol-refresh" disabled={refreshing} onClick={async()=>{setRefreshing(true);setRefreshError(false);try{await onRefreshCredits();}catch{setRefreshError(true);}finally{setRefreshing(false);}}}><span className="orbit-patrol-desktop-copy">{refreshing?"Refreshing…":"Refresh"}</span><span className="orbit-patrol-mobile-copy" aria-hidden="true">{refreshing?"…":"↻"}</span></button><button type="button" aria-label="Add patrol bonus cycles to cargo" title="Add patrol bonus cycles to cargo" disabled={!cycles||capped} onClick={()=>{onBoost();setDetail(null);}}><span className="orbit-patrol-desktop-copy">ADD TO CARGO</span><span className="orbit-patrol-mobile-copy" aria-hidden="true">ADD</span></button></div>
+    <div className="orbit-card-foot"><span>{capped?<strong className="orbit-cargo-full">Ship Cargo FULL</strong>:n?"Next crate in "+time((data.crateSeconds-state.crateWork)/n):"Unlock a destination to begin"}</span><button type="button" className="orbit-tracker-toggle" title="Patrol tracker and bonus cargo" aria-label="Patrol tracker and bonus cargo" aria-expanded={trackerOpen} onClick={()=>{setDetail(null);setTrackerOpen(open=>!open);}}>↻{cycles>0&&<b>{format(cycles)}</b>}</button><button type="button" className="orbit-claim" disabled={!stockTotal(state.stock)} onClick={()=>{onClaim();setDetail(null);setTrackerOpen(false);}}>CLAIM</button></div>
+    <div className="orbit-patrol-boost" data-expanded={trackerOpen}><div title={boost.map(c=>c.destination+": "+c.available+" cycles").join("\n")}><strong>Patrol tracker</strong><small className="orbit-patrol-desktop-copy">{time(verifiedPlaytime)} verified · {format(cycles)} cycles ready{locked>0?" · "+format(locked)+" locked":""}</small><small className="orbit-patrol-mobile-copy">{Math.floor(verifiedPlaytime/60)}m verified · {format(cycles)} bonus cycles{locked>0?" · "+format(locked)+" locked":""}</small>{refreshError&&<small role="alert">Unable to refresh credits</small>}</div><button type="button" title="Refresh verified patrol progress" aria-label="Refresh verified patrol progress" className="orbit-patrol-refresh" disabled={refreshing} onClick={async()=>{setRefreshing(true);setRefreshError(false);try{await onRefreshCredits();}catch{setRefreshError(true);}finally{setRefreshing(false);}}}><span className="orbit-patrol-desktop-copy">{refreshing?"Refreshing…":"Refresh"}</span><span className="orbit-patrol-mobile-copy" aria-hidden="true">{refreshing?"…":"↻"}</span></button><button type="button" aria-label="Add patrol bonus cycles to cargo" title="Add patrol bonus cycles to cargo" disabled={!cycles||capped} onClick={()=>{onBoost();setDetail(null);setTrackerOpen(false);}}><span className="orbit-patrol-desktop-copy">ADD TO CARGO</span><span className="orbit-patrol-mobile-copy" aria-hidden="true">ADD</span></button></div>
     </div>
     <NextObjective data={data} state={state} onComplete={onComplete}/>
     </div>
@@ -198,7 +199,8 @@ function Simulator({data,onRefreshCredits}:{data:OrbitConceptData;onRefreshCredi
   const [ownershipMode,setOwnershipMode]=useState<"actual"|"empty"|"complete">("actual");
   const ownershipFor=(mode:"actual"|"empty"|"complete")=>data.weapons.filter(weapon=>mode==="complete"||(mode==="actual"&&weapon.owned)).map(weapon=>weapon.name);
   const [owned,setOwned]=useState(()=>ownershipFor("actual"));
-  const [mobile,setMobile]=useState(false);
+  const [mobile,setMobile]=useState(()=>window.matchMedia("(max-width:700px)").matches);
+  const [surface,setSurface]=useState<"activities"|"home">("activities");
   const [resetKey,setResetKey]=useState(0);
   const advance=(seconds:number)=>{if(openingLock.current)return;setReceipt(null);setState(current=>advanceOrbitPreview(data,current,seconds));};
   const access=orbitUnlocks(data,state);
@@ -224,9 +226,15 @@ function Simulator({data,onRefreshCredits}:{data:OrbitConceptData;onRefreshCredi
         <button type="button" disabled={!access.nextObjective.available||access.nextObjective.anyPatrolReady} onClick={()=>setState(current=>simulateOrbitPatrol(data,current,access.nextObjective!.source,300,"any"))}>+5m any patrol</button>
         <button type="button" disabled={!access.nextObjective.available||access.nextObjective.objectivesReady} onClick={()=>setState(current=>simulateOrbitObjectives(data,current,access.nextObjective!.source))}>Complete patrol objectives</button>
       </div></div>}
-      <div className="orbit-tool-group"><span>Card size</span><div><button type="button" aria-pressed={!mobile} onClick={()=>setMobile(false)}>Desktop</button><button type="button" aria-pressed={mobile} onClick={()=>setMobile(true)}>Mobile</button></div></div>
+      <div className="orbit-tool-group"><span>Preview location</span><div><button type="button" aria-pressed={surface==="activities"} onClick={()=>setSurface("activities")}>Activities</button><button type="button" aria-pressed={surface==="home"} onClick={()=>setSurface("home")}>Homepage</button></div></div>
+      <div className="orbit-tool-group"><span>Screen size</span><div><button type="button" aria-pressed={!mobile} onClick={()=>setMobile(false)}>Desktop</button><button type="button" aria-pressed={mobile} onClick={()=>setMobile(true)}>Mobile</button></div></div>
     </fieldset>
-    <div className={"orbit-preview-frame"+(mobile?" orbit-preview-mobile":"")}><ExplorationCard key={resetKey} data={data} state={state} onClaim={claim} onBoost={()=>{if(!openingLock.current){setReceipt(null);setState(current=>applyPatrolBoost(data,current));}}} onRefreshCredits={onRefreshCredits} onComplete={source=>setState(current=>unlockOrbitDestination(data,current,source))} receipt={receipt} opening={opening} onFinishOpening={finishOpening}/></div>
+    <section className={"orbit-preview-scene orbit-surface-"+surface+(mobile?" orbit-preview-mobile":"")} aria-label={surface==="activities"?"Activities layout preview":"Homepage layout preview"}>
+      <div className="orbit-preview-caption"><b>{surface==="activities"?"Director · Activities":"Homepage"}</b><span>{mobile?"Mobile · up to 390px":"Desktop · up to 1440px"}</span></div>
+      <div className="orbit-preview-viewport"><div className="orbit-preview-layout"><div className="orbit-preview-row"><div className="orbit-preview-frame"><ExplorationCard key={resetKey} data={data} state={state} onClaim={claim} onBoost={()=>{if(!openingLock.current){setReceipt(null);setState(current=>applyPatrolBoost(data,current));}}} onRefreshCredits={onRefreshCredits} onComplete={source=>setState(current=>unlockOrbitDestination(data,current,source))} receipt={receipt} opening={opening} onFinishOpening={finishOpening}/></div>
+      {surface==="activities"?<aside className="orbit-preview-neighbor orbit-preview-fishing"><b>Fishing</b><small>Coming soon</small></aside>:<aside className="orbit-preview-neighbor orbit-preview-showdown"><small>DAILY SHOWDOWN</small><b>Daily Showdown</b></aside>}
+      </div>{surface==="activities"&&<aside className="orbit-preview-neighbor orbit-preview-announcements"><b>Global Announcements</b></aside>}</div></div>
+    </section>
     {popups&&<SimulatedClaimPopups key={popups.id} receipt={popups.receipt}/>}
   </>;
 }

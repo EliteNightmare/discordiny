@@ -13,8 +13,7 @@
 .orbit-concept-shell button[aria-pressed=true]{border-color:#a6cde9;background:#3a5771;color:#f2f9ff}
 .orbit-concept-shell button:disabled{opacity:.42;cursor:default}
 .orbit-concept-shell button:not(:disabled):hover,.orbit-concept-shell button:focus-visible{border-color:#c3dfef;background:#354b61}
-.orbit-preview-frame{container-type:inline-size;width:100%;max-width:620px}
-.orbit-preview-frame.orbit-preview-mobile{width:min(260px,100%)}
+.orbit-preview-frame{container-type:inline-size;width:100%;min-width:0}
 .orbit-exploration-card{--orbit-rgb:157,174,195;position:relative;display:grid;gap:9px;padding:11px 13px;border:1px solid rgba(var(--orbit-rgb),.44);border-radius:8px;background:radial-gradient(ellipse at 0% 0%,rgba(var(--orbit-rgb),.15),transparent 75%),linear-gradient(112deg,#151e28,#111720);box-shadow:0 6px 24px #0005,inset 0 0 20px rgba(var(--orbit-rgb),.035)}
 .orbit-card-content{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0}
 .orbit-cargo-column{display:grid;gap:7px;min-width:0;align-content:start}
@@ -351,4 +350,96 @@
   .orbit-objective-details .orbit-objective-info{gap:5px}
   .orbit-next-objective.orbit-all-unlocked{padding:6px;gap:4px}
   .orbit-all-unlocked small{display:none}
+}
+
+/* Preview the real slot rather than an arbitrary card width. These layout
+   profiles mirror the Director and authenticated home dashboard grids. */
+.orbit-concept-shell{width:min(1488px,100%);grid-template-columns:minmax(0,1fr)}
+.orbit-heading,.orbit-sim-tools{width:100%;max-width:1000px}
+.orbit-preview-scene{width:min(1440px,100%);min-width:0}
+.orbit-preview-scene.orbit-preview-mobile{width:min(390px,100%);margin-inline:auto}
+.orbit-preview-caption{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;font-size:.73rem;color:#acbdcd}
+.orbit-preview-caption b{color:#e8eef5;font-size:.86rem}
+.orbit-preview-viewport{container-type:inline-size;background:#080b10;border:1px solid #48596d65;border-radius:8px;padding:12px 0}
+.orbit-preview-layout{display:grid;min-width:0}
+.orbit-preview-row{display:grid;min-width:0;align-items:stretch}
+.orbit-preview-frame{width:100%;max-width:none;min-width:0;display:grid;align-items:stretch}
+.orbit-preview-frame>.orbit-exploration-card{min-height:var(--orbit-slot-height);border-radius:var(--orbit-slot-radius,12px);padding:var(--orbit-slot-padding,16px 18px);align-items:center}
+.orbit-surface-activities{--orbit-slot-height:199px;--orbit-slot-padding:16px 18px}
+.orbit-surface-activities .orbit-preview-layout{grid-template-columns:minmax(0,1fr) 300px;gap:28px;padding-inline:clamp(48px,4cqw,70px)}
+.orbit-surface-activities .orbit-preview-row{grid-template-columns:minmax(0,1fr) minmax(210px,.34fr);gap:16px}
+.orbit-surface-home{--orbit-slot-height:260px;--orbit-slot-padding:22px}
+.orbit-surface-home .orbit-preview-layout{padding-inline:24px}
+.orbit-surface-home .orbit-preview-row{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px}
+.orbit-preview-neighbor{display:flex;flex-direction:column;justify-content:flex-end;gap:5px;padding:14px;min-width:0;border:1px solid #65798b55;border-radius:var(--orbit-slot-radius,12px);background:linear-gradient(120deg,#1c2633,#10151d);color:#bfccd8}
+.orbit-preview-neighbor b{font-size:.92rem;overflow-wrap:anywhere}
+.orbit-preview-neighbor small{font-size:.65rem;color:#a6b0bd}
+.orbit-preview-fishing{background:linear-gradient(0deg,#090e17d9,#151d2b45),url("https://assets.discordiny.com/banners/pinnacle/fishbg.png") center/cover}
+.orbit-preview-announcements{justify-content:flex-start;background:#121923}
+@container(max-width:1099px){
+  .orbit-surface-activities .orbit-preview-layout{grid-template-columns:minmax(0,1fr);gap:14px}
+  .orbit-preview-announcements{display:none}
+}
+@container(max-width:1000px){
+  .orbit-surface-home .orbit-preview-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container(max-width:900px){
+  .orbit-surface-activities:not(.orbit-preview-mobile) .orbit-preview-row{grid-template-columns:minmax(0,1fr)}
+}
+@container(max-width:800px){
+  .orbit-surface-home .orbit-preview-row{grid-template-columns:minmax(0,1fr)}
+}
+.orbit-surface-activities.orbit-preview-mobile{--orbit-slot-height:148px;--orbit-slot-padding:7px;--orbit-slot-radius:6px}
+.orbit-surface-activities.orbit-preview-mobile .orbit-preview-layout{grid-template-columns:minmax(0,1fr);padding:0 12px 0 38px;gap:0}
+.orbit-surface-activities.orbit-preview-mobile .orbit-preview-row{grid-template-columns:minmax(0,1fr) minmax(75px,.37fr);gap:6px}
+.orbit-preview-mobile .orbit-preview-announcements{display:none}
+.orbit-preview-mobile .orbit-preview-fishing{padding:6px;gap:3px}
+.orbit-preview-mobile .orbit-preview-fishing b{font-size:.8rem}
+.orbit-preview-mobile .orbit-preview-fishing small{font-size:.53rem}
+.orbit-surface-home.orbit-preview-mobile .orbit-preview-layout{padding-inline:16px}
+.orbit-surface-home.orbit-preview-mobile .orbit-preview-row{grid-template-columns:minmax(0,1fr)}
+.orbit-preview-mobile .orbit-preview-showdown{min-height:230px;justify-content:space-between}
+
+/* Cargo breakdowns and expanded objectives are anchored panels, not extra
+   grid rows: opening details must not resize either neighbouring activity. */
+.orbit-cargo-breakdown{position:absolute;z-index:5;inset:auto 8px calc(100% + 5px);box-shadow:0 10px 24px #0009}
+.orbit-concept-shell .orbit-tracker-toggle{display:none}
+@container(max-width:539px){
+  .orbit-preview-frame>.orbit-exploration-card{padding:var(--orbit-slot-padding,8px)}
+  .orbit-destination-upgrade{position:relative;overflow:visible}
+  .orbit-destination-upgrade[data-expanded="true"] .orbit-objective-details{position:absolute;z-index:6;top:calc(100% + 4px);left:0;right:0;border:1px solid #52677b;background:#141e29;border-radius:5px;box-shadow:0 8px 22px #0009}
+  .orbit-preview-frame .orbit-objective-mobile-toggle{min-height:38px}
+}
+.orbit-surface-activities.orbit-preview-mobile .orbit-card-content,
+.orbit-surface-activities.orbit-preview-mobile .orbit-cargo-column{gap:3px}
+.orbit-surface-activities.orbit-preview-mobile .orbit-card-head h2{font-size:.9rem;line-height:1;margin:1px 0}
+.orbit-surface-activities.orbit-preview-mobile .orbit-card-head p{font-size:.59rem}
+.orbit-surface-activities.orbit-preview-mobile .orbit-eyebrow{font-size:.5rem}
+.orbit-surface-activities.orbit-preview-mobile .orbit-timer b{font-size:.83rem}
+.orbit-concept-shell .orbit-surface-activities.orbit-preview-mobile .orbit-stock-tile{min-height:30px;padding:2px 0;gap:0}
+.orbit-surface-activities.orbit-preview-mobile .orbit-stock-tile img{width:min(20px,100%);height:20px}
+.orbit-surface-activities.orbit-preview-mobile .orbit-stock-tile b{font-size:.59rem}
+.orbit-concept-shell .orbit-surface-activities.orbit-preview-mobile .orbit-claim{min-height:25px;padding:3px 6px}
+.orbit-concept-shell .orbit-surface-activities.orbit-preview-mobile .orbit-tracker-toggle{display:inline-flex;align-items:center;gap:3px;padding:3px 5px;min-height:25px;font-size:.68rem}
+.orbit-surface-activities.orbit-preview-mobile .orbit-patrol-boost{display:none}
+.orbit-surface-activities.orbit-preview-mobile .orbit-patrol-boost[data-expanded="true"]{display:flex;position:absolute;z-index:7;inset:auto 6px calc(100% + 5px);padding:8px;background:#141e29;border:1px solid #52677b;border-radius:5px;box-shadow:0 8px 22px #0009}
+.orbit-concept-shell .orbit-surface-activities.orbit-preview-mobile .orbit-objective-mobile-toggle{min-height:32px;padding:3px 5px;gap:2px 3px}
+.orbit-surface-activities.orbit-preview-mobile .orbit-objective-mobile-title>b{font-size:.66rem}
+.orbit-surface-activities.orbit-preview-mobile .orbit-objective-mobile-counts{font-size:.57rem}
+@media(max-width:600px){
+  .orbit-preview-scene.orbit-preview-mobile{width:calc(100% + 24px);max-width:390px;margin-inline:-12px}
+  .orbit-preview-mobile .orbit-preview-caption{padding-inline:12px}
+}
+/* Director desktop: seven small cargo counters in one row keep the new
+   design close to the travel card's intrinsic height, even with objectives. */
+@container(min-width:540px){
+  .orbit-surface-activities .orbit-stock-tiles{grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+  .orbit-concept-shell .orbit-surface-activities .orbit-stock-tile,
+  .orbit-concept-shell .orbit-surface-activities .orbit-stock-tile:nth-child(-n+3){grid-column:auto;display:flex;flex-direction:column;gap:1px;padding:2px 1px}
+  .orbit-surface-activities .orbit-stock-tile img{width:min(22px,100%);height:22px}
+  .orbit-surface-activities .orbit-stock-tile small{display:none}
+  .orbit-surface-activities .orbit-stock-tile b{font-size:.67rem}
+  .orbit-surface-activities .orbit-cargo-column{gap:5px}
+  .orbit-surface-activities .orbit-destination-upgrade{padding:7px;gap:5px}
+  .orbit-surface-activities .orbit-destination-upgrade .orbit-objective-info{gap:4px}
 }
