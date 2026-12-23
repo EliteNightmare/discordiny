@@ -7,14 +7,14 @@ export const CRATE_RARITIES=["uncommon","rare","legendary"] as const;
 export type CrateRarity=typeof CRATE_RARITIES[number];
 export const CRATE_KINDS=["weapon","currency","armor","random"] as const;
 export type CrateKind=typeof CRATE_KINDS[number];
-export type OrbitDestination={name:string;source:string;level:number};
+export type OrbitDestination={name:string;source:string;level:number;minutes:number;tokenCost:number};
 export type OrbitDefinition={id:OrbitId;name:string;destinations:OrbitDestination[];rarityOdds:Record<CrateRarity,number>};
-export type OrbitConceptData={level:number;orbits:OrbitDefinition[];capHours:number;crateSeconds:number;engramHours:number;tokenHours:number;bonusEngramChance:number;weapons:OrbitCatalogWeapon[];patrolCredits?:PatrolCredit[]};
+export type OrbitConceptData={level:number;orbits:OrbitDefinition[];capHours:number;crateSeconds:number;engramHours:number;tokenHours:number;bonusEngramChance:number;weapons:OrbitCatalogWeapon[];patrolCredits?:PatrolCredit[];weaponTokens:number};
 export type CrateCounts=Record<CrateRarity,Record<CrateKind,number>>;
 export type OrbitStock={crates:CrateCounts;engrams:Record<OrbitId,number>;tokens:number};
 export type OrbitPreviewState={
   level:number;completed:string[];elapsedSeconds:number;crateWork:number;
-  engramProgress:Record<OrbitId,number>;seed:number;stock:OrbitStock;patrolApplied:Record<string,number>;
+  engramProgress:Record<OrbitId,number>;seed:number;stock:OrbitStock;patrolApplied:Record<string,number>;simulatedPatrolSeconds:Record<string,number>;weaponTokens:number;
 };
 const safeLevel=(level:number)=>Math.max(0,Math.floor(Number.isFinite(level)?level:0));
 const safeSeconds=(seconds:number)=>Number.isFinite(seconds)?Math.max(0,Math.floor(seconds)):0;
@@ -23,10 +23,13 @@ export function emptyOrbitStock():OrbitStock{
   return {crates:{uncommon:row(),rare:row(),legendary:row()},engrams:{inner:0,central:0,outer:0},tokens:0};
 }
 export function createOrbitPreview(data:OrbitConceptData,level=data.level):OrbitPreviewState{
-  return {level:safeLevel(level),completed:[],elapsedSeconds:0,crateWork:0,engramProgress:{inner:0,central:0,outer:0},seed:123456789,stock:emptyOrbitStock(),patrolApplied:{}};
+  return {level:safeLevel(level),completed:[],elapsedSeconds:0,crateWork:0,engramProgress:{inner:0,central:0,outer:0},seed:123456789,stock:emptyOrbitStock(),patrolApplied:{},simulatedPatrolSeconds:{},weaponTokens:safeSeconds(data.weaponTokens)};
 }
 export function changeOrbitPreviewLevel(state:OrbitPreviewState,level:number):OrbitPreviewState{
   return {...state,level:safeLevel(level)};
+}
+export function changeOrbitPreviewTokens(state:OrbitPreviewState,amount:number):OrbitPreviewState{
+  return {...state,weaponTokens:safeSeconds(amount)};
 }
 // The destination chain is sequential, including within each orbit. Only
 // the first incomplete step can be completed; higher level alone cannot skip it.
@@ -38,9 +41,17 @@ export function orbitUnlocks(data:OrbitConceptData,state:OrbitPreviewState){
       const levelReady=state.level>=destination.level;
       const objectiveComplete=state.completed.includes(destination.source);
       const available=previousComplete&&levelReady;
+      // Objective progress is actual per-destination time, not the rounded
+      // two-minute crate cycles. Locked destinations may already have patrols.
+      const verifiedSeconds=(data.patrolCredits??[]).filter(credit=>credit.destination===destination.source).reduce((sum,credit)=>sum+safeSeconds(credit.seconds),0);
+      const simulatedSeconds=safeSeconds(state.simulatedPatrolSeconds[destination.source]??0);
+      const patrolSeconds=verifiedSeconds+simulatedSeconds;
+      const patrolReady=patrolSeconds>=destination.minutes*60;
+      const tokenReady=state.weaponTokens>=destination.tokenCost;
+      const canUnlock=available&&!objectiveComplete&&patrolReady&&tokenReady;
       const unlocked=available&&objectiveComplete;
       previousComplete=unlocked;
-      return {...destination,levelReady,objectiveComplete,available,unlocked,orbitId:orbit.id};
+      return {...destination,levelReady,objectiveComplete,available,unlocked,verifiedSeconds,simulatedSeconds,patrolSeconds,patrolReady,tokenReady,canUnlock,orbitId:orbit.id};
     });
     const unlocked=destinations.filter(destination=>destination.unlocked);
     return {orbit,destinations,unlocked,accessible};
@@ -49,19 +60,21 @@ export function orbitUnlocks(data:OrbitConceptData,state:OrbitPreviewState){
   const nextObjective=groups.flatMap(group=>group.destinations).find(destination=>!destination.unlocked)??null;
   return {groups,active,orbit:active[active.length-1]?.orbit??null,destinations:active.flatMap(group=>group.unlocked),nextObjective};
 }
-export function toggleOrbitObjective(data:OrbitConceptData,state:OrbitPreviewState,source:string):OrbitPreviewState{
-  const access=orbitUnlocks(data,state);
-  const ordered=access.groups.flatMap(group=>group.destinations);
-  const index=ordered.findIndex(row=>row.source===source);
-  if(index<0)return state;
-  // Resetting an earlier objective in a test also invalidates all later
-  // completions, preventing stale flags from skipping newly gated objectives.
-  if(ordered[index].objectiveComplete){
-    const removed=new Set(ordered.slice(index).map(row=>row.source));
-    return {...state,completed:state.completed.filter(id=>!removed.has(id))};
-  }
-  if(access.nextObjective?.source!==source||!access.nextObjective.available)return state;
-  return {...state,completed:[...state.completed,source]};
+// Owner-only simulator controls can fill the current patrol requirement for
+// testing, without fabricating tracker credits or bonus crates.
+export function simulateOrbitPatrol(data:OrbitConceptData,state:OrbitPreviewState,source:string,seconds:number):OrbitPreviewState{
+  const next=orbitUnlocks(data,state).nextObjective;
+  if(!next||next.source!==source||!next.available||next.objectiveComplete||next.patrolReady)return state;
+  const added=Math.min(safeSeconds(seconds),next.minutes*60-next.patrolSeconds);
+  if(!added)return state;
+  return {...state,simulatedPatrolSeconds:{...state.simulatedPatrolSeconds,[source]:next.simulatedSeconds+added}};
+}
+export function unlockOrbitDestination(data:OrbitConceptData,state:OrbitPreviewState,source:string):OrbitPreviewState{
+  const next=orbitUnlocks(data,state).nextObjective;
+  if(!next||next.source!==source||!next.canUnlock)return state;
+  // Atomic local transition: each upgrade spends exactly once. Subsequent
+  // destinations keep the preceding pools; reset is the only preview rollback.
+  return {...state,completed:[...state.completed,source],weaponTokens:state.weaponTokens-next.tokenCost};
 }
 export function crateTotal(stock:OrbitStock,rarity?:CrateRarity){
   const rarities:readonly CrateRarity[]=rarity?[rarity]:CRATE_RARITIES;
@@ -133,6 +146,6 @@ export function advanceOrbitPreview(data:OrbitConceptData,state:OrbitPreviewStat
   stock.tokens+=Math.floor((state.elapsedSeconds+elapsed)/tokenInterval)-Math.floor(state.elapsedSeconds/tokenInterval);
   return {...state,stock,seed,elapsedSeconds:state.elapsedSeconds+elapsed,crateWork:work%data.crateSeconds,engramProgress};
 }
-export function claimOrbitPreview(state:OrbitPreviewState):OrbitPreviewState{
-  return {...state,elapsedSeconds:0,crateWork:0,engramProgress:{inner:0,central:0,outer:0},stock:emptyOrbitStock()};
+export function claimOrbitPreview(state:OrbitPreviewState,gainedTokens=0):OrbitPreviewState{
+  return {...state,weaponTokens:state.weaponTokens+safeSeconds(gainedTokens),elapsedSeconds:0,crateWork:0,engramProgress:{inner:0,central:0,outer:0},stock:emptyOrbitStock()};
 }

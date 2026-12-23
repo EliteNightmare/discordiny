@@ -256,3 +256,25 @@
 .orbit-patrol-boost small {font-size:11px;color:#a6b9c9;}
 .orbit-patrol-boost button {background:#16222e;color:#e2edf7;border:1px solid #607c90;padding:7px 9px;border-radius:4px;font-size:10px;font-weight:700;cursor:pointer;}
 .orbit-patrol-boost button:disabled {opacity:.4;cursor:default;}
+
+/* Only the next sequential destination is shown, with its playtime and token cost. */
+.orbit-destination-upgrade{align-items:center;gap:12px}
+.orbit-destination-upgrade .orbit-objective-info{flex:1;min-width:0;gap:5px}
+.orbit-objective-info>span{line-height:1.35}
+.orbit-objective-progress{display:flex;align-items:center;gap:6px;min-width:0}
+.orbit-objective-progress>progress{flex:1;min-width:16px}
+.orbit-objective-progress>b{font-variant-numeric:tabular-nums;font-size:.67rem;white-space:nowrap;color:#c5ccd3}
+.orbit-objective-progress>b.met{color:#a5e5bb}
+.orbit-destination-upgrade .orbit-upgrade-action{flex:0 0 auto;align-items:center;justify-items:center;gap:6px}
+.orbit-destination-upgrade .orbit-upgrade-cost{display:flex;align-items:center;gap:4px;color:#e3c88a;white-space:nowrap}
+.orbit-destination-upgrade .orbit-upgrade-cost.met{color:#a5e5bb}
+.orbit-upgrade-cost img{width:24px;height:24px;object-fit:contain}
+.orbit-upgrade-cost>strong{font-variant-numeric:tabular-nums;font-size:.86rem}
+.orbit-upgrade-cost>small{font-size:.64rem;letter-spacing:0;color:#aab9c8}
+.orbit-concept-shell .orbit-destination-upgrade .orbit-upgrade-action button{max-width:none;width:100%;font-weight:750;letter-spacing:.06em}
+@container(max-width:320px){
+  .orbit-destination-upgrade{flex-wrap:wrap;gap:7px}
+  .orbit-destination-upgrade .orbit-objective-info{flex-basis:100%}
+  .orbit-destination-upgrade .orbit-upgrade-action{display:flex;justify-content:space-between;width:100%;gap:8px}
+  .orbit-concept-shell .orbit-destination-upgrade .orbit-upgrade-action button{width:auto;min-width:80px}
+}
