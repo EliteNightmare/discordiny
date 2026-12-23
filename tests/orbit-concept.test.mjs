@@ -571,3 +571,13 @@ test("mobile exploration collapses objectives, preserves accessible progress and
   assert.match(mobile,/\.orbit-objective-details\{display:none\}/);
   assert.match(mobile,/\[data-expanded="true"\] \.orbit-objective-details\{display:grid/);
 });
+
+test("mobile objective toggle spans the card instead of inheriting the unlock action's width limit",()=>{
+  const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
+  const css=read("src/react-app/pages/OrbitConcept.css"),ui=read("src/react-app/pages/OrbitConcept.tsx");
+  assert.doesNotMatch(css,/\.orbit-concept-shell \.orbit-next-objective button\{/);
+  assert.match(css,/\.orbit-concept-shell \.orbit-objective-mobile-toggle\{display:grid;grid-template-columns:minmax\(0,1fr\) 18px;[^}]*min-width:0;max-width:none;width:100%;[^}]*text-align:left/);
+  assert.match(css,/\.orbit-objective-mobile-title>b\{[^}]*overflow-wrap:break-word;word-break:normal/);
+  assert.match(css,/\.orbit-surface-activities\.orbit-preview-mobile \.orbit-card-foot>button\{flex-shrink:0\}/);
+  assert.match(ui,/"Unlock to begin"\}<\/span><button[^>]*className="orbit-tracker-toggle"/);
+});

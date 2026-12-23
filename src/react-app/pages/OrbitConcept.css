@@ -53,7 +53,7 @@
 .orbit-next-objective b{color:#eef5fc;font-size:.86rem;line-height:1.2}
 .orbit-next-objective>div>span{color:#c5ccd3;font-size:.68rem}
 .orbit-next-objective>div>span.met{color:#a5e5bb}
-.orbit-concept-shell .orbit-next-objective button{flex-shrink:0;min-height:29px;max-width:45%;background:#17222d;border-color:#63798a;line-height:1.15;text-align:center;padding:6px 8px}
+.orbit-concept-shell .orbit-next-objective .orbit-upgrade-action button{flex-shrink:0;min-height:29px;background:#17222d;border-color:#63798a;line-height:1.15;text-align:center;padding:6px 8px}
 .orbit-all-unlocked{justify-content:flex-start;border-color:#76ae8b77}
 .orbit-all-unlocked>span{color:#a5e5bb;font-size:1.2rem}
 .orbit-all-unlocked small{letter-spacing:0;font-size:.7rem}
@@ -90,7 +90,7 @@
   .orbit-next-objective{padding:7px;gap:5px}
   .orbit-next-objective b{font-size:.78rem}
   .orbit-next-objective>div>span{font-size:.62rem}
-  .orbit-concept-shell .orbit-next-objective button{font-size:.61rem;padding:5px;max-width:42%}
+  .orbit-concept-shell .orbit-next-objective .orbit-upgrade-action button{font-size:.61rem;padding:5px}
   .orbit-cargo-breakdown>header{flex-wrap:wrap;gap:3px}
   .orbit-cargo-breakdown>header>span{font-size:.6rem}
 }
@@ -336,9 +336,9 @@
   .orbit-concept-shell .orbit-patrol-boost button{padding:3px 6px;min-height:28px}
   .orbit-concept-shell .orbit-patrol-refresh{font-size:.95rem;min-width:28px;padding:2px 4px;line-height:1}
   .orbit-destination-upgrade{padding:0;gap:0;align-content:stretch;overflow:hidden}
-  .orbit-concept-shell .orbit-objective-mobile-toggle{display:grid;grid-template-columns:minmax(0,1fr) 18px;gap:3px 4px;min-height:43px;max-width:none;width:100%;padding:5px 7px;background:transparent;border:0;text-align:left;border-radius:4px;justify-items:stretch}
+  .orbit-concept-shell .orbit-objective-mobile-toggle{display:grid;grid-template-columns:minmax(0,1fr) 18px;gap:3px 4px;min-height:43px;min-width:0;max-width:none;width:100%;padding:5px 7px;background:transparent;border:0;text-align:left;border-radius:4px;justify-items:stretch;line-height:1.2}
   .orbit-objective-mobile-title{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0}
-  .orbit-objective-mobile-title>b{font-size:.74rem;min-width:0;overflow-wrap:anywhere}
+  .orbit-objective-mobile-title>b{font-size:.74rem;min-width:0;overflow-wrap:break-word;word-break:normal}
   .orbit-objective-mobile-title>small{font-size:.6rem;letter-spacing:0;flex-shrink:0}
   .orbit-objective-mobile-counts{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;font-size:.63rem;color:#c5ccd3;font-variant-numeric:tabular-nums}
   .orbit-objective-mobile-counts>span{white-space:nowrap}
@@ -426,6 +426,8 @@
 .orbit-concept-shell .orbit-surface-activities.orbit-preview-mobile .orbit-objective-mobile-toggle{min-height:32px;padding:3px 5px;gap:2px 3px}
 .orbit-surface-activities.orbit-preview-mobile .orbit-objective-mobile-title>b{font-size:.66rem}
 .orbit-surface-activities.orbit-preview-mobile .orbit-objective-mobile-counts{font-size:.57rem}
+.orbit-surface-activities.orbit-preview-mobile .orbit-card-foot>span{min-width:0;line-height:1.15}
+.orbit-surface-activities.orbit-preview-mobile .orbit-card-foot>button{flex-shrink:0}
 @media(max-width:600px){
   .orbit-preview-scene.orbit-preview-mobile{width:calc(100% + 24px);max-width:390px;margin-inline:-12px}
   .orbit-preview-mobile .orbit-preview-caption{padding-inline:12px}
