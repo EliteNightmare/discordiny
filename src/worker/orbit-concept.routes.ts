@@ -3,6 +3,7 @@ import {EXPLORATION_TOKEN_INTERVAL_SECONDS} from "../shared/exploration-rewards.
 import {VAULT_CATEGORIES} from "../shared/vault-categories.ts";
 import type {OrbitConceptData,OrbitDefinition,OrbitId,CrateRarity} from "../shared/orbit-concept.ts";
 import type {OrbitCatalogWeapon} from "../shared/orbit-crate-rewards.ts";
+import {readPatrolCredits} from "./game/patrol-credit-summary.ts";
 import {calculateLevel} from "./game/level.ts";
 
 const destinationCatalog=VAULT_CATEGORIES.find(category=>category.slug==="destinations")?.activities??[];
@@ -30,12 +31,19 @@ export function registerOrbitConceptRoutes(app:Hono<{Bindings:Env}>,ownerUser:(r
     const user=ownerUser(c.req.raw);
     if(user===null)return c.json({error:"Owner access required"},403);
     const sources=ORBITS.flatMap(orbit=>orbit.destinations.map(destination=>destination.source));
-    const [profile,catalog]=await Promise.all([
+    const [profile,catalog,patrolCredits]=await Promise.all([
       c.env.DB.prepare("SELECT exp FROM player_profiles WHERE user_id=? LIMIT 1").bind(user).first<{exp:number}>(),
       c.env.DB.prepare("SELECT w.name,lower(trim(w.source)) AS source,w.rarity,CASE WHEN p.weapon_name IS NULL THEN 0 ELSE 1 END AS owned FROM weapons w LEFT JOIN player_weapons p ON p.weapon_name=w.name AND p.user_id=? WHERE lower(trim(w.source)) IN ("+sources.map(()=>"?").join(",")+") ORDER BY w.source,w.name").bind(user,...sources).all<Omit<OrbitCatalogWeapon,"owned">&{owned:number}>(),
+      readPatrolCredits(c.env.DB,user),
     ]);
     const weapons=(catalog.results??[]).map(weapon=>({...weapon,owned:!!weapon.owned}));
-    return c.json({level:calculateLevel(Number(profile?.exp)||0),orbits:ORBITS,capHours:24,crateSeconds:120,engramHours:8,tokenHours:EXPLORATION_TOKEN_INTERVAL_SECONDS/3600,bonusEngramChance:0.0005,weapons} satisfies OrbitConceptData);
+    return c.json({level:calculateLevel(Number(profile?.exp)||0),orbits:ORBITS,capHours:24,crateSeconds:120,engramHours:8,tokenHours:EXPLORATION_TOKEN_INTERVAL_SECONDS/3600,bonusEngramChance:0.0005,weapons,patrolCredits} satisfies OrbitConceptData);
+  });
+  app.get("/api/dev/orbit-concept/patrol-credits",async c=>{
+    c.header("Cache-Control",privateHeaders["Cache-Control"]);c.header("Vary","Cookie");
+    if(c.env.DISCORDINY_ENV!=="beta")return c.json({error:"Unavailable"},404);
+    const user=ownerUser(c.req.raw);if(user===null)return c.json({error:"Owner access required"},403);
+    return c.json(await readPatrolCredits(c.env.DB,user));
   });
   const page=async(c:Context<{Bindings:Env}>)=>{
     const status=c.env.DISCORDINY_ENV!=="beta"?404:ownerUser(c.req.raw)===null?403:200;

@@ -6,7 +6,7 @@ import {getMaterialIcon,getUiIcon} from "../lib/uiIcons";
 import {EXPLORATION_CRATE_NAMES as names,getExplorationCrateIcon,getExplorationEngramIcon,getExplorationOpeningVisual} from "../lib/explorationIcons";
 import {findWeaponIcon,getWeaponImage,fallbackWeaponIconOnError} from "../lib/weaponIcons";
 import {getDestinationBanner} from "../lib/destinationBanners";
-import {advanceOrbitPreview,changeOrbitPreviewLevel,claimOrbitPreview,crateTotal,createOrbitPreview,orbitUnlocks,stockTotal,toggleOrbitObjective,CRATE_KINDS,CRATE_RARITIES,ORBIT_IDS,type CrateKind,type CrateRarity,type OrbitConceptData,type OrbitId,type OrbitStock,type OrbitPreviewState} from "../../shared/orbit-concept";
+import {availablePatrolBoost,applyPatrolBoost,advanceOrbitPreview,changeOrbitPreviewLevel,claimOrbitPreview,crateTotal,createOrbitPreview,orbitUnlocks,stockTotal,toggleOrbitObjective,CRATE_KINDS,CRATE_RARITIES,ORBIT_IDS,type CrateKind,type CrateRarity,type OrbitConceptData,type OrbitId,type OrbitStock,type OrbitPreviewState} from "../../shared/orbit-concept";
 import {ENGRAM_WEAPON_CHANCE,expectedCrateContents,simulateOrbitClaim,type OrbitClaimResult,type OrbitWeaponDrop} from "../../shared/orbit-crate-rewards";
 import "./OrbitConcept.css";
 
@@ -141,8 +141,11 @@ function SimulatedClaimPopups({receipt}:{receipt:OrbitClaimResult}){
     {rail}
   </dialog>,document.body);
 }
-function ExplorationCard({data,state,onClaim,onComplete,receipt,onCloseReceipt,opening,onFinishOpening}:{data:OrbitConceptData;state:OrbitPreviewState;onClaim:()=>void;onComplete:(source:string)=>void;receipt:OrbitClaimResult|null;onCloseReceipt:()=>void;opening:boolean;onFinishOpening:()=>void}){
+function ExplorationCard({data,state,onClaim,onComplete,onBoost,onRefreshCredits,receipt,onCloseReceipt,opening,onFinishOpening}:{data:OrbitConceptData;state:OrbitPreviewState;onClaim:()=>void;onComplete:(source:string)=>void;onBoost:()=>void;onRefreshCredits:()=>Promise<void>;receipt:OrbitClaimResult|null;onCloseReceipt:()=>void;opening:boolean;onFinishOpening:()=>void}){
   const access=orbitUnlocks(data,state),n=access.destinations.length,capped=state.elapsedSeconds>=data.capHours*3600;
+  const boost=availablePatrolBoost(data,state),cycles=boost.reduce((sum,c)=>sum+c.available,0);
+  const locked=(data.patrolCredits??[]).reduce((sum,c)=>sum+Math.max(0,c.cycles-(state.patrolApplied[c.destination]??0)),0)-cycles;
+  const [refreshing,setRefreshing]=useState(false),[refreshError,setRefreshError]=useState(false);
   const openingUrl=stockTotal(state.stock)>0?getExplorationOpeningVisual(state.stock).url:null;
   useEffect(()=>{
     if(!openingUrl)return;
@@ -162,12 +165,13 @@ function ExplorationCard({data,state,onClaim,onComplete,receipt,onCloseReceipt,o
     {(!receipt||showCrates)&&<><StockTiles stock={stock} data={data} state={state} detail={detail} receipt={!!receipt} onDetail={value=>setDetail(current=>current===value?null:value)}/>
     {detail&&<CargoBreakdown data={data} state={state} stock={stock} detail={detail} receipt={!!receipt} onClose={()=>setDetail(null)}/>}</>}
     <div className="orbit-card-foot"><span>{capped?<strong className="orbit-cargo-full">Ship Cargo FULL</strong>:n?"Next crate in "+time((data.crateSeconds-state.crateWork)/n):"Unlock a destination to begin"}</span><button type="button" className="orbit-claim" disabled={!stockTotal(state.stock)} onClick={()=>{onClaim();setDetail(null);setShowCrates(false);setCompare(false);}}>CLAIM</button></div>
+    <div className="orbit-patrol-boost"><div title={boost.map(c=>c.destination+": "+c.available+" cycles").join("\n")}><strong>Patrol bonus</strong><small>{format(cycles)} cycles ready{locked>0?" · "+format(locked)+" locked":""}</small>{refreshError&&<small role="alert">Unable to refresh credits</small>}</div><button type="button" disabled={refreshing} onClick={async()=>{setRefreshing(true);setRefreshError(false);try{await onRefreshCredits();}catch{setRefreshError(true);}finally{setRefreshing(false);}}}>{refreshing?"Refreshing…":"Refresh"}</button><button type="button" disabled={!cycles||capped} onClick={()=>{onBoost();setDetail(null);setShowCrates(false);setCompare(false);}}>ADD TO CARGO</button></div>
     <NextObjective data={data} state={state} onComplete={onComplete}/>
     </>}
   </section>;
 }
 
-function Simulator({data}:{data:OrbitConceptData}){
+function Simulator({data,onRefreshCredits}:{data:OrbitConceptData;onRefreshCredits:()=>Promise<void>}){
   const [state,setState]=useState(()=>createOrbitPreview(data));
   const [receipt,setReceipt]=useState<OrbitClaimResult|null>(null);
   const [opening,setOpening]=useState(false);
@@ -207,7 +211,7 @@ function Simulator({data}:{data:OrbitConceptData}){
       <div className="orbit-tool-group"><span>Simulated weapon ownership ({owned.length}/{data.weapons.length})</span><div>{(["actual","empty","complete"] as const).map(mode=><button type="button" key={mode} aria-pressed={ownershipMode===mode} onClick={()=>changeOwnership(mode)}>{mode==="actual"?"My collection":mode==="empty"?"Empty":"Complete"}</button>)}</div></div>
       <div className="orbit-tool-group"><span>Card size</span><div><button type="button" aria-pressed={!mobile} onClick={()=>setMobile(false)}>Desktop</button><button type="button" aria-pressed={mobile} onClick={()=>setMobile(true)}>Mobile</button></div></div>
     </fieldset>
-    <div className={"orbit-preview-frame"+(mobile?" orbit-preview-mobile":"")}><ExplorationCard key={resetKey} data={data} state={state} onClaim={claim} onComplete={source=>setState(current=>toggleOrbitObjective(data,current,source))} receipt={receipt} onCloseReceipt={()=>setReceipt(null)} opening={opening} onFinishOpening={finishOpening}/></div>
+    <div className={"orbit-preview-frame"+(mobile?" orbit-preview-mobile":"")}><ExplorationCard key={resetKey} data={data} state={state} onClaim={claim} onBoost={()=>{if(!openingLock.current){setReceipt(null);setState(current=>applyPatrolBoost(data,current));}}} onRefreshCredits={onRefreshCredits} onComplete={source=>setState(current=>toggleOrbitObjective(data,current,source))} receipt={receipt} onCloseReceipt={()=>setReceipt(null)} opening={opening} onFinishOpening={finishOpening}/></div>
     {popups&&<SimulatedClaimPopups key={popups.id} receipt={popups.receipt}/>}
   </>;
 }
@@ -224,5 +228,6 @@ export default function OrbitConcept(){
     }).catch(error=>{if(!controller.signal.aborted)setMessage(error instanceof Error?error.message:"The preview is unavailable.");});
     return()=>controller.abort();
   },[]);
-  return <div className="orbit-concept-page"><TopBar/><main className="orbit-concept-shell">{data?<Simulator data={data}/>:<div className="orbit-concept-access"><p role="status">{message}</p><a href="/activities">Return to Director</a></div>}</main></div>;
+  async function refreshCredits(){const response=await fetch("/api/dev/orbit-concept/patrol-credits",{cache:"no-store",credentials:"include"});if(!response.ok)throw Error("Unable to refresh");const patrolCredits=await response.json();setData(current=>current?{...current,patrolCredits}:current);}
+  return <div className="orbit-concept-page"><TopBar/><main className="orbit-concept-shell">{data?<Simulator data={data} onRefreshCredits={refreshCredits}/>:<div className="orbit-concept-access"><p role="status">{message}</p><a href="/activities">Return to Director</a></div>}</main></div>;
 }

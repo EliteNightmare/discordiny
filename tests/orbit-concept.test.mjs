@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {Hono} from "hono";
 import {readFileSync} from "node:fs";
 import {registerOrbitConceptRoutes} from "../src/worker/orbit-concept.routes.ts";
-import {emptyOrbitStock,createOrbitPreview,changeOrbitPreviewLevel,advanceOrbitPreview,orbitUnlocks,toggleOrbitObjective,claimOrbitPreview,crateTotal,stockTotal} from "../src/shared/orbit-concept.ts";
+import {patrolCycles} from "../src/shared/patrol-exploration.ts";
+import {availablePatrolBoost,applyPatrolBoost,emptyOrbitStock,createOrbitPreview,changeOrbitPreviewLevel,advanceOrbitPreview,orbitUnlocks,toggleOrbitObjective,claimOrbitPreview,crateTotal,stockTotal} from "../src/shared/orbit-concept.ts";
 import {ENGRAM_WEAPON_CHANCE,simulateOrbitClaim,originalOrbitClaim,expectedCrateContents} from "../src/shared/orbit-crate-rewards.ts";
 import {getExplorationCrateIcon,getExplorationEngramIcon,getExplorationOpeningVisual} from "../src/react-app/lib/explorationIcons.ts";
 import {EXPLORATION_DESTINATIONS,EXPLORATION_TOKEN_INTERVAL_SECONDS,activeExplorationDestination,isExplorationDestination} from "../src/shared/exploration-rewards.ts";
@@ -37,6 +38,7 @@ function fixture(){
         {name:"Outer Test",source:"neomuna",rarity:"legendary",owned:0},
       ]};}};
     }
+    if(sql.startsWith("SELECT destination,seconds,cycles,reports FROM d2_patrol_credit_totals"))return {bind(user){assert.equal(user,63);return this;},async all(){return {results:[]};}};
     assert.equal(sql,"SELECT exp FROM player_profiles WHERE user_id=? LIMIT 1");
     return {bind(user){assert.equal(user,63);return this;},async first(){reads++;return {exp:totalXpForLevel(147)};}};
   }};
@@ -48,7 +50,7 @@ function fixture(){
 
 test("orbit prototype route and data are owner-only, Beta-only and never cached",async()=>{
   const {request,counts}=fixture();
-  for(const path of ["/activities/orbits","/activities/orbits/","/api/dev/orbit-concept"]){
+  for(const path of ["/activities/orbits","/activities/orbits/","/api/dev/orbit-concept","/api/dev/orbit-concept/patrol-credits"]){
     for(const role of ["member","unauthenticated","beta-user-id-1"]){
       assert.equal((await request(path,role)).status,403);
     }
@@ -389,4 +391,29 @@ test("every complete four-hour interval grants one guaranteed token, up to six p
   const next=claimOrbitPreview(state);
   assert.equal(advanceOrbitPreview(data,next,14399).stock.tokens,0);
   assert.equal(advanceOrbitPreview(data,next,14400).stock.tokens,1);
+});
+
+test("patrol boosts round each verified report down, respect unlocks, and never advance passive timers",async()=>{
+  const {request}=fixture();const data=await (await request("/api/dev/orbit-concept")).json();
+  assert.equal((await request("/api/dev/orbit-concept/patrol-credits")).status,200);
+  assert.deepEqual([0,119,120,419].map(patrolCycles),[0,0,1,3]);
+  data.patrolCredits=[{destination:"cosmodrome",cycles:3,seconds:419,reports:1},{destination:"neomuna",cycles:2,seconds:240,reports:1}];
+  let state=createOrbitPreview(data,100);
+  assert.equal(applyPatrolBoost(data,state),state);
+  state=toggleOrbitObjective(data,state,"cosmodrome");
+  assert.equal(availablePatrolBoost(data,state)[0].available,3);
+  state=applyPatrolBoost(data,state);
+  assert.equal(crateTotal(state.stock),3);
+  assert.equal(state.elapsedSeconds,0);assert.equal(state.stock.tokens,0);
+  assert.deepEqual(state.engramProgress,{inner:0,central:0,outer:0});
+  assert.equal(applyPatrolBoost(data,state),state);
+  state=claimOrbitPreview(state);assert.equal(state.patrolApplied.cosmodrome,3);
+  state=completeAvailableObjectives(data,state);
+  const capped={...state,elapsedSeconds:86400};
+  assert.equal(applyPatrolBoost(data,capped),capped);
+  state=applyPatrolBoost(data,state);
+  assert.equal(state.patrolApplied.neomuna,2);
+  assert.equal(Object.values(state.stock.crates.uncommon).reduce((a,b)=>a+b,0),2);
+  assert.equal(Object.values(state.stock.crates.rare).reduce((a,b)=>a+b,0),2);
+  assert.equal(state.elapsedSeconds,0);
 });

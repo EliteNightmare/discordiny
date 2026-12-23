@@ -20,6 +20,7 @@ declare global {
 import { Hono, type MiddlewareHandler } from "hono";
 import { registerOrbitConceptRoutes } from "./orbit-concept.routes";
 import { registerTrackerRoutes, registerTrackerOwnerRoutes, registerTrackerLootRoutes } from "./tracker.routes";
+import {processPatrolCredits} from "./game/patrol-credits";
 import { processTrackerPayouts } from "./game/tracker-payouts";
 import { ensureTrackerTables, readTrackerContact } from "./game/external-tracker";
 import { globalChecklistTables, readGlobalDetections, findGlobalDetection, commitGlobalScan, readGlobalVariants, pgcrDifficulty, type GlobalDetection } from "./bungie-detections";
@@ -10384,6 +10385,7 @@ export default {
  fetch: app.fetch,
  async scheduled(_controller: ScheduledController,env:Env,ctx:ExecutionContext){
  ctx.waitUntil(scanGlobalPgcr(env));
+ if(env.DISCORDINY_ENV==="beta"&&env.BUNGIE_API_KEY)ctx.waitUntil(processPatrolCredits(env,undefined,2).catch(()=>console.warn("Patrol credit verification deferred")));
  // Continue paying already collected reports even when the evidence collector
  // is offline. Keep the existing global scanner and its cadence unchanged.
  if(env.DISCORDINY_ENV==="beta"&&env.BUNGIE_API_KEY)ctx.waitUntil(

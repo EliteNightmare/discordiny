@@ -1,3 +1,4 @@
+import type {PatrolCredit} from "./patrol-exploration.ts";
 import type {OrbitCatalogWeapon} from "./orbit-crate-rewards.ts";
 // Private design simulator. No gameplay mutations, live timers, or database writes.
 export const ORBIT_IDS=["inner","central","outer"] as const;
@@ -8,12 +9,12 @@ export const CRATE_KINDS=["weapon","currency","armor","random"] as const;
 export type CrateKind=typeof CRATE_KINDS[number];
 export type OrbitDestination={name:string;source:string;level:number};
 export type OrbitDefinition={id:OrbitId;name:string;destinations:OrbitDestination[];rarityOdds:Record<CrateRarity,number>};
-export type OrbitConceptData={level:number;orbits:OrbitDefinition[];capHours:number;crateSeconds:number;engramHours:number;tokenHours:number;bonusEngramChance:number;weapons:OrbitCatalogWeapon[]};
+export type OrbitConceptData={level:number;orbits:OrbitDefinition[];capHours:number;crateSeconds:number;engramHours:number;tokenHours:number;bonusEngramChance:number;weapons:OrbitCatalogWeapon[];patrolCredits?:PatrolCredit[]};
 export type CrateCounts=Record<CrateRarity,Record<CrateKind,number>>;
 export type OrbitStock={crates:CrateCounts;engrams:Record<OrbitId,number>;tokens:number};
 export type OrbitPreviewState={
   level:number;completed:string[];elapsedSeconds:number;crateWork:number;
-  engramProgress:Record<OrbitId,number>;seed:number;stock:OrbitStock;
+  engramProgress:Record<OrbitId,number>;seed:number;stock:OrbitStock;patrolApplied:Record<string,number>;
 };
 const safeLevel=(level:number)=>Math.max(0,Math.floor(Number.isFinite(level)?level:0));
 const safeSeconds=(seconds:number)=>Number.isFinite(seconds)?Math.max(0,Math.floor(seconds)):0;
@@ -22,7 +23,7 @@ export function emptyOrbitStock():OrbitStock{
   return {crates:{uncommon:row(),rare:row(),legendary:row()},engrams:{inner:0,central:0,outer:0},tokens:0};
 }
 export function createOrbitPreview(data:OrbitConceptData,level=data.level):OrbitPreviewState{
-  return {level:safeLevel(level),completed:[],elapsedSeconds:0,crateWork:0,engramProgress:{inner:0,central:0,outer:0},seed:123456789,stock:emptyOrbitStock()};
+  return {level:safeLevel(level),completed:[],elapsedSeconds:0,crateWork:0,engramProgress:{inner:0,central:0,outer:0},seed:123456789,stock:emptyOrbitStock(),patrolApplied:{}};
 }
 export function changeOrbitPreviewLevel(state:OrbitPreviewState,level:number):OrbitPreviewState{
   return {...state,level:safeLevel(level)};
@@ -72,18 +73,10 @@ export function stockTotal(stock:OrbitStock){
 function copyStock(stock:OrbitStock):OrbitStock{
   return {crates:{uncommon:{...stock.crates.uncommon},rare:{...stock.crates.rare},legendary:{...stock.crates.legendary}},engrams:{...stock.engrams},tokens:stock.tokens};
 }
-export function advanceOrbitPreview(data:OrbitConceptData,state:OrbitPreviewState,seconds:number):OrbitPreviewState{
-  const access=orbitUnlocks(data,state),count=access.destinations.length;
-  const elapsed=Math.min(safeSeconds(seconds),Math.max(0,data.capHours*3600-state.elapsedSeconds));
-  if(!access.orbit||!count||!elapsed)return state;
-  const stock=copyStock(state.stock),engramProgress={...state.engramProgress};
-  let seed=state.seed;
+function rollOrbitCycles(data:OrbitConceptData,access:ReturnType<typeof orbitUnlocks>,stock:OrbitStock,initialSeed:number,rolls:number){
+  let seed=initialSeed;
   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
-  // Every unlocked destination contributes two minutes of work per drop cycle.
-  // Aggregate work smooths the simultaneous drops and never re-rolls when upgrading.
-  const work=state.crateWork+elapsed*count;
-  const rolls=Math.floor(work/data.crateSeconds);
-  const odds=access.orbit.rarityOdds;
+  const odds=access.orbit!.rarityOdds;
   for(let i=0;i<rolls;i++){
     // Independent rarity rolls: higher tiers add crates rather than replacing
     // the guaranteed lower rarities. Each awarded crate rolls its own type.
@@ -96,6 +89,40 @@ export function advanceOrbitPreview(data:OrbitConceptData,state:OrbitPreviewStat
     // Rare bonus engrams are independent of the guaranteed timer.
     for(const group of access.active)if(random()<data.bonusEngramChance)stock.engrams[group.orbit.id]++;
   }
+  return seed;
+}
+// Exactly one cycle per credited 2-minute block, not multiplied by unlocked
+// destinations. A locked destination's credits remain available for later.
+export function availablePatrolBoost(data:OrbitConceptData,state:OrbitPreviewState){
+  const access=orbitUnlocks(data,state),unlocked=new Set(access.destinations.map(d=>d.source));
+  return (data.patrolCredits??[]).filter(c=>unlocked.has(c.destination)).map(c=>({...c,available:Math.max(0,c.cycles-(state.patrolApplied[c.destination]??0))})).filter(c=>c.available>0);
+}
+export function applyPatrolBoost(data:OrbitConceptData,state:OrbitPreviewState){
+  const access=orbitUnlocks(data,state);
+  if(!access.orbit||state.elapsedSeconds>=data.capHours*3600)return state;
+  const available=availablePatrolBoost(data,state);
+  if(!available.length)return state;
+  const stock=copyStock(state.stock),patrolApplied={...state.patrolApplied};
+  // Keep the preview responsive even for very large historical backfills.
+  // Excess credits remain importable; no playtime is discarded.
+  let remaining=720,rolls=0;
+  for(const entry of available){
+    const used=Math.min(remaining,entry.available);
+    patrolApplied[entry.destination]=(patrolApplied[entry.destination]??0)+used;
+    remaining-=used;rolls+=used;
+    if(!remaining)break;
+  }
+  return {...state,stock,patrolApplied,seed:rollOrbitCycles(data,access,stock,state.seed,rolls)};
+}
+export function advanceOrbitPreview(data:OrbitConceptData,state:OrbitPreviewState,seconds:number):OrbitPreviewState{
+  const access=orbitUnlocks(data,state),count=access.destinations.length;
+  const elapsed=Math.min(safeSeconds(seconds),Math.max(0,data.capHours*3600-state.elapsedSeconds));
+  if(!access.orbit||!count||!elapsed)return state;
+  const stock=copyStock(state.stock),engramProgress={...state.engramProgress};
+  // Every unlocked destination contributes two minutes of work per passive cycle.
+  const work=state.crateWork+elapsed*count;
+  const rolls=Math.floor(work/data.crateSeconds);
+  const seed=rollOrbitCycles(data,access,stock,state.seed,rolls);
   const engramInterval=data.engramHours*3600;
   for(const group of access.active){
     const id=group.orbit.id,total=engramProgress[id]+elapsed;

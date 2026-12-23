@@ -216,6 +216,11 @@ async function bungie(env:PayoutEnv,path:string,pgcr=false){
     throw new PayoutFailure(prefix+":redirect");
   }finally{clearTimeout(timeout);}
 }
+// Only a validated numeric instance ID may be requested through this helper.
+export async function fetchTrackerPgcr(env:PayoutEnv,instance:string){
+  if(!/^[1-9]\d{0,19}$/.test(instance))throw new PayoutFailure("bungie_pgcr:invalid_instance");
+  return bungie(env,"Destiny2/Stats/PostGameCarnageReport/"+instance+"/",true);
+}
 // Never trust the machine token or locally submitted fields as proof of
 // entitlement. The Worker independently reads Bungie's actual PGCR.
 export async function verifyPayoutEvidence(env:PayoutEnv,r:Report,verifyManifestName=false){

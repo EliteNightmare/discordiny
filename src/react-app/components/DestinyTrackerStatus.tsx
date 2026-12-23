@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import {PATROL_MODE} from "../../shared/patrol-exploration.ts";
 import { DESTINY_LINK_LABELS } from "../../shared/destiny-link-categories.ts";
 
 type RulePreview={
@@ -36,10 +37,11 @@ function RewardPreview({rule}:{rule:Pick<RulePreview,"rule_name"|"difficulty"|"c
 export type TrackerActivitySeed={name:string;reference_hash:string;director_hash:string;mode:number;tier:number|null;difficulty:string|null};
 type AssignAction=(report:Evidence,ruleId:string)=>Promise<void>;
 type PreviewLinkAction=(report:Evidence,ruleId:string,action:"link"|"unlink")=>Promise<void>;
-function EvidenceRow({r,onReviewRule,previewRules,previewLinksEnabled,signatureAssignmentEnabled,busy,onPreviewLink,onAssign,onConfigureActivity}:{r:Evidence;onReviewRule:(name:string)=>void;previewRules:ConfiguredRule[];previewLinksEnabled:boolean;signatureAssignmentEnabled:boolean;busy:boolean;onPreviewLink:PreviewLinkAction;onAssign:AssignAction;onConfigureActivity:(seed:TrackerActivitySeed)=>void}){
+function EvidenceRow({r,onReviewRule,previewRules,previewLinksEnabled,signatureAssignmentEnabled,busy,onPreviewLink,onAssign,onConfigureActivity,onLinkPatrol}:{r:Evidence;onReviewRule:(name:string)=>void;previewRules:ConfiguredRule[];previewLinksEnabled:boolean;signatureAssignmentEnabled:boolean;busy:boolean;onPreviewLink:PreviewLinkAction;onAssign:AssignAction;onConfigureActivity:(seed:TrackerActivitySeed)=>void;onLinkPatrol:(instance:string)=>void}){
   const [assignment,setAssignment]=useState("");
   const [chosenRule,setChosenRule]=useState("");
   const [ruleSearch,setRuleSearch]=useState("");
+  if(r.mode===PATROL_MODE)return <article className="destiny-tracker-evidence"><div className="destiny-link-row"><div><strong>{r.activity_name||"Patrol"}</strong><small>{timestamp(r.period)} · {r.completed?"Completed":"Incomplete"} · {r.membership} · <a href={"https://www.bungie.net/en/PGCR/"+r.instance} target="_blank" rel="noreferrer">View PGCR</a></small></div><button type="button" onClick={()=>onLinkPatrol(r.instance)}>Link patrol destination</button></div></article>;
   const canLink=previewLinksEnabled&&!r.detected_difficulty&&!r.automatic_preview&&r.match_status!=="customize_unknown"&&r.match_status!=="default_ambiguous"&&r.tier===null&&[r.reference_hash,r.director_hash].some(h=>/^[1-9]\d*$/.test(h));
   const manual=r.manual_preview,automatic=r.automatic_preview,detected=r.detected_difficulty,ignored=r.ignored_manual_preview;
   const found=previewRules.filter(rule=>[rule.rule_name,rule.difficulty,rule.target_name??"",categories[rule.category]??rule.category].join(" ").toLowerCase().includes(ruleSearch.trim().toLowerCase()));
@@ -131,7 +133,7 @@ function EvidenceRow({r,onReviewRule,previewRules,previewLinksEnabled,signatureA
     <details className="destiny-advanced"><summary>PGCR signature</summary><small>Reference {r.reference_hash||"—"} · Director {r.director_hash||"—"} · Mode {r.mode} · {detected&&<>Difficulty: {detected} · </>}Tier {r.tier??"unknown"}</small></details>
   </article>;
 }
-export default function DestinyTrackerStatus({onReviewRule,onConfigureActivity,onRulesChanged}:{onReviewRule:(name:string)=>void;onConfigureActivity:(seed:TrackerActivitySeed)=>void;onRulesChanged:()=>Promise<void>}){
+export default function DestinyTrackerStatus({onReviewRule,onConfigureActivity,onRulesChanged,onLinkPatrol}:{onReviewRule:(name:string)=>void;onConfigureActivity:(seed:TrackerActivitySeed)=>void;onRulesChanged:()=>Promise<void>;onLinkPatrol:(instance:string)=>void}){
   const [data,setData]=useState<Status|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   const [query,setQuery]=useState(""),[selected,setSelected]=useState("");
   const refresh=useCallback(async(instance:string,signal?:AbortSignal)=>{
@@ -191,7 +193,7 @@ export default function DestinyTrackerStatus({onReviewRule,onConfigureActivity,o
         {selected&&<button type="button" disabled={busy} onClick={()=>{setQuery("");void refresh("");}}>Recent reports</button>}
       </form>
       {!data.recent.length&&<p>{selected?"No stored evidence for this PGCR yet.":"No evidence received yet."}</p>}
-      {data.recent.map(r=><EvidenceRow key={r.membership+":"+r.instance} r={r} onReviewRule={onReviewRule} previewRules={data.previewRules??[]} previewLinksEnabled={data.previewLinksEnabled===true} busy={busy} onPreviewLink={savePreviewLink} signatureAssignmentEnabled={data.signatureAssignmentEnabled===true} onAssign={assignSignature} onConfigureActivity={onConfigureActivity}/>)}
+      {data.recent.map(r=><EvidenceRow key={r.membership+":"+r.instance} r={r} onReviewRule={onReviewRule} previewRules={data.previewRules??[]} previewLinksEnabled={data.previewLinksEnabled===true} busy={busy} onPreviewLink={savePreviewLink} signatureAssignmentEnabled={data.signatureAssignmentEnabled===true} onAssign={assignSignature} onConfigureActivity={onConfigureActivity} onLinkPatrol={onLinkPatrol}/>)}
     </>}
   </section>;
 }

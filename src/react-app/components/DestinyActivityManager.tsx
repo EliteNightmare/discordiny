@@ -5,6 +5,7 @@ import BungieApi, { bungieSignatureKey, type BungieGroupChoice, type BungieSigna
 import { difficultyOptions } from "../lib/destinyDifficulty";
 import "./DestinyActivityManager.css";
 import DestinyTrackerStatus, {type TrackerActivitySeed} from "./DestinyTrackerStatus";
+import PatrolDestinationManager from "./PatrolDestinationManager";
 import DestinyPayoutManager from "./DestinyPayoutManager";
 import DestinyRewardLedger from "./DestinyRewardLedger";
 
@@ -34,7 +35,8 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null),editor=useRef<HTMLElement>(null);
  const [config,setConfig]=useState<Config|null>(null);
  const [error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false);
- const [tab,setTab]=useState<"browse"|"saved"|"legacy"|"tracker"|"simulation"|"payouts">("browse");
+ const [tab,setTab]=useState<"browse"|"saved"|"legacy"|"tracker"|"simulation"|"payouts"|"patrol">("browse");
+ const [patrolInstance,setPatrolInstance]=useState("");
  const [savedCategory,setSavedCategory]=useState<Category|"all">("all");
  const [draft,setDraft]=useState<ActivityDraft|null>(null),[search,setSearch]=useState(""),[legacyHash,setLegacyHash]=useState<string|undefined>(),[legacySeed,setLegacySeed]=useState<Legacy|null>(null);
  useEffect(()=>{
@@ -149,12 +151,13 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  <button type="button" aria-pressed={tab==="browse"} onClick={()=>chooseTab("browse")} disabled={busy}>Activity groups</button>
  <button type="button" aria-pressed={tab==="saved"} onClick={()=>chooseTab("saved")} disabled={busy}>Saved activities ({savedGroups.length})</button>
  <button type="button" aria-pressed={tab==="legacy"} onClick={()=>chooseTab("legacy")} disabled={busy}>Legacy review ({config.legacyMappings.length})</button>
+ <button type="button" aria-pressed={tab==="patrol"} onClick={()=>{setPatrolInstance("");chooseTab("patrol");}} disabled={busy}>Patrol destinations</button>
  <button type="button" aria-pressed={tab==="tracker"} onClick={()=>chooseTab("tracker")} disabled={busy}>Python tracker</button>
  <button type="button" aria-pressed={tab==="simulation"} onClick={()=>chooseTab("simulation")} disabled={busy}>Reward simulation</button>
  <button type="button" aria-pressed={tab==="payouts"} onClick={()=>chooseTab("payouts")} disabled={busy}>Beta payouts</button>
  </nav>
- {tab==="tracker"?<DestinyTrackerStatus onReviewRule={name=>{chooseTab("saved");setSavedCategory("all");setSearch(name);}} onConfigureActivity={configureFromTracker} onRulesChanged={refreshTrackerRules}/>:tab==="simulation"?<DestinyRewardLedger/>:tab==="payouts"?<DestinyPayoutManager/>:<p className="destiny-link-muted">Choose an activity once, then set the rewards for its individual difficulties. Exploration is deferred.</p>}
- {draft&&tab!=="tracker"&&tab!=="simulation"&&tab!=="payouts"&&<section ref={editor} className="destiny-link-editor" aria-label="Configure activity and difficulty rewards">
+ {tab==="tracker"?<DestinyTrackerStatus onReviewRule={name=>{chooseTab("saved");setSavedCategory("all");setSearch(name);}} onConfigureActivity={configureFromTracker} onRulesChanged={refreshTrackerRules} onLinkPatrol={instance=>{setPatrolInstance(instance);chooseTab("patrol");}}/>:tab==="patrol"?<PatrolDestinationManager initialInstance={patrolInstance}/>:tab==="simulation"?<DestinyRewardLedger/>:tab==="payouts"?<DestinyPayoutManager/>:<p className="destiny-link-muted">Choose an activity once, then set the rewards for its individual difficulties. Use Patrol destinations for exploration bonus credits.</p>}
+ {draft&&tab!=="tracker"&&tab!=="simulation"&&tab!=="payouts"&&tab!=="patrol"&&<section ref={editor} className="destiny-link-editor" aria-label="Configure activity and difficulty rewards">
  <h3>{draft.name||"Configure activity"}</h3>
  <div className="destiny-link-fields">
  <label>Activity group<input maxLength={300} value={draft.name} disabled={busy} onChange={e=>patch({name:e.target.value})}/></label>

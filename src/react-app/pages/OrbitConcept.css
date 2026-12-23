@@ -286,3 +286,9 @@
   .orbit-sim-weapon-card{padding:5px}
 }
 @media(prefers-reduced-motion:reduce){.orbit-sim-loot-row,.orbit-sim-weapon-panel,.orbit-sim-weapon-card{animation:none}.orbit-sim-loot-rail{transition:none}}
+
+.orbit-patrol-boost {display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid #ffffff20;padding:10px 0;}
+.orbit-patrol-boost>div {flex:1;min-width:100px;display:grid;gap:3px;}
+.orbit-patrol-boost small {font-size:11px;color:#a6b9c9;}
+.orbit-patrol-boost button {background:#16222e;color:#e2edf7;border:1px solid #607c90;padding:7px 9px;border-radius:4px;font-size:10px;font-weight:700;cursor:pointer;}
+.orbit-patrol-boost button:disabled {opacity:.4;cursor:default;}
