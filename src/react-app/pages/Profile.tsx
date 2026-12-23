@@ -23,7 +23,7 @@ type ProfileResponse = {
   currencies: Record<string,number>;
   upgradeMaterials: Record<string,number>;
 };
-type FeedEvent = { id:number; player:string; avatarUrl:string|null; activity:string; activityType:string; origin?:"destiny2"|"discordiny"; result:string; weapon:{name:string;adept:boolean}|null; createdAt:string };
+type FeedEvent = { id:number; player:string; avatarUrl:string|null; activity:string; activityType:string; bundleId?:string; origin?:"destiny2"|"discordiny"; result:string; weapon:{name:string;adept:boolean}|null; createdAt:string };
 const DESTINATIONS = EXPLORATION_DESTINATIONS.map(name=>[name,name.toLowerCase().replace(/ /g,"_")] as const);
 function formatFeedTime(createdAt:string, now:number):string {
   const parsed=Date.parse(createdAt.includes("T")?createdAt:`${createdAt.replace(" ","T")}Z`);
@@ -174,7 +174,7 @@ function Profile(){
                   </div>
                   <div className="global-drop-message">
                     <div className="global-drop-icons">{event.drops.map((weapon, index) => <FeedWeaponIcon key={index} name={weapon.name} adept={weapon.adept} image={getWeaponImage(weapon.name)} />)}</div>
-                    <div className="global-drop-copy"><span className="global-drop-label">{event.activityType==="weapon_purchase"?(event.drops.length>1?`WEAPON PURCHASES · ${event.drops.length}`:"WEAPON PURCHASE"):event.origin==="destiny2"?(event.drops.length>1?`DESTINY 2 DROPS · ${event.drops.length}`:"DESTINY 2 DROP"):cacheKindFromFeedType(event.activityType)?"CACHE WEAPON DROP":event.drops.length > 1 ? `WEAPON DROPS · ${event.drops.length}` : "WEAPON DROP"}</span><span className="global-drop-source">{cacheKindFromFeedType(event.activityType)?<><img className="global-cache-source-icon" src={`/api/game/cache/icon?kind=${cacheKindFromFeedType(event.activityType)}${cacheFeedIsWeekly(event.activityType)?"&weekly=1":""}`} alt=""/>{event.activity}</>:event.activity}</span></div>
+                    <div className="global-drop-copy"><span className="global-drop-label">{event.activityType==="weapon_purchase"?(event.drops.length>1?`WEAPON PURCHASES · ${event.drops.length}`:"WEAPON PURCHASE"):event.origin==="destiny2"?(event.drops.length>1?`DESTINY 2 DROPS · ${event.drops.length}`:"DESTINY 2 DROP"):cacheKindFromFeedType(event.activityType)?"CACHE WEAPON DROP":event.activityType==="exploration"?(event.drops.length>1?`DESTINATION DROPS · ${event.drops.length}`:"DESTINATION DROP"):event.drops.length > 1 ? `WEAPON DROPS · ${event.drops.length}` : "WEAPON DROP"}</span><span className="global-drop-source">{cacheKindFromFeedType(event.activityType)?<><img className="global-cache-source-icon" src={`/api/game/cache/icon?kind=${cacheKindFromFeedType(event.activityType)}${cacheFeedIsWeekly(event.activityType)?"&weekly=1":""}`} alt=""/>{event.activity}</>:event.activity}</span></div>
                   </div>
                 </div>
               ) : (<>

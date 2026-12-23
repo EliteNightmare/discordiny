@@ -6,10 +6,10 @@ export const CACHE_ADEPT_CHANCE = .20;
 export const COMPLETE_NORMAL_ADEPT_CHANCE = .30;
 // Category pricing is independent of the daily and weekly cache loot pools.
 export const WEAPON_TOKEN_COST = {
-  pinnacle:{normal:4,adept:8},
-  vanguard:{normal:3,adept:6},
-  destinations:{normal:4,adept:8},
-  endgame:{normal:5,adept:10},
+  pinnacle:{normal:7,adept:11},
+  vanguard:{normal:6,adept:9},
+  destinations:{normal:7,adept:11},
+  endgame:{normal:8,adept:13},
 } as const;
 export type TokenWeaponCategory = keyof typeof WEAPON_TOKEN_COST;
 export const WEAPON_TOKEN_TOOLTIP = "Weapon Tokens: Obtain these from Daily and Weekly caches and exploration. Spend them in the Vault to unlock any regular activity weapon of your choice. Tokens can also be converted into materials in the Token Store in the Vault.";

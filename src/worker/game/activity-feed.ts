@@ -15,6 +15,9 @@ export function activityFeedRows(weapons: readonly WeaponDrop[], result: "CLEAR"
 }
 
 const DESTINY_PREFIX="destiny2_";
+const EXPLORATION_PREFIX="exploration_claim:";
+export const explorationFeedType=(claimId:string)=>EXPLORATION_PREFIX+claimId;
+const isExplorationType=(type:string)=>type==="exploration"||type.startsWith(EXPLORATION_PREFIX);
 // Preserve category and DROP semantics while identifying origin without a
 // schema migration or risking a new D1 dependency in the payout transaction.
 export const destinyFeedType=(category:string)=>DESTINY_PREFIX+(category==="daily_showdown"?"showdown":category);
@@ -22,6 +25,7 @@ type FeedOriginRow={user_id:number;activity_name:string;activity_type:string;res
 type PaidOrigin={user_id:number;paid_at:string;name:string;category:string;weapon:string};
 const timestamp=(value:string)=>Date.parse(value.replace(" ","T")+(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value)?"":"Z"));
 export function describeFeedOrigin(event:FeedOriginRow,legacy:readonly PaidOrigin[]=[]){
+  if(event.activity_type.startsWith(EXPLORATION_PREFIX))return {activityType:"exploration",origin:"discordiny" as const,bundleId:event.activity_type.slice(EXPLORATION_PREFIX.length)};
   if(event.activity_type.startsWith(DESTINY_PREFIX))return {activityType:event.activity_type.slice(DESTINY_PREFIX.length),origin:"destiny2" as const};
   // Compatibility for pre-marker announcements. Require a paid receipt with
   // exactly the same owner, category, activity and weapon near the feed write.
@@ -32,7 +36,7 @@ export function describeFeedOrigin(event:FeedOriginRow,legacy:readonly PaidOrigi
   return {activityType:event.activity_type,origin:matches?"destiny2" as const:"discordiny" as const};
 }
 export async function recentPaidFeedOrigins(db:D1Database,events:readonly FeedOriginRow[]):Promise<PaidOrigin[]> {
-  const ids=[...new Set(events.filter(e=>e.result==="DROP"&&!!e.weapon_name&&!e.activity_type.startsWith(DESTINY_PREFIX)).map(e=>e.user_id))];
+  const ids=[...new Set(events.filter(e=>e.result==="DROP"&&!!e.weapon_name&&!e.activity_type.startsWith(DESTINY_PREFIX)&&!isExplorationType(e.activity_type)).map(e=>e.user_id))];
   if(!ids.length)return [];
   try{
     // Bounded to the users represented by today's public feed. The receipt

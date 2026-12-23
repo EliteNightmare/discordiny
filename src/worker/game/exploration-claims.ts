@@ -1,3 +1,4 @@
+import {explorationFeedType} from "./activity-feed.ts";
 import {WEAPON_TOKEN} from "../../shared/weapon-tokens.ts";
 import {explorationWeaponTokens} from "../../shared/exploration-rewards.ts";
 
@@ -53,7 +54,7 @@ export async function commitExplorationClaim(db:D1Database,claim:ExplorationClai
     writes.push(db.prepare(`INSERT INTO player_weapons(user_id,weapon_name,masterwork) SELECT ?,?,0 WHERE ${guard}
       ON CONFLICT(user_id,weapon_name) DO NOTHING`).bind(user,weapon.name,...args));
     writes.push(db.prepare(`INSERT INTO global_activity_feed(user_id,activity_name,activity_type,result,weapon_name,weapon_adept)
-      SELECT ?,?,'exploration','DROP',?,? WHERE ${guard}`).bind(user,"Exploration: "+zone,weapon.name,weapon.adept?1:0,...args));
+      SELECT ?,?,?,'DROP',?,? WHERE ${guard}`).bind(user,"Exploration: "+zone,explorationFeedType(id),weapon.name,weapon.adept?1:0,...args));
   }
   // The timer reset and all grants share a single transaction. Losing a
   // concurrent claim cannot credit anything, nor can a failed grant reset time.

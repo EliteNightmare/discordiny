@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { activityFeedRows,describeFeedOrigin } from "../src/worker/game/activity-feed.ts";
+import { activityFeedRows,describeFeedOrigin,explorationFeedType } from "../src/worker/game/activity-feed.ts";
 import { groupFeedEvents } from "../src/react-app/lib/groupFeedEvents.ts";
 
 test("multiple weapon drops are published and grouped without adding completions", () => {
@@ -51,5 +51,20 @@ test("Vault purchases are grouped only with other purchases and labelled separat
   for(const page of ["Activities","Profile"]){
     const src=readFileSync(new URL("../src/react-app/pages/"+page+".tsx",import.meta.url),"utf8");
     assert.match(src,/event.activityType==="weapon_purchase"\?.*WEAPON PURCHASES.*WEAPON PURCHASE/);
+  }
+});
+
+test("exploration announcements bundle every weapon of one genuine claim across destinations, not other claims",()=>{
+  const base={player:"Guardian",avatarUrl:"avatar",createdAt:"2026-12-23 09:00:00",result:"DROP"};
+  const event=(id,bundle,activity,name,player="Guardian")=>({...base,id,player,activity,weapon:{name,adept:false},...describeFeedOrigin({user_id:1,activity_type:explorationFeedType(bundle),activity_name:activity,result:"DROP",weapon_name:name,created_at:base.createdAt})});
+  const events=[event(8,"claim-a","Exploration: EDZ","A"),event(7,"claim-b","Exploration: Nessus","B"),event(6,"claim-a","Exploration: Moon","C"),{...base,id:5,activity:"Vault",activityType:"weapon_purchase",weapon:{name:"D",adept:false}},event(4,"claim-c","Exploration: EDZ","E","Other"),event(3,"claim-a","Exploration: Europa","F")];
+  const grouped=groupFeedEvents(events);
+  assert.deepEqual(grouped.map(row=>[row.activity,row.drops.map(w=>w.name)]),[["Exploration",["A","C","F"]],["Exploration",["B"]],["Vault",["D"]],["Exploration",["E"]]]);
+  assert.ok(grouped.filter(row=>row.activity==="Exploration").every(row=>row.activityType==="exploration"&&row.origin==="discordiny"));
+  const old=events.slice(0,2).map(({bundleId,...row})=>row);
+  assert.equal(groupFeedEvents(old).length,1,"legacy adjacent destination drops bundle together");
+  for(const name of ["Activities","Profile"]){
+    const src=readFileSync(new URL("../src/react-app/pages/"+name+".tsx",import.meta.url),"utf8");
+    assert.ok(src.includes("DESTINATION DROPS"));
   }
 });

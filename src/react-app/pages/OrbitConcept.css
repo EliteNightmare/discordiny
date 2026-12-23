@@ -214,3 +214,75 @@
   .orbit-cargo-opening *,.orbit-opened-grid>div,.orbit-weapon-drop{animation:none!important;transform:none}
   .orbit-opening-rays,.orbit-opening-ring,.orbit-opening-flare,.orbit-opening-particles{display:none}
 }
+
+/* Preview-only reward HUD mirrors the website's blue loot rail. It uses
+   the final receipt totals, not one notification per crate. */
+.orbit-sim-loot-rail{
+  position:fixed;top:clamp(72px,9vh,112px);right:clamp(12px,3vw,48px);
+  z-index:2147482000;width:min(338px,calc(100vw - 24px));display:grid;gap:5px;
+  pointer-events:none;color:#edf6fb;font-family:inherit;text-align:left;
+  transition:opacity .65s ease;
+}
+.orbit-sim-loot-rail.fading{opacity:0}
+.orbit-sim-loot-heading{font-size:.64rem;letter-spacing:.13em;color:#9fc6df;text-shadow:0 2px 6px #000;padding:2px 4px}
+.orbit-sim-loot-row{
+  min-width:0;display:flex;align-items:center;gap:9px;padding:7px 10px;
+  background:linear-gradient(90deg,#182830f5,#202b37df);border-left:3px solid #8ab8ce;
+  box-shadow:0 4px 16px #0009;animation:orbit-sim-loot-in .28s ease-out both;
+  animation-delay:var(--reveal-delay,0ms);
+}
+.orbit-sim-loot-row img{width:30px;height:30px;object-fit:contain;flex:0 0 auto}
+.orbit-sim-loot-row div{display:grid;gap:2px;min-width:0}
+.orbit-sim-loot-row b{font-size:.82rem;line-height:1.13;color:#e6f3fb;overflow-wrap:anywhere}
+.orbit-sim-loot-row small{font-size:.62rem;color:#b1bfcc}
+@keyframes orbit-sim-loot-in{from{opacity:0;transform:translateX(26px);filter:brightness(1.7)}to{opacity:1;transform:none;filter:none}}
+.orbit-sim-weapon-dialog{
+  position:fixed;inset:0;margin:0;width:100%;height:100dvh;max-width:none;max-height:none;
+  padding:0;border:0;background:transparent;color:#e9f1fb;box-sizing:border-box;overflow:hidden;
+}
+.orbit-sim-weapon-dialog[open]{display:flex;align-items:center;justify-content:center}
+.orbit-sim-weapon-dialog::backdrop{background:#050a12b8;backdrop-filter:blur(4px)}
+.orbit-sim-weapon-dialog *{box-sizing:border-box}
+.orbit-sim-weapon-panel{
+  position:relative;width:min(580px,calc(100vw - 36px));max-height:calc(100dvh - 48px);
+  display:flex;flex-direction:column;gap:13px;padding:20px;overflow:auto;
+  border:1px solid #718ca8;border-radius:8px;
+  background:radial-gradient(ellipse at 42% 0%,#283d54b3,transparent 58%),linear-gradient(135deg,#18222e,#101720);
+  box-shadow:0 16px 70px #0009,0 0 36px #638aad35;scrollbar-color:#50687e #101720;scrollbar-width:thin;
+  animation:orbit-reward-reveal .3s ease-out both;
+}
+.orbit-sim-weapon-panel header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.orbit-sim-weapon-panel header span{font-size:.69rem;color:#a8bed3;letter-spacing:.13em;font-weight:700}
+.orbit-sim-weapon-panel h2{margin:0;font-size:clamp(1.35rem,4vw,2rem);line-height:1.1}
+.orbit-sim-weapon-panel button{cursor:pointer;font:inherit;color:#e7f3ff;background:#263b4b;border:1px solid #69869f;border-radius:4px;padding:8px 13px;font-size:.73rem;font-weight:700}
+.orbit-sim-weapon-panel button:hover,.orbit-sim-weapon-panel button:focus-visible{background:#395a73;border-color:#c5e0fa}
+.orbit-sim-weapon-panel header button{font-size:1.1rem;padding:3px 9px}
+.orbit-sim-weapon-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.orbit-sim-weapon-card{min-width:0;display:flex;align-items:center;gap:10px;padding:8px;border:1px solid #8059a68f;border-radius:4px;background:linear-gradient(125deg,#332744aa,#141b25 72%);animation:orbit-reward-reveal .36s ease-out both;animation-delay:var(--reveal-delay,0ms)}
+.orbit-sim-weapon-card.adept{border-color:#d8b260;background:linear-gradient(125deg,#574527a0,#201b1a 72%);box-shadow:inset 0 0 15px #d8b26024}
+.orbit-sim-weapon-art{width:64px;height:64px;flex:0 0 64px}
+.orbit-sim-weapon-art img{width:100%;height:100%;object-fit:contain;border-radius:3px}
+.orbit-sim-weapon-card>div:last-child{display:grid;gap:4px;min-width:0}
+.orbit-sim-weapon-card b{font-size:.84rem;line-height:1.14;overflow-wrap:anywhere}
+.orbit-sim-weapon-card small,.orbit-sim-weapon-card span{font-size:.64rem;color:#aabbcb}
+.orbit-sim-weapon-card.adept small{color:#e6c982}
+.orbit-sim-weapon-panel footer{display:flex;justify-content:flex-end}
+@media(min-width:1000px){.orbit-sim-weapon-dialog[open]:has(.orbit-sim-loot-rail:not(.fading)){padding-right:min(328px,28vw)}}
+@media(max-width:999px){
+  .orbit-sim-weapon-dialog[open]:has(.orbit-sim-loot-rail){align-items:flex-end;padding-bottom:22px}
+  .orbit-sim-weapon-dialog[open]:has(.orbit-sim-loot-rail) .orbit-sim-weapon-panel{max-height:49dvh}
+  .orbit-sim-loot-rail{width:min(360px,calc(100vw - 24px));top:12px;right:12px;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+  .orbit-sim-loot-heading{grid-column:1/-1}
+  .orbit-sim-loot-row{padding:5px 6px;gap:5px;min-height:37px}
+  .orbit-sim-loot-row img{width:23px;height:23px}
+  .orbit-sim-loot-row b{font-size:.67rem}
+  .orbit-sim-loot-row small{font-size:.55rem}
+  .orbit-sim-loot-rail:not(dialog *){top:72px}
+}
+@media(max-width:520px){
+  .orbit-sim-weapon-grid{grid-template-columns:1fr}
+  .orbit-sim-weapon-panel{padding:13px;gap:8px}
+  .orbit-sim-weapon-art{width:49px;height:49px;flex-basis:49px}
+  .orbit-sim-weapon-card{padding:5px}
+}
+@media(prefers-reduced-motion:reduce){.orbit-sim-loot-row,.orbit-sim-weapon-panel,.orbit-sim-weapon-card{animation:none}.orbit-sim-loot-rail{transition:none}}

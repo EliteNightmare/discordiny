@@ -90,3 +90,16 @@ test("Exploration timer preview and claim use the same token thresholds; Vault c
   assert.match(read("src/react-app/pages/Activities.tsx"),/<ExplorationTokenReward elapsedSeconds=\{exploreElapsed\}/);
   assert.match(read("src/react-app/pages/WeaponVault.tsx"),/\{weapon.tokenCost\} Tokens/);
 });
+
+test("each paid exploration claim writes a unique bundle key shared by all its weapon records",async()=>{
+  const {db,sqlite}=database();
+  const weapons=[{name:"A",adept:false},{name:"B (Adept)",adept:true}];
+  assert.ok(await commitExplorationClaim(db,claim(0,8*hour,{weapons})));
+  assert.ok(await commitExplorationClaim(db,claim(8*hour,16*hour,{zone:"Moon",weapons:[{name:"C",adept:false}]})));
+  const rows=sqlite.prepare("SELECT activity_type,activity_name,result,weapon_name FROM global_activity_feed ORDER BY rowid").all();
+  assert.match(rows[0].activity_type,/^exploration_claim:/);
+  assert.equal(rows[0].activity_type,rows[1].activity_type);
+  assert.notEqual(rows[1].activity_type,rows[2].activity_type);
+  assert.deepEqual(rows.map(row=>[row.activity_name,row.result,row.weapon_name]),[["Exploration: EDZ","DROP","A"],["Exploration: EDZ","DROP","B (Adept)"],["Exploration: Moon","DROP","C"]]);
+  sqlite.close();
+});

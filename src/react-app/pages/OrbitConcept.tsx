@@ -1,4 +1,6 @@
 import {useCallback,useEffect,useRef,useState,type CSSProperties,type SyntheticEvent} from "react";
+import {createPortal} from "react-dom";
+import {MATERIAL_IDLE_MS,MATERIAL_FADE_MS} from "../lib/lootMaterialFeed";
 import TopBar from "../components/TopBar";
 import {getMaterialIcon,getUiIcon} from "../lib/uiIcons";
 import {EXPLORATION_CRATE_NAMES as names,getExplorationCrateIcon,getExplorationEngramIcon,getExplorationOpeningVisual} from "../lib/explorationIcons";
@@ -98,6 +100,47 @@ function ClaimedRewards({receipt,compare}:{receipt:OrbitClaimResult;compare:bool
     {!Object.keys(receipt.rewards).length&&!receipt.weapons.length&&!ORBIT_IDS.some(id=>receipt.unopened[id]>0)&&<p>No whole material units this claim.</p>}
   </div>;
 }
+// A display-only overlay scoped to the simulator. No real HUD dispatches,
+// level/profile fetches, announcements or account updates can originate here.
+function SimulatedClaimPopups({receipt}:{receipt:OrbitClaimResult}){
+  const [phase,setPhase]=useState<"visible"|"fading"|"hidden">("visible");
+  const [showWeapons,setShowWeapons]=useState(receipt.weapons.length>0);
+  const dialog=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{
+    const fade=window.setTimeout(()=>setPhase("fading"),MATERIAL_IDLE_MS);
+    const hide=window.setTimeout(()=>setPhase("hidden"),MATERIAL_IDLE_MS+MATERIAL_FADE_MS);
+    return()=>{window.clearTimeout(fade);window.clearTimeout(hide);};
+  },[]);
+  useEffect(()=>{
+    const node=dialog.current;
+    if(!showWeapons||!node)return;
+    node.showModal();
+    return()=>{if(node.open)node.close();};
+  },[showWeapons]);
+  const totals=Object.entries(receipt.rewards).filter(([,amount])=>Number.isFinite(amount)&&amount>0);
+  const rail=phase!=="hidden"&&totals.length>0?<aside className={"orbit-sim-loot-rail "+phase} aria-label="Simulated loot gained" aria-live="polite">
+    <strong className="orbit-sim-loot-heading">SIMULATED LOOT · EXPLORATION</strong>
+    {totals.map(([name,amount],index)=>{
+      const icon=name==="XP"?getUiIcon("progression/xp.png"):getMaterialIcon(name);
+      return <div key={name} className="orbit-sim-loot-row" style={{"--reveal-delay":Math.min(index,10)*35+"ms"} as CSSProperties}>{icon&&<img src={icon} alt=""/>}<div><b>+{format(amount)} {name}</b><small>from Exploration</small></div></div>;
+    })}
+  </aside>:null;
+  if(!showWeapons)return rail?createPortal(rail,document.body):null;
+  return createPortal(<dialog ref={dialog} className="orbit-sim-weapon-dialog" aria-label="Simulated weapons acquired" onCancel={e=>{e.preventDefault();setShowWeapons(false);}} onClick={e=>{if(e.target===e.currentTarget)setShowWeapons(false);}}>
+    <section className="orbit-sim-weapon-panel">
+      <header><span>SIMULATED ENGRAM REWARDS</span><button type="button" aria-label="Close weapon rewards" onClick={()=>setShowWeapons(false)}>×</button></header>
+      <h2>{receipt.weapons.length===1?"Weapon acquired":receipt.weapons.length+" weapons acquired"}</h2>
+      <div className="orbit-sim-weapon-grid">
+        {receipt.weapons.map((weapon,index)=><article key={weapon.name} className={"orbit-sim-weapon-card"+(weapon.adept?" adept":"")} style={{"--reveal-delay":Math.min(index,14)*55+"ms"} as CSSProperties}>
+          <div className="orbit-sim-weapon-art"><WeaponRevealIcon weapon={weapon}/></div>
+          <div><small>{title(weapon.orbit)} Engram{weapon.adept?" · ADEPT":""}</small><b>{weapon.name}</b><span>{title(weapon.source)}</span></div>
+        </article>)}
+      </div>
+      <footer><button type="button" autoFocus onClick={()=>setShowWeapons(false)}>CONTINUE</button></footer>
+    </section>
+    {rail}
+  </dialog>,document.body);
+}
 function ExplorationCard({data,state,onClaim,onComplete,receipt,onCloseReceipt,opening,onFinishOpening}:{data:OrbitConceptData;state:OrbitPreviewState;onClaim:()=>void;onComplete:(source:string)=>void;receipt:OrbitClaimResult|null;onCloseReceipt:()=>void;opening:boolean;onFinishOpening:()=>void}){
   const access=orbitUnlocks(data,state),n=access.destinations.length,capped=state.elapsedSeconds>=data.capHours*3600;
   const openingUrl=stockTotal(state.stock)>0?getExplorationOpeningVisual(state.stock).url:null;
@@ -129,7 +172,16 @@ function Simulator({data}:{data:OrbitConceptData}){
   const [receipt,setReceipt]=useState<OrbitClaimResult|null>(null);
   const [opening,setOpening]=useState(false);
   const openingLock=useRef(false);
-  const finishOpening=useCallback(()=>{openingLock.current=false;setOpening(false);},[]);
+  const [popups,setPopups]=useState<{id:number;receipt:OrbitClaimResult}|null>(null);
+  const pendingPopup=useRef<OrbitClaimResult|null>(null);
+  const popupId=useRef(0);
+  const finishOpening=useCallback(()=>{
+    if(!openingLock.current)return;
+    openingLock.current=false;setOpening(false);
+    const completed=pendingPopup.current;
+    pendingPopup.current=null;
+    if(completed)setPopups({id:++popupId.current,receipt:completed});
+  },[]);
   const [ownershipMode,setOwnershipMode]=useState<"actual"|"empty"|"complete">("actual");
   const ownershipFor=(mode:"actual"|"empty"|"complete")=>data.weapons.filter(weapon=>mode==="complete"||(mode==="actual"&&weapon.owned)).map(weapon=>weapon.name);
   const [owned,setOwned]=useState(()=>ownershipFor("actual"));
@@ -137,11 +189,12 @@ function Simulator({data}:{data:OrbitConceptData}){
   const [resetKey,setResetKey]=useState(0);
   const advance=(seconds:number)=>{if(openingLock.current)return;setReceipt(null);setState(current=>advanceOrbitPreview(data,current,seconds));};
   const access=orbitUnlocks(data,state);
-  function reset(){if(openingLock.current)return;setState(createOrbitPreview(data,1));setReceipt(null);setOwned(ownershipFor(ownershipMode));setResetKey(key=>key+1);}
+  function reset(){if(openingLock.current)return;setPopups(null);setState(createOrbitPreview(data,1));setReceipt(null);setOwned(ownershipFor(ownershipMode));setResetKey(key=>key+1);}
   function claim(){
     if(openingLock.current||!stockTotal(state.stock))return;
     const result=simulateOrbitClaim(data,state,owned);
     openingLock.current=true;
+    pendingPopup.current=result;
     setOpening(true);setReceipt(result);setOwned(current=>[...current,...result.weapons.map(weapon=>weapon.name)]);
     setState(current=>{const next=claimOrbitPreview(current);return {...next,stock:{...next.stock,engrams:result.unopened}};});
   }
@@ -155,6 +208,7 @@ function Simulator({data}:{data:OrbitConceptData}){
       <div className="orbit-tool-group"><span>Card size</span><div><button type="button" aria-pressed={!mobile} onClick={()=>setMobile(false)}>Desktop</button><button type="button" aria-pressed={mobile} onClick={()=>setMobile(true)}>Mobile</button></div></div>
     </fieldset>
     <div className={"orbit-preview-frame"+(mobile?" orbit-preview-mobile":"")}><ExplorationCard key={resetKey} data={data} state={state} onClaim={claim} onComplete={source=>setState(current=>toggleOrbitObjective(data,current,source))} receipt={receipt} onCloseReceipt={()=>setReceipt(null)} opening={opening} onFinishOpening={finishOpening}/></div>
+    {popups&&<SimulatedClaimPopups key={popups.id} receipt={popups.receipt}/>}
   </>;
 }
 

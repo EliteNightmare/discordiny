@@ -355,3 +355,23 @@ test("Plaguelands remains a Vault Event collection, but cannot be traveled to or
     assert.ok(read("src/react-app/pages/"+page+".tsx").includes("EXPLORATION_DESTINATIONS"));
   }
 });
+
+test("claim completion reveals one local total per resource and a dismissible modal for every simulated weapon",()=>{
+  const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
+  const ui=read("src/react-app/pages/OrbitConcept.tsx");
+  const css=read("src/react-app/pages/OrbitConcept.css");
+  assert.ok(ui.includes("pendingPopup.current=result"));
+  assert.ok(ui.includes("if(!openingLock.current)return"));
+  assert.ok(ui.includes("pendingPopup.current=null"));
+  assert.ok(ui.includes("<SimulatedClaimPopups key={popups.id} receipt={popups.receipt}/>"));
+  assert.ok(ui.includes("Object.entries(receipt.rewards).filter"));
+  assert.ok(ui.includes("+{format(amount)} {name}"));
+  assert.ok(ui.includes('name==="XP"?getUiIcon("progression/xp.png")'));
+  assert.ok(ui.includes("node.showModal()"));
+  assert.ok(ui.includes("receipt.weapons.map((weapon,index)=><article"));
+  assert.ok(ui.includes("MATERIAL_IDLE_MS+MATERIAL_FADE_MS"));
+  assert.ok(ui.includes("SIMULATED LOOT"));
+  assert.doesNotMatch(ui,/showActivityLoot|discordiny-tracker-loot|\/api\/game\/explore\/claim|\/api\/game\/activity\/feed/);
+  assert.ok(css.includes(".orbit-sim-loot-rail{"));
+  assert.ok(css.includes(".orbit-sim-weapon-card.adept"));
+});
