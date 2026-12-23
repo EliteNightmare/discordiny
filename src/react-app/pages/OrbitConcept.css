@@ -278,3 +278,7 @@
   .orbit-destination-upgrade .orbit-upgrade-action{display:flex;justify-content:space-between;width:100%;gap:8px}
   .orbit-concept-shell .orbit-destination-upgrade .orbit-upgrade-action button{width:auto;min-width:80px}
 }
+.orbit-objective-task{display:grid;min-width:0;gap:3px}
+.orbit-objective-task>span{font-size:.68rem;color:#c5ccd3;line-height:1.35}
+.orbit-objective-task>span.met{color:#a5e5bb}
+@container(max-width:320px){.orbit-objective-task>span{font-size:.62rem}}

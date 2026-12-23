@@ -9,18 +9,18 @@ import {calculateLevel} from "./game/level.ts";
 
 const destinationCatalog=VAULT_CATEGORIES.find(category=>category.slug==="destinations")?.activities??[];
 function orbit(id:OrbitId,name:string,sources:[string,number,number,number][],rarityOdds:Record<CrateRarity,number>):OrbitDefinition{
-  return {id,name,rarityOdds,destinations:sources.map(([source,level,minutes,tokenCost])=>{
+  return {id,name,rarityOdds,destinations:sources.map(([source,level,anyPatrolMinutes,tokenCost])=>{
     const destination=destinationCatalog.find(activity=>activity.weaponSource===source);
     if(!destination)throw Error("Unknown orbit concept destination: "+source);
-    return {name:destination.name,source,level,minutes,tokenCost};
+    return {name:destination.name,source,level,anyPatrolMinutes,destinationMinutes:10,tokenCost};
   })};
 }
 // Proposed unlock thresholds: progressively more patrol time and Weapon Tokens.
 // These requirements are preview-only and do not spend live currency.
 const ORBITS:OrbitDefinition[]=[
-  orbit("inner","Inner Orbit",[["cosmodrome",1,5,1],["edz",5,10,2],["moon",10,15,3]],{uncommon:100,rare:0,legendary:0}),
-  orbit("central","Central Orbit",[["nessus",25,25,4],["dreaming city",30,35,5],["europa",40,45,6]],{uncommon:100,rare:50,legendary:0}),
-  orbit("outer","Outer Orbit",[["neomuna",50,60,7],["throne world",60,90,8],["pale heart",75,120,9]],{uncommon:100,rare:100,legendary:35}),
+  orbit("inner","Inner Orbit",[["cosmodrome",1,10,1],["edz",5,15,2],["moon",10,20,3]],{uncommon:100,rare:0,legendary:0}),
+  orbit("central","Central Orbit",[["nessus",25,25,4],["dreaming city",30,30,5],["europa",40,35,6]],{uncommon:100,rare:50,legendary:0}),
+  orbit("outer","Outer Orbit",[["neomuna",50,40,7],["throne world",60,45,8],["pale heart",75,50,9]],{uncommon:100,rare:100,legendary:35}),
 ];
 const privateHeaders={"Cache-Control":"private, no-store","Vary":"Cookie","X-Robots-Tag":"noindex, nofollow"};
 

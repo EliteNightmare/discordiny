@@ -4,7 +4,7 @@ import {Hono} from "hono";
 import {readFileSync} from "node:fs";
 import {registerOrbitConceptRoutes} from "../src/worker/orbit-concept.routes.ts";
 import {patrolCycles} from "../src/shared/patrol-exploration.ts";
-import {availablePatrolBoost,applyPatrolBoost,emptyOrbitStock,createOrbitPreview,changeOrbitPreviewLevel,advanceOrbitPreview,orbitUnlocks,unlockOrbitDestination,simulateOrbitPatrol,changeOrbitPreviewTokens,claimOrbitPreview,crateTotal,stockTotal} from "../src/shared/orbit-concept.ts";
+import {availablePatrolBoost,applyPatrolBoost,emptyOrbitStock,createOrbitPreview,changeOrbitPreviewLevel,advanceOrbitPreview,orbitUnlocks,unlockOrbitDestination,simulateOrbitPatrol,simulateOrbitObjectives,changeOrbitPreviewTokens,claimOrbitPreview,crateTotal,stockTotal} from "../src/shared/orbit-concept.ts";
 import {ENGRAM_WEAPON_CHANCE,simulateOrbitClaim,originalOrbitClaim,expectedCrateContents} from "../src/shared/orbit-crate-rewards.ts";
 import {getExplorationCrateIcon,getExplorationEngramIcon,getExplorationOpeningVisual} from "../src/react-app/lib/explorationIcons.ts";
 import {EXPLORATION_DESTINATIONS,EXPLORATION_TOKEN_INTERVAL_SECONDS,activeExplorationDestination,isExplorationDestination} from "../src/shared/exploration-rewards.ts";
@@ -15,7 +15,7 @@ import {totalXpForLevel} from "../src/worker/game/level.ts";
 function completeObjective(data,state,source){
   const next=orbitUnlocks(data,state).nextObjective;
   if(!next||next.source!==source)return state;
-  return unlockOrbitDestination(data,simulateOrbitPatrol(data,state,source,next.minutes*60),source);
+  return unlockOrbitDestination(data,simulateOrbitObjectives(data,state,source),source);
 }
 function completeAvailableObjectives(data,state){
   let next=state;
@@ -73,7 +73,8 @@ test("orbit prototype route and data are owner-only, Beta-only and never cached"
   const data=await response.json();assert.equal(data.level,147);
   assert.deepEqual(data.orbits.map(orbit=>orbit.id),["inner","central","outer"]);
   assert.deepEqual(data.orbits.flatMap(orbit=>orbit.destinations.map(d=>d.level)),[1,5,10,25,30,40,50,60,75]);
-  assert.deepEqual(data.orbits.flatMap(orbit=>orbit.destinations.map(d=>d.minutes)),[5,10,15,25,35,45,60,90,120]);
+  assert.deepEqual(data.orbits.flatMap(orbit=>orbit.destinations.map(d=>d.anyPatrolMinutes)),[10,15,20,25,30,35,40,45,50]);
+  assert.ok(data.orbits.flatMap(orbit=>orbit.destinations).every(d=>d.destinationMinutes===10));
   assert.deepEqual(data.orbits.flatMap(orbit=>orbit.destinations.map(d=>d.tokenCost)),[1,2,3,4,5,6,7,8,9]);
   assert.deepEqual(data.orbits.map(orbit=>orbit.rarityOdds),[{uncommon:100,rare:0,legendary:0},{uncommon:100,rare:50,legendary:0},{uncommon:100,rare:100,legendary:35}]);
   assert.equal(data.tokenHours,4);assert.equal(data.tokenHours*3600,EXPLORATION_TOKEN_INTERVAL_SECONDS);assert.equal(data.engramHours,8);assert.equal(data.crateSeconds,120);
@@ -221,7 +222,8 @@ test("Direct preview requests use Worker-first assets protection and the authent
   assert.doesNotMatch(ui,/Complete available objectives|function Destinations|orbit-destination-grid|orbit-panel/);
   assert.match(ui,/getExplorationCrateIcon/);
   assert.match(ui,/getExplorationEngramIcon/);
-  assert.match(ui,/Spend \{objective.minutes\} minutes in \{objective.name\} in Destiny 2/);
+  assert.match(ui,/objective.anyPatrolMinutes\+" minutes in any Destiny 2 patrol"/);
+  assert.match(ui,/objective.destinationMinutes\+" minutes in "\+objective.name\+" in Destiny 2"/);
   assert.match(ui,/disabled=\{!objective.canUnlock\}/);
   assert.match(ui,/Ship Cargo FULL/);
   assert.doesNotMatch(ui,/OrbitCard|orbit-card-grid|orbit-card-destinations/);
@@ -409,7 +411,7 @@ test("patrol boosts round each verified report down, respect unlocks, and never 
   data.patrolCredits=[{destination:"cosmodrome",cycles:3,seconds:419,reports:1},{destination:"neomuna",cycles:2,seconds:240,reports:1}];
   let state=createOrbitPreview(data,100);
   assert.equal(applyPatrolBoost(data,state),state);
-  state=unlockOrbitDestination(data,state,"cosmodrome");
+  state=completeObjective(data,state,"cosmodrome");
   assert.equal(availablePatrolBoost(data,state)[0].available,3);
   state=applyPatrolBoost(data,state);
   assert.equal(crateTotal(state.stock),3);
@@ -445,15 +447,15 @@ test("claim loot stays in popups and opening animation overlays the unchanged ca
 test("objective uses verified destination playtime (not rounded crate cycles) and atomically spends a simulated wallet",async()=>{
   const {request}=fixture();const data=await (await request("/api/dev/orbit-concept")).json();
   data.weaponTokens=1;
-  data.patrolCredits=[{destination:"cosmodrome",seconds:299,cycles:1,reports:2},{destination:"edz",seconds:600,cycles:4,reports:2}];
+  data.patrolCredits=[{destination:"cosmodrome",seconds:599,cycles:1,reports:2},{destination:"edz",seconds:600,cycles:4,reports:2}];
   let state=createOrbitPreview(data,0);
-  assert.equal(orbitUnlocks(data,state).nextObjective.patrolSeconds,299);
+  assert.equal(orbitUnlocks(data,state).nextObjective.patrolSeconds,599);
   assert.equal(unlockOrbitDestination(data,state,"cosmodrome"),state,"Level still required");
   state=changeOrbitPreviewLevel(state,100);
   assert.equal(unlockOrbitDestination(data,state,"cosmodrome"),state,"One second short");
   assert.equal(unlockOrbitDestination(data,state,"edz"),state,"No skipping even with enough patrol time");
   assert.equal(simulateOrbitPatrol(data,state,"edz",600),state,"Owner simulation also respects sequential gate");
-  const verified={...data,patrolCredits:[{...data.patrolCredits[0],seconds:300},data.patrolCredits[1]]};
+  const verified={...data,patrolCredits:[{...data.patrolCredits[0],seconds:600},data.patrolCredits[1]]};
   assert.equal(orbitUnlocks(verified,state).nextObjective.canUnlock,true);
   state=unlockOrbitDestination(verified,state,"cosmodrome");
   assert.equal(state.weaponTokens,0);
@@ -477,7 +479,7 @@ test("owner patrol simulation cannot invent bonus crates or ignore token require
   const {request}=fixture();const data=await (await request("/api/dev/orbit-concept")).json();data.weaponTokens=0;
   let state=createOrbitPreview(data,100);
   state=simulateOrbitPatrol(data,state,"cosmodrome",10000);
-  assert.equal(state.simulatedPatrolSeconds.cosmodrome,300);
+  assert.equal(state.simulatedPatrolSeconds.cosmodrome,600);
   assert.equal(stockTotal(state.stock),0);
   assert.equal(unlockOrbitDestination(data,state,"cosmodrome"),state);
   state=changeOrbitPreviewTokens(state,1);
@@ -486,4 +488,49 @@ test("owner patrol simulation cannot invent bonus crates or ignore token require
   assert.deepEqual(availablePatrolBoost(data,state),[]);
   assert.equal(applyPatrolBoost(data,state),state);
   assert.equal(createOrbitPreview(data).weaponTokens,0,"Reset restores the original wallet snapshot");
+});
+
+test("general patrol minutes are cumulative, include unmapped time once, and do not replace the destination objective",async()=>{
+  const {request}=fixture();const data=await (await request("/api/dev/orbit-concept")).json();
+  data.patrolCredits=[{destination:"",seconds:3600,cycles:0,reports:2},{destination:"cosmodrome",seconds:599,cycles:4,reports:1}];
+  let state=createOrbitPreview(data,100);
+  let next=orbitUnlocks(data,state).nextObjective;
+  assert.equal(next.anyPatrolSeconds,4199);assert.equal(next.anyPatrolReady,true);
+  assert.equal(next.patrolReady,false);assert.equal(unlockOrbitDestination(data,state,"cosmodrome"),state);
+  const completed=simulateOrbitObjectives(data,state,"cosmodrome");
+  assert.equal(completed.simulatedPatrolSeconds.cosmodrome,1);
+  assert.equal(completed.simulatedAnyPatrolSeconds,0);
+  state=unlockOrbitDestination(data,completed,"cosmodrome");
+  assert.equal(state.weaponTokens,99);
+  assert.equal(availablePatrolBoost(data,state).reduce((sum,c)=>sum+c.available,0),4,"Unmapped patrol time cannot award crate cycles");
+  next=orbitUnlocks(data,state).nextObjective;
+  assert.equal(next.source,"edz");assert.equal(next.anyPatrolSeconds,4200);
+  assert.equal(next.patrolSeconds,0);assert.equal(next.canUnlock,false);
+  // Real mapped patrols can satisfy both objectives simultaneously.
+  data.patrolCredits.push({destination:"edz",seconds:600,cycles:5,reports:1});
+  assert.equal(orbitUnlocks(data,state).nextObjective.canUnlock,true);
+  state=unlockOrbitDestination(data,state,"edz");
+  assert.equal(state.weaponTokens,97);
+  assert.equal(orbitUnlocks(data,state).nextObjective.anyPatrolSeconds,4800);
+});
+
+test("simulate completed patrol objectives fills both requirements and spends tokens only on unlock",async()=>{
+  const {request}=fixture();const data=await (await request("/api/dev/orbit-concept")).json();
+  // Test a deliberately higher general threshold to exercise the separate
+  // general-only completion path even when normal thresholds are lower.
+  data.orbits[0].destinations[0].anyPatrolMinutes=15;
+  let state=createOrbitPreview(data,100);state=simulateOrbitPatrol(data,state,"cosmodrome",300,"any");
+  assert.equal(state.simulatedAnyPatrolSeconds,300);
+  assert.equal(orbitUnlocks(data,state).nextObjective.patrolSeconds,0);
+  state=simulateOrbitPatrol(data,state,"cosmodrome",300);
+  assert.equal(orbitUnlocks(data,state).nextObjective.anyPatrolSeconds,600);
+  state=simulateOrbitObjectives(data,state,"cosmodrome");
+  assert.equal(state.simulatedPatrolSeconds.cosmodrome,600);
+  assert.equal(state.simulatedAnyPatrolSeconds,300);
+  assert.equal(orbitUnlocks(data,state).nextObjective.objectivesReady,true);
+  assert.equal(state.weaponTokens,100);
+  assert.equal(stockTotal(state.stock),0);
+  state=unlockOrbitDestination(data,state,"cosmodrome");
+  assert.equal(state.weaponTokens,99);
+  assert.deepEqual(availablePatrolBoost(data,state),[]);
 });

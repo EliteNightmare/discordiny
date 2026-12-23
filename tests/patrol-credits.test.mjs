@@ -56,7 +56,7 @@ test("patrol destination credits backfill complete and incomplete reports once, 
  assert.ok((await link("11111","plaguelands")).error);
  assert.equal((await link("11111")).ok,true);
  const pending=()=>sql.prepare("SELECT instance FROM d2_patrol_pending ORDER BY instance").all().map(row=>row.instance);
- assert.deepEqual(pending(),["11111","11112"]);
+ assert.deepEqual(pending(),["11111","11112","11115"]);
  const originalFetch=globalThis.fetch;
  const report=(row,seconds)=>({period:row.period,activityDetails:{instanceId:row.instance,mode:row.mode,referenceId:Number(row.reference_hash),directorActivityHash:Number(row.director_hash)},entries:[{characterId:row.character,player:{destinyUserInfo:{membershipId:row.membership.split(":")[1],membershipType:Number(row.membership.split(":")[0])}},values:{timePlayedSeconds:{basic:{value:seconds}},activityDurationSeconds:{basic:{value:99999}},completed:{basic:{value:row.completed?1:0}}}}]});
  const e={...r,completed:0};
@@ -72,8 +72,8 @@ test("patrol destination credits backfill complete and incomplete reports once, 
    return Response.json({ErrorCode:1,Response:report(mismatch?{...row,mode:4}:row,id==="11111"?419:id==="11112"?119:240)});
  };
  try{
-   assert.deepEqual(await processPatrolCredits(env,undefined,5),{processed:2,credited:2});
-   assert.deepEqual(await readPatrolCredits(env.DB,42),[{destination:"cosmodrome",seconds:538,cycles:3,reports:2}]);
+   assert.deepEqual(await processPatrolCredits(env,undefined,5),{processed:3,credited:3});
+   assert.deepEqual(await readPatrolCredits(env.DB,42),[{destination:"",seconds:240,cycles:0,reports:1},{destination:"cosmodrome",seconds:538,cycles:3,reports:2}]);
    assert.deepEqual(await readPatrolCredits(env.DB,43),[]);
    assert.deepEqual(pending(),[]);
    assert.equal((await link("11112","edz")).ok,true);
@@ -87,7 +87,14 @@ test("patrol destination credits backfill complete and incomplete reports once, 
    await ingestTracker(env,[next],[]);
    assert.deepEqual(pending(),[]);
    assert.equal((await processPatrolCredits(env)).processed,0);
-   assert.deepEqual(await readPatrolCredits(env.DB,42),[{destination:"cosmodrome",seconds:538,cycles:3,reports:2},{destination:"edz",seconds:240,cycles:2,reports:1}]);
+   assert.deepEqual(await readPatrolCredits(env.DB,42),[{destination:"",seconds:240,cycles:0,reports:1},{destination:"cosmodrome",seconds:538,cycles:3,reports:2},{destination:"edz",seconds:240,cycles:2,reports:1}]);
+   assert.equal((await link("11115","moon")).ok,true);
+   const mapped=[{destination:"cosmodrome",seconds:538,cycles:3,reports:2},{destination:"edz",seconds:240,cycles:2,reports:1},{destination:"moon",seconds:240,cycles:2,reports:1}];
+   assert.deepEqual(await readPatrolCredits(env.DB,42),mapped,"Attribution moves seconds and enables cycles without increasing general playtime");
+   assert.deepEqual(pending(),[]);
+   assert.equal((await link("11115","moon")).ok,true);
+   assert.deepEqual(await readPatrolCredits(env.DB,42),mapped,"Repeated linking cannot credit either counter twice");
+   assert.equal((await link("11115","moon","unlink")).ok,true);
    assert.equal((await readPatrolStatus(env,"11111")).reports[0].cycles,3);
    assert.equal((await link("11111","edz","unlink")).ok,true);
    assert.equal((await readPatrolStatus(env)).links.length,0);
@@ -106,4 +113,25 @@ test("patrol management endpoints are owner-only and Beta-only",async()=>{
    assert.equal((await app.request(url,{method,headers:{"X-Test-Owner":"yes"}},{...env,DISCORDINY_ENV:"production"})).status,403);
  }
  assert.equal((await app.request("https://beta.discordiny.com/api/dev/destiny-tracker/patrols",{headers:{"X-Test-Owner":"yes"}},env)).status,200);
+});
+
+test("upgrade from mapping-only patrol tracking backfills unlinked evidence once and keeps existing credits",async()=>{
+  const {env,sql}=fixture();const a=(await eligibleTrackerAccounts(env)).find(a=>a.membership_type===3);
+  const r={membership:a.membership,version:a.version,instance:"22221",character:"55555",period:PAYOUT_CUTOFF,completed:false,fresh:null,reference_hash:"321",director_hash:"654",mode:6,tier:null,display_mode:6,outcome:null,name_hash:"321",activity_name:"Patrol"};
+  await ensurePatrolTables(env.DB);
+  // Recreate the prior version's behavior: no queue rows for unlinked patrols.
+  sql.exec("DELETE FROM d2_patrol_migrations; DROP TRIGGER d2_patrol_receive; DROP TRIGGER d2_patrol_attribute;");
+  await ingestTracker(env,[r,{...r,instance:"22222",director_hash:"655"},{...r,instance:"22223",mode:4}],[]);
+  sql.prepare("INSERT INTO d2_patrol_credits VALUES(?,?,?,?,?,?,?,?,?)").run(r.membership,r.instance,42,"cosmodrome",480,4,r.period,r.period,"existing-credit");
+  sql.prepare("INSERT INTO d2_patrol_credit_totals VALUES(?,?,?,?,?)").run(42,"cosmodrome",480,4,1);
+  const cold={...env,DB:adapter(sql)};
+  await ensurePatrolTables(cold.DB);
+  assert.deepEqual(sql.prepare("SELECT instance FROM d2_patrol_pending").all().map(row=>row.instance),["22222"]);
+  const previous=await readPatrolCredits(cold.DB,42);
+  assert.deepEqual(previous,[{destination:"cosmodrome",seconds:480,cycles:4,reports:1}]);
+  await ensurePatrolTables(adapter(sql));
+  assert.deepEqual(sql.prepare("SELECT instance FROM d2_patrol_pending").all().map(row=>row.instance),["22222"]);
+  // Unlinked reports collected after the migration queue automatically.
+  await ingestTracker(cold,[{...r,instance:"22224",director_hash:"656"}],[]);
+  assert.deepEqual(sql.prepare("SELECT instance FROM d2_patrol_pending ORDER BY instance").all().map(row=>row.instance),["22222","22224"]);
 });

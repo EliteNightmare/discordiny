@@ -6,7 +6,6 @@ import {fetchTrackerPgcr,PAYOUT_CUTOFF} from "./tracker-payouts.ts";
 
 type PatrolEnv=SimulationEnv&{BUNGIE_API_KEY?:string};
 type PatrolEvidence={membership:string;instance:string;character:string;version:string;period:string;reference_hash:string;director_hash:string;mode:number;activity_name:string|null;completed:number};
-type LinkedPatrol=PatrolEvidence&{destination:string;link_revision:string};
 const destinations=VAULT_CATEGORIES.find(c=>c.slug==="destinations")?.activities??[];
 const instanceId=(v:unknown):v is string=>typeof v==="string"&&/^[1-9]\d{0,19}$/.test(v);
 const membershipId=(v:unknown):v is string=>typeof v==="string"&&/^[1-9]\d?:[1-9]\d{0,19}$/.test(v);
@@ -20,7 +19,7 @@ const initialized=new WeakSet<D1Database>();
 // used (not the whole activity duration), and completion/tier are irrelevant.
 export function verifiedPatrolSeconds(report:unknown,e:PatrolEvidence):number|null{
   const p=object(report),d=object(p.activityDetails),period=typeof p.period==="string"?Date.parse(p.period):NaN;
-  if(!validPair(e)||e.period<PAYOUT_CUTOFF||String(d.instanceId)!==e.instance||d.mode!==PATROL_MODE||
+  if(e.mode!==PATROL_MODE||e.period<PAYOUT_CUTOFF||String(d.instanceId)!==e.instance||d.mode!==PATROL_MODE||
      !Number.isFinite(period)||new Date(period).toISOString()!==e.period||
      hash(d.referenceId)!==e.reference_hash||hash(d.directorActivityHash)!==e.director_hash)return null;
   const entries=Array.isArray(p.entries)?p.entries:[];
@@ -35,6 +34,11 @@ export function verifiedPatrolSeconds(report:unknown,e:PatrolEvidence):number|nu
 
 export async function ensurePatrolTables(db:D1Database){
   if(initialized.has(db))return;
+  // One cheap indexed lookup after deployment; historical evidence is only
+  // backfilled once, never rescanned each minute or on each preview refresh.
+  try{
+    if(await db.prepare("SELECT 1 FROM d2_patrol_migrations WHERE id='any_patrol_v1'").first()){initialized.add(db);return;}
+  }catch(e){if(!missingTable(e))throw e;}
   await ensureTrackerTables(db);
   await db.batch([
     db.prepare(`CREATE TABLE IF NOT EXISTS d2_patrol_destination_links(
@@ -55,14 +59,35 @@ export async function ensurePatrolTables(db:D1Database){
       user_id INTEGER NOT NULL,destination TEXT NOT NULL,seconds INTEGER NOT NULL,cycles INTEGER NOT NULL,reports INTEGER NOT NULL,
       PRIMARY KEY(user_id,destination)) WITHOUT ROWID`),
     db.prepare("CREATE INDEX IF NOT EXISTS d2_patrol_recent ON d2_external_tracker_evidence(period DESC,received_at DESC,instance DESC) WHERE mode=6"),
-    // The trigger only fires on new matching patrols; ordinary activities
-    // are not scanned, touched, or reconfigured. Incomplete patrols qualify.
-    db.prepare(`CREATE TRIGGER IF NOT EXISTS d2_patrol_receive AFTER INSERT ON d2_external_tracker_evidence
+    db.prepare("CREATE TABLE IF NOT EXISTS d2_patrol_migrations(id TEXT PRIMARY KEY) WITHOUT ROWID"),
+    // An empty destination marks verified general-only time. Link it later
+    // without fetching the same PGCR again or incrementing general playtime.
+    // Previously attributed patrols remain immutable.
+    db.prepare(`CREATE TRIGGER IF NOT EXISTS d2_patrol_attribute AFTER UPDATE OF destination ON d2_patrol_credits
+      WHEN OLD.destination='' AND NEW.destination<>''
+      BEGIN
+        UPDATE d2_patrol_credit_totals SET seconds=seconds-OLD.seconds,cycles=cycles-OLD.cycles,reports=reports-1
+          WHERE user_id=OLD.user_id AND destination='';
+        DELETE FROM d2_patrol_credit_totals WHERE user_id=OLD.user_id AND destination='' AND reports=0;
+        INSERT INTO d2_patrol_credit_totals(user_id,destination,seconds,cycles,reports)
+          VALUES(NEW.user_id,NEW.destination,NEW.seconds,NEW.cycles,1)
+          ON CONFLICT(user_id,destination) DO UPDATE SET seconds=seconds+excluded.seconds,cycles=cycles+excluded.cycles,reports=reports+1;
+      END`),
+    // Replace the previous mapping-only trigger. Future patrols are queued
+    // even when unlinked, including incomplete reports.
+    db.prepare("DROP TRIGGER IF EXISTS d2_patrol_receive"),
+    db.prepare(`CREATE TRIGGER d2_patrol_receive AFTER INSERT ON d2_external_tracker_evidence
       WHEN NEW.mode=6 AND NEW.period>='${PAYOUT_CUTOFF}'
       BEGIN INSERT OR IGNORE INTO d2_patrol_pending(membership,instance,reference_hash,director_hash)
-      SELECT NEW.membership,NEW.instance,NEW.reference_hash,NEW.director_hash FROM d2_patrol_destination_links l
-      WHERE l.reference_hash=NEW.reference_hash AND l.director_hash=NEW.director_hash
-      AND NOT EXISTS(SELECT 1 FROM d2_patrol_credits c WHERE c.membership=NEW.membership AND c.instance=NEW.instance); END`),
+      SELECT NEW.membership,NEW.instance,NEW.reference_hash,NEW.director_hash
+      WHERE NOT EXISTS(SELECT 1 FROM d2_patrol_credits c WHERE c.membership=NEW.membership AND c.instance=NEW.instance); END`),
+    // One-time indexed backfill, preserving all existing credited rows.
+    db.prepare(`INSERT OR IGNORE INTO d2_patrol_pending(membership,instance,reference_hash,director_hash)
+      SELECT e.membership,e.instance,e.reference_hash,e.director_hash FROM d2_external_tracker_evidence e INDEXED BY d2_patrol_recent
+      JOIN d2_external_tracker_accounts a ON a.membership=e.membership AND a.version=e.version
+      WHERE e.mode=6 AND e.period>=? AND NOT EXISTS(SELECT 1 FROM d2_patrol_credits c WHERE c.membership=e.membership AND c.instance=e.instance)
+      AND NOT EXISTS(SELECT 1 FROM d2_patrol_migrations WHERE id='any_patrol_v1')`).bind(PAYOUT_CUTOFF),
+    db.prepare("INSERT OR IGNORE INTO d2_patrol_migrations(id) VALUES('any_patrol_v1')"),
   ]);
   initialized.add(db);
 }
@@ -81,7 +106,8 @@ export async function savePatrolLink(env:PatrolEnv,body:unknown){
   if(b.action==="unlink"){
     await db.batch([
       db.prepare("DELETE FROM d2_patrol_destination_links WHERE reference_hash=? AND director_hash=?").bind(...key),
-      db.prepare("DELETE FROM d2_patrol_pending WHERE reference_hash=? AND director_hash=?").bind(...key),
+      // Retain pending reports: they still qualify for general patrol time.
+      db.prepare("UPDATE d2_patrol_pending SET available_at='',reason=NULL WHERE reference_hash=? AND director_hash=?").bind(...key),
     ]);
     return {ok:true};
   }
@@ -91,6 +117,12 @@ export async function savePatrolLink(env:PatrolEnv,body:unknown){
       VALUES(?,?,?,?,?,?,?) ON CONFLICT(reference_hash,director_hash) DO UPDATE SET destination=excluded.destination,activity_name=excluded.activity_name,
       source_instance=excluded.source_instance,revision=excluded.revision,updated_at=excluded.updated_at`)
       .bind(...key,b.destination,e.activity_name,e.instance,crypto.randomUUID(),now),
+    // Move previously verified general-only credits into the mapped pool.
+    // The attribution trigger moves aggregate seconds, not adds them twice.
+    db.prepare(`UPDATE d2_patrol_credits SET destination=?,cycles=CAST(seconds/120 AS INTEGER)
+      WHERE destination='' AND (membership,instance) IN (
+        SELECT membership,instance FROM d2_external_tracker_evidence
+        WHERE reference_hash=? AND director_hash=? AND mode=6 AND period>=?)`).bind(b.destination,...key,PAYOUT_CUTOFF),
     // Indexed exact-pair backfill, from midnight Dec 18 Brussels. Previously
     // credited members/instances never get another credit on edits or retries.
     db.prepare(`INSERT OR IGNORE INTO d2_patrol_pending(membership,instance,reference_hash,director_hash)
@@ -118,19 +150,20 @@ export async function readPatrolStatus(env:PatrolEnv,instance?:string){
   return {cutoff:PAYOUT_CUTOFF,destinations:destinations.map(d=>({source:d.weaponSource,name:d.name})),reports:rows.results,links:links.results,verificationConfigured:!!env.BUNGIE_API_KEY};
 }
 
-async function creditPatrol(db:D1Database,r:LinkedPatrol,user:number,seconds:number){
+async function creditPatrol(db:D1Database,r:PatrolEvidence,user:number,seconds:number){
   const id=crypto.randomUUID(),cycles=patrolCycles(seconds),now=new Date().toISOString();
-  const guard="EXISTS(SELECT 1 FROM d2_patrol_credits WHERE credit_id=?)";
   await db.batch([
+    // Resolve the current mapping at commit time, so concurrent links/unlinks
+    // cannot misattribute or double credit a verified report.
     db.prepare(`INSERT OR IGNORE INTO d2_patrol_credits(membership,instance,user_id,destination,seconds,cycles,period,verified_at,credit_id)
-      SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM d2_patrol_destination_links
-        WHERE reference_hash=? AND director_hash=? AND revision=? AND destination=?)
-      AND EXISTS(SELECT 1 FROM d2_external_tracker_accounts WHERE membership=? AND version=?)
+      SELECT ?,?,?,COALESCE(l.destination,''),?,CASE WHEN l.destination IS NULL THEN 0 ELSE ? END,?,?,?
+      FROM (SELECT 1) LEFT JOIN d2_patrol_destination_links l ON l.reference_hash=? AND l.director_hash=?
+      WHERE EXISTS(SELECT 1 FROM d2_external_tracker_accounts WHERE membership=? AND version=?)
       AND EXISTS(SELECT 1 FROM player_profiles WHERE user_id=?)`)
-      .bind(r.membership,r.instance,user,r.destination,seconds,cycles,r.period,now,id,r.reference_hash,r.director_hash,r.link_revision,r.destination,r.membership,r.version,user),
+      .bind(r.membership,r.instance,user,seconds,cycles,r.period,now,id,r.reference_hash,r.director_hash,r.membership,r.version,user),
     db.prepare(`INSERT INTO d2_patrol_credit_totals(user_id,destination,seconds,cycles,reports)
-      SELECT ?,?,?,?,1 WHERE ${guard} ON CONFLICT(user_id,destination) DO UPDATE SET
-      seconds=seconds+excluded.seconds,cycles=cycles+excluded.cycles,reports=reports+1`).bind(user,r.destination,seconds,cycles,id),
+      SELECT user_id,destination,seconds,cycles,1 FROM d2_patrol_credits WHERE credit_id=?
+      ON CONFLICT(user_id,destination) DO UPDATE SET seconds=seconds+excluded.seconds,cycles=cycles+excluded.cycles,reports=reports+1`).bind(id),
     db.prepare("DELETE FROM d2_patrol_pending WHERE membership=? AND instance=? AND EXISTS(SELECT 1 FROM d2_patrol_credits WHERE user_id=? AND instance=?)")
       .bind(r.membership,r.instance,user,r.instance),
   ]);
@@ -144,15 +177,13 @@ async function defer(db:D1Database,r:PatrolEvidence,reason:string){
 export async function processPatrolCredits(env:PatrolEnv,instance?:string,limit=2){
   if(env.DISCORDINY_ENV!=="beta"||!env.BUNGIE_API_KEY||!env.ACCESS_DB)return {processed:0,credited:0};
   const db=env.DB;
-  // No recurring full evidence scan or schema installation: the owner link
-  // tool initializes the indexed queue, and future ingestion fills it.
-  let rows:LinkedPatrol[];
-  try{rows=(await db.prepare(`SELECT e.*,l.destination,l.revision AS link_revision FROM d2_patrol_pending q INDEXED BY ${instance?"d2_patrol_pending_instance":"d2_patrol_pending_due"}
+  await ensurePatrolTables(db);
+  // Only a bounded indexed queue is processed each minute. Non-patrol PGCRs
+  // are excluded at insertion and independently verified again by Bungie.
+  const rows=(await db.prepare(`SELECT e.* FROM d2_patrol_pending q INDEXED BY ${instance?"d2_patrol_pending_instance":"d2_patrol_pending_due"}
     CROSS JOIN d2_external_tracker_evidence e ON e.membership=q.membership AND e.instance=q.instance
-    JOIN d2_patrol_destination_links l ON l.reference_hash=q.reference_hash AND l.director_hash=q.director_hash
     WHERE e.mode=6 AND e.reference_hash=q.reference_hash AND e.director_hash=q.director_hash AND e.period>=? AND ${instance?"q.instance=?":"q.available_at<=?"}
-    ORDER BY q.available_at LIMIT ?`).bind(PAYOUT_CUTOFF,instance??new Date().toISOString(),Math.max(1,Math.min(5,limit))).all<LinkedPatrol>()).results;}
-  catch(e){if(missingTable(e))return {processed:0,credited:0};throw e;}
+    ORDER BY q.available_at LIMIT ?`).bind(PAYOUT_CUTOFF,instance??new Date().toISOString(),Math.max(1,Math.min(5,limit))).all<PatrolEvidence>()).results;
   if(!rows.length)return {processed:0,credited:0};
   const roster=await eligibleTrackerAccounts(env);if(!roster)return {processed:0,credited:0};
   let credited=0;
@@ -172,7 +203,7 @@ export async function processPatrolCredits(env:PatrolEnv,instance?:string,limit=
             const fresh=await eligibleTrackerAccounts(env);
             if(!fresh?.some(a=>a.membership===r.membership&&a.version===r.version)||await currentUserId(env,r.membership)!==user)reason="inactive_enrollment";
             else if(await creditPatrol(db,r,user,seconds))credited++;
-            else reason="link_changed_or_already_credited";
+            else reason="account_changed_or_already_credited";
           }
         }
       }

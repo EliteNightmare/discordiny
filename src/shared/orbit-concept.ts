@@ -7,14 +7,14 @@ export const CRATE_RARITIES=["uncommon","rare","legendary"] as const;
 export type CrateRarity=typeof CRATE_RARITIES[number];
 export const CRATE_KINDS=["weapon","currency","armor","random"] as const;
 export type CrateKind=typeof CRATE_KINDS[number];
-export type OrbitDestination={name:string;source:string;level:number;minutes:number;tokenCost:number};
+export type OrbitDestination={name:string;source:string;level:number;anyPatrolMinutes:number;destinationMinutes:number;tokenCost:number};
 export type OrbitDefinition={id:OrbitId;name:string;destinations:OrbitDestination[];rarityOdds:Record<CrateRarity,number>};
 export type OrbitConceptData={level:number;orbits:OrbitDefinition[];capHours:number;crateSeconds:number;engramHours:number;tokenHours:number;bonusEngramChance:number;weapons:OrbitCatalogWeapon[];patrolCredits?:PatrolCredit[];weaponTokens:number};
 export type CrateCounts=Record<CrateRarity,Record<CrateKind,number>>;
 export type OrbitStock={crates:CrateCounts;engrams:Record<OrbitId,number>;tokens:number};
 export type OrbitPreviewState={
   level:number;completed:string[];elapsedSeconds:number;crateWork:number;
-  engramProgress:Record<OrbitId,number>;seed:number;stock:OrbitStock;patrolApplied:Record<string,number>;simulatedPatrolSeconds:Record<string,number>;weaponTokens:number;
+  engramProgress:Record<OrbitId,number>;seed:number;stock:OrbitStock;patrolApplied:Record<string,number>;simulatedPatrolSeconds:Record<string,number>;simulatedAnyPatrolSeconds:number;weaponTokens:number;
 };
 const safeLevel=(level:number)=>Math.max(0,Math.floor(Number.isFinite(level)?level:0));
 const safeSeconds=(seconds:number)=>Number.isFinite(seconds)?Math.max(0,Math.floor(seconds)):0;
@@ -23,7 +23,7 @@ export function emptyOrbitStock():OrbitStock{
   return {crates:{uncommon:row(),rare:row(),legendary:row()},engrams:{inner:0,central:0,outer:0},tokens:0};
 }
 export function createOrbitPreview(data:OrbitConceptData,level=data.level):OrbitPreviewState{
-  return {level:safeLevel(level),completed:[],elapsedSeconds:0,crateWork:0,engramProgress:{inner:0,central:0,outer:0},seed:123456789,stock:emptyOrbitStock(),patrolApplied:{},simulatedPatrolSeconds:{},weaponTokens:safeSeconds(data.weaponTokens)};
+  return {level:safeLevel(level),completed:[],elapsedSeconds:0,crateWork:0,engramProgress:{inner:0,central:0,outer:0},seed:123456789,stock:emptyOrbitStock(),patrolApplied:{},simulatedPatrolSeconds:{},simulatedAnyPatrolSeconds:0,weaponTokens:safeSeconds(data.weaponTokens)};
 }
 export function changeOrbitPreviewLevel(state:OrbitPreviewState,level:number):OrbitPreviewState{
   return {...state,level:safeLevel(level)};
@@ -34,6 +34,12 @@ export function changeOrbitPreviewTokens(state:OrbitPreviewState,amount:number):
 // The destination chain is sequential, including within each orbit. Only
 // the first incomplete step can be completed; higher level alone cannot skip it.
 export function orbitUnlocks(data:OrbitConceptData,state:OrbitPreviewState){
+  // All verified seconds, including unattributed (empty destination) patrols,
+  // count once toward the cumulative requirement. Local simulated time counts
+  // in the prototype only, and never creates crate bonus credits.
+  const anyVerifiedSeconds=(data.patrolCredits??[]).reduce((sum,credit)=>sum+safeSeconds(credit.seconds),0);
+  const anySimulatedSeconds=Object.values(state.simulatedPatrolSeconds).reduce((sum,seconds)=>sum+safeSeconds(seconds),safeSeconds(state.simulatedAnyPatrolSeconds));
+  const anyPatrolSeconds=anyVerifiedSeconds+anySimulatedSeconds;
   let previousComplete=true;
   const groups=data.orbits.map(orbit=>{
     const accessible=previousComplete;
@@ -46,12 +52,14 @@ export function orbitUnlocks(data:OrbitConceptData,state:OrbitPreviewState){
       const verifiedSeconds=(data.patrolCredits??[]).filter(credit=>credit.destination===destination.source).reduce((sum,credit)=>sum+safeSeconds(credit.seconds),0);
       const simulatedSeconds=safeSeconds(state.simulatedPatrolSeconds[destination.source]??0);
       const patrolSeconds=verifiedSeconds+simulatedSeconds;
-      const patrolReady=patrolSeconds>=destination.minutes*60;
+      const patrolReady=patrolSeconds>=destination.destinationMinutes*60;
+      const anyPatrolReady=anyPatrolSeconds>=destination.anyPatrolMinutes*60;
+      const objectivesReady=patrolReady&&anyPatrolReady;
       const tokenReady=state.weaponTokens>=destination.tokenCost;
-      const canUnlock=available&&!objectiveComplete&&patrolReady&&tokenReady;
+      const canUnlock=available&&!objectiveComplete&&objectivesReady&&tokenReady;
       const unlocked=available&&objectiveComplete;
       previousComplete=unlocked;
-      return {...destination,levelReady,objectiveComplete,available,unlocked,verifiedSeconds,simulatedSeconds,patrolSeconds,patrolReady,tokenReady,canUnlock,orbitId:orbit.id};
+      return {...destination,levelReady,objectiveComplete,available,unlocked,verifiedSeconds,simulatedSeconds,patrolSeconds,patrolReady,anyVerifiedSeconds,anySimulatedSeconds,anyPatrolSeconds,anyPatrolReady,objectivesReady,tokenReady,canUnlock,orbitId:orbit.id};
     });
     const unlocked=destinations.filter(destination=>destination.unlocked);
     return {orbit,destinations,unlocked,accessible};
@@ -62,12 +70,23 @@ export function orbitUnlocks(data:OrbitConceptData,state:OrbitPreviewState){
 }
 // Owner-only simulator controls can fill the current patrol requirement for
 // testing, without fabricating tracker credits or bonus crates.
-export function simulateOrbitPatrol(data:OrbitConceptData,state:OrbitPreviewState,source:string,seconds:number):OrbitPreviewState{
+export function simulateOrbitPatrol(data:OrbitConceptData,state:OrbitPreviewState,source:string,seconds:number,kind:"destination"|"any"="destination"):OrbitPreviewState{
   const next=orbitUnlocks(data,state).nextObjective;
-  if(!next||next.source!==source||!next.available||next.objectiveComplete||next.patrolReady)return state;
-  const added=Math.min(safeSeconds(seconds),next.minutes*60-next.patrolSeconds);
-  if(!added)return state;
-  return {...state,simulatedPatrolSeconds:{...state.simulatedPatrolSeconds,[source]:next.simulatedSeconds+added}};
+  if(!next||next.source!==source||!next.available||next.objectiveComplete)return state;
+  if(kind==="any"){
+    const added=Math.min(safeSeconds(seconds),Math.max(0,next.anyPatrolMinutes*60-next.anyPatrolSeconds));
+    return added?{...state,simulatedAnyPatrolSeconds:state.simulatedAnyPatrolSeconds+added}:state;
+  }
+  const added=Math.min(safeSeconds(seconds),Math.max(0,next.destinationMinutes*60-next.patrolSeconds));
+  return added?{...state,simulatedPatrolSeconds:{...state.simulatedPatrolSeconds,[source]:next.simulatedSeconds+added}}:state;
+}
+export function simulateOrbitObjectives(data:OrbitConceptData,state:OrbitPreviewState,source:string):OrbitPreviewState{
+  const next=orbitUnlocks(data,state).nextObjective;
+  if(!next||next.source!==source||!next.available)return state;
+  // Simulate the destination first; those minutes also satisfy the general
+  // objective, so only fill any remaining general deficit afterward.
+  const withDestination=simulateOrbitPatrol(data,state,source,next.destinationMinutes*60);
+  return simulateOrbitPatrol(data,withDestination,source,next.anyPatrolMinutes*60,"any");
 }
 export function unlockOrbitDestination(data:OrbitConceptData,state:OrbitPreviewState,source:string):OrbitPreviewState{
   const next=orbitUnlocks(data,state).nextObjective;
