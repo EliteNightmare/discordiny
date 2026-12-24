@@ -42,14 +42,14 @@ const fmt=(value:number)=>Number(value||0).toLocaleString();
 const pretty=(s:string)=>s.replace(/[_-]/g," ").replace(/\b\w/g,c=>c.toUpperCase());
 function ProfileOrbitProgress({progress}:{progress:OrbitProfileProgress|undefined}){
   const current=progress?.orbits.find(orbit=>orbit.id===progress.currentOrbit);
-  return <section className="profile-block profile-orbits" aria-label="Orbital exploration progress">
+  return <section className="profile-block profile-orbits" data-orbit={progress?.currentOrbit??undefined} aria-label="Orbital exploration progress">
     <div className="profile-block-header"><div><div className="profile-eyebrow">EXPLORATION</div><h2>{current?.name??"Orbital Exploration"}</h2></div>
       {progress&&<span className="profile-orbit-total"><strong>{progress.unlocked}/{progress.total}</strong><small>Destinations unlocked</small></span>}
     </div>
     {progress?<><div className="profile-orbit-grid">{progress.orbits.map(orbit=>{
       const active=orbit.id===progress.currentOrbit;
       const complete=orbit.unlocked===orbit.total;
-      return <div key={orbit.id} className={"profile-orbit-card"+(active?" current":"")+(orbit.unlocked?" unlocked":"")}>
+      return <div key={orbit.id} data-orbit={orbit.id} className={"profile-orbit-card"+(active?" current":"")+(orbit.unlocked?" unlocked":"")}>
         <div className="profile-orbit-card-heading"><img src={getExplorationEngramIcon(orbit.id)} alt=""/><div><strong>{orbit.name}</strong><small>{active?(complete?"Current · Complete":"Current orbit"):complete?"Complete":orbit.unlocked?"Unlocked":"Locked"}</small></div><b>{orbit.unlocked}/{orbit.total}</b></div>
         <div className="profile-orbit-meter" role="progressbar" aria-label={orbit.name+" destination unlocks"} aria-valuenow={orbit.unlocked} aria-valuemax={orbit.total} aria-valuemin={0}>
           {Array.from({length:orbit.total},(_,i)=><span key={i} className={i<orbit.unlocked?"filled":""}/>)}

@@ -49,3 +49,16 @@ test("Beta full profile displays current orbit and three destination progress tr
   const worker=read("src/worker/index.ts");
   assert.match(worker,/const orbitProgress = c.env.DISCORDINY_ENV==="beta"\s*\? await readOrbitProfileProgress\(c.env.DB,session.user_id,levelProgress.level\)/);
 });
+
+test("Profile applies the same green, blue and purple orbit accents as exploration",()=>{
+  const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+  const profile=read("src/react-app/pages/Profile.tsx"),css=read("src/react-app/pages/Profile.css"),explore=read("src/react-app/components/OrbitExploration.css");
+  assert.ok(profile.includes("data-orbit={progress?.currentOrbit??undefined}"));
+  assert.ok(profile.includes("data-orbit={orbit.id}"));
+  for(const id of ["inner","central","outer"]){
+    const rgb=explore.match(new RegExp("\\.orbit-"+id+"\\{--orbit-rgb:([^}]+)\\}"))[1];
+    assert.ok(css.includes('[data-orbit="'+id+'"]{--profile-orbit-rgb:'+rgb+"}"));
+  }
+  assert.ok(css.includes(".profile-orbit-meter .filled{background:rgb(var(--profile-orbit-rgb))"));
+  assert.ok(css.includes(".profile-orbit-card.current{background:linear-gradient(135deg,rgba(var(--profile-orbit-rgb)"));
+});

@@ -1837,24 +1837,32 @@
 .power-metrics .profile-power-icon[src*="/icons/general/"]{width:32px;height:32px}
 
 /* Profile orbit dossier: real unlock counts, independent of cargo state. */
+/* Match the orbit palette used on the Activities and Home exploration cards. */
+.profile-orbits{--profile-orbit-rgb:157,174,195}
+:is(.profile-orbits,.profile-orbit-card)[data-orbit="inner"]{--profile-orbit-rgb:142,216,172}
+:is(.profile-orbits,.profile-orbit-card)[data-orbit="central"]{--profile-orbit-rgb:116,188,234}
+:is(.profile-orbits,.profile-orbit-card)[data-orbit="outer"]{--profile-orbit-rgb:204,152,245}
+.profile-redesign .profile-orbits[data-orbit]{border-color:rgba(var(--profile-orbit-rgb),.32);background:radial-gradient(ellipse at 0% 0%,rgba(var(--profile-orbit-rgb),.10),transparent 65%),linear-gradient(145deg,#17191e,#101115)}
+.profile-orbits[data-orbit] .profile-block-header h2{color:rgb(var(--profile-orbit-rgb))}
 .profile-orbits .profile-block-header{align-items:center;gap:12px}
 .profile-orbit-total{display:flex;flex-direction:column;align-items:flex-end;text-align:right;gap:2px;white-space:nowrap}
-.profile-orbit-total strong{font-size:22px;font-variant-numeric:tabular-nums;color:#c5e0ee}
+.profile-orbit-total strong{font-size:22px;font-variant-numeric:tabular-nums;color:rgb(var(--profile-orbit-rgb))}
 .profile-orbit-total small{font-size:11px;color:#a6aeb8}
 .profile-orbit-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
-.profile-orbit-card{min-width:0;padding:12px;background:#ffffff05;border:1px solid #ffffff14;border-radius:7px;--orbit-progress-color:#87bfda}
-.profile-orbit-card.current{background:linear-gradient(135deg,#405f792b,#ffffff05);border-color:#82b5d27a}
+.profile-orbit-card{min-width:0;padding:12px;background:rgba(var(--profile-orbit-rgb),.045);border:1px solid rgba(var(--profile-orbit-rgb),.20);border-radius:7px}
+.profile-orbit-card.unlocked{background:linear-gradient(135deg,rgba(var(--profile-orbit-rgb),.10),#ffffff04);border-color:rgba(var(--profile-orbit-rgb),.39)}
+.profile-orbit-card.current{background:linear-gradient(135deg,rgba(var(--profile-orbit-rgb),.19),rgba(var(--profile-orbit-rgb),.045));border-color:rgba(var(--profile-orbit-rgb),.75);box-shadow:inset 0 0 15px rgba(var(--profile-orbit-rgb),.055),0 0 10px rgba(var(--profile-orbit-rgb),.12)}
 .profile-orbit-card-heading{display:flex;align-items:center;gap:9px;min-width:0}
 .profile-orbit-card-heading img{width:37px;height:37px;object-fit:contain;flex:none;opacity:.5}
-.profile-orbit-card.unlocked .profile-orbit-card-heading img{opacity:1}
+.profile-orbit-card.unlocked .profile-orbit-card-heading img{opacity:1;filter:drop-shadow(0 0 5px rgba(var(--profile-orbit-rgb),.45))}
 .profile-orbit-card-heading div{min-width:0;display:grid;gap:3px}
-.profile-orbit-card-heading strong,.profile-orbit-card-heading b{font-size:13px;font-weight:700}
+.profile-orbit-card-heading strong,.profile-orbit-card-heading b{font-size:13px;font-weight:700;color:rgb(var(--profile-orbit-rgb))}
 .profile-orbit-card-heading small{font-size:10px;color:#a6aeb8;line-height:1.2}
-.profile-orbit-card.current .profile-orbit-card-heading small{color:#abd8ed}
-.profile-orbit-card-heading b{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap;color:#c6d3db}
+.profile-orbit-card.unlocked .profile-orbit-card-heading small{color:rgb(var(--profile-orbit-rgb))}
+.profile-orbit-card-heading b{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
 .profile-orbit-meter{display:flex;gap:4px;margin-top:10px}
-.profile-orbit-meter span{flex:1;height:5px;border-radius:2px;background:#353942}
-.profile-orbit-meter .filled{background:var(--orbit-progress-color)}
+.profile-orbit-meter span{flex:1;height:5px;border-radius:2px;background:rgba(var(--profile-orbit-rgb),.18)}
+.profile-orbit-meter .filled{background:rgb(var(--profile-orbit-rgb));box-shadow:0 0 5px rgba(var(--profile-orbit-rgb),.30)}
 .profile-orbit-next{margin:12px 0 0;color:#b5bec8;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px}
 .profile-orbit-next strong{color:#dbe4ec}
 @media(max-width:600px){.profile-orbit-grid{grid-template-columns:1fr;gap:6px}.profile-orbit-card{padding:9px 10px;display:grid;grid-template-columns:minmax(0,1fr) minmax(70px,28%);align-items:center;gap:12px}.profile-orbit-card-heading img{width:30px;height:30px}.profile-orbit-meter{margin-top:0}.profile-orbit-total strong{font-size:19px}}
