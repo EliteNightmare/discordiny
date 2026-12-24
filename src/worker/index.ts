@@ -19,6 +19,7 @@ declare global {
 
 import { Hono, type MiddlewareHandler } from "hono";
 import { registerOrbitExplorationRoutes } from "./orbit-exploration.routes";
+import { readOrbitProfileProgress } from "./game/orbit-exploration";
 import { registerTrackerRoutes, registerTrackerOwnerRoutes, registerTrackerLootRoutes } from "./tracker.routes";
 import {processPatrolCredits} from "./game/patrol-credits";
 import { processTrackerPayouts } from "./game/tracker-payouts";
@@ -4318,9 +4319,13 @@ app.get("/api/game/profile", async (c) => {
     if (!String(error).includes("no such table: player_activity_daily_stats")) throw error;
     activityStats = await c.env.DB.prepare(`SELECT COUNT(*) AS runs, COUNT(DISTINCT date(created_at)) AS activeDays, COALESCE(SUM(CASE WHEN activity_type='raid' THEN 60 WHEN activity_type='dungeon' THEN 30 ELSE 0 END),0) AS activitySeconds FROM (SELECT DISTINCT activity_type,activity_name,result,created_at FROM global_activity_feed WHERE user_id=? AND activity_type IN ('raid','dungeon','strike','nightfall','gm','solo_ops','fireteam_ops','arena_ops','infiltration','showdown','crawl','pinnacle') AND UPPER(result) IN ('CLEAR','WIPE'))`).bind(session.user_id).first<{runs:number;activeDays:number;activitySeconds:number}>();
   }
+  const orbitProgress = c.env.DISCORDINY_ENV==="beta"
+    ? await readOrbitProfileProgress(c.env.DB,session.user_id,levelProgress.level)
+    : undefined;
   return c.json({
     authenticated: true,
     activityStats,
+    orbitProgress,
 
     user,
 

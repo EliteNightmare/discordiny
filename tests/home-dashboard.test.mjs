@@ -27,3 +27,25 @@ test("homepage exposes private terminal only after unlock, profile catalog total
   assert.match(home,/getEndgameBanner\(activity.weapon_source\)/);
   assert.match(read("src/worker/index.ts"),/weapons: \{owned:Number\(weaponSummary\?\.owned \?\? 0\), masterworked:Number\(weaponSummary\?\.masterworked \?\? 0\), total:totalWeaponCount\}/);
 });
+
+test("homepage removes the redundant Activities shortcut but retains Director navigation and balances the remaining tiles",()=>{
+  const home=readFileSync(new URL("../src/react-app/pages/Home.tsx",import.meta.url),"utf8");
+  const shortcuts=home.split('<nav className="dh-home-shortcuts"')[1].split("</nav>")[0];
+  assert.doesNotMatch(shortcuts,/href="\/activities"/);
+  assert.match(home,/href="\/activities">OPEN DIRECTOR/);
+  assert.match(shortcuts,/Fishing/);
+  for(const name of ["Vault","Armory","Artifacts"])assert.ok(shortcuts.includes(name));
+  assert.match(readFileSync(new URL("../src/react-app/pages/Home.css",import.meta.url),"utf8"),/\.dh-home-shortcuts\{display:grid;grid-template-columns:repeat\(4,/);
+});
+test("Beta full profile displays current orbit and three destination progress tracks instead of a Director shortcut",()=>{
+  const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+  const profile=read("src/react-app/pages/Profile.tsx");
+  assert.match(profile,/<ProfileOrbitProgress progress=\{data.orbitProgress\}/);
+  assert.match(profile,/getExplorationEngramIcon\(orbit.id\)/);
+  assert.match(profile,/role="progressbar"/);
+  assert.match(profile,/progress.nextDestination/);
+  assert.doesNotMatch(profile,/Open Director/);
+  assert.match(profile,/className="profile-block travel-director"/);
+  const worker=read("src/worker/index.ts");
+  assert.match(worker,/const orbitProgress = c.env.DISCORDINY_ENV==="beta"\s*\? await readOrbitProfileProgress\(c.env.DB,session.user_id,levelProgress.level\)/);
+});

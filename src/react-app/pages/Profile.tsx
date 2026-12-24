@@ -1,3 +1,5 @@
+import type {OrbitProfileProgress} from "../../shared/live-orbit";
+import {getExplorationEngramIcon} from "../lib/explorationIcons";
 import {EXPLORATION_DESTINATIONS} from "../../shared/exploration-rewards";
 import { cacheKindFromFeedType, cacheFeedIsWeekly } from "../../shared/pinnacle-caches";
 import { getCurrencyIcon, getUpgradeMaterialIcon, getUiIcon } from "../lib/uiIcons";
@@ -14,6 +16,7 @@ import "./Profile.css";
 
 type ProfileResponse = {
   authenticated: boolean;
+  orbitProgress?: OrbitProfileProgress;
   activityStats?: {runs:number;activeDays:number;activitySeconds:number};
   user: { id:number; discord_id:string; username:string; global_name:string|null; avatar:string|null };
   profile: { level:number; exp:number; power:number; zone:string };
@@ -37,6 +40,24 @@ function formatFeedTime(createdAt:string, now:number):string {
 }
 const fmt=(value:number)=>Number(value||0).toLocaleString();
 const pretty=(s:string)=>s.replace(/[_-]/g," ").replace(/\b\w/g,c=>c.toUpperCase());
+function ProfileOrbitProgress({progress}:{progress:OrbitProfileProgress|undefined}){
+  const current=progress?.orbits.find(orbit=>orbit.id===progress.currentOrbit);
+  return <section className="profile-block profile-orbits" aria-label="Orbital exploration progress">
+    <div className="profile-block-header"><div><div className="profile-eyebrow">EXPLORATION</div><h2>{current?.name??"Orbital Exploration"}</h2></div>
+      {progress&&<span className="profile-orbit-total"><strong>{progress.unlocked}/{progress.total}</strong><small>Destinations unlocked</small></span>}
+    </div>
+    {progress?<><div className="profile-orbit-grid">{progress.orbits.map(orbit=>{
+      const active=orbit.id===progress.currentOrbit;
+      const complete=orbit.unlocked===orbit.total;
+      return <div key={orbit.id} className={"profile-orbit-card"+(active?" current":"")+(orbit.unlocked?" unlocked":"")}>
+        <div className="profile-orbit-card-heading"><img src={getExplorationEngramIcon(orbit.id)} alt=""/><div><strong>{orbit.name}</strong><small>{active?(complete?"Current · Complete":"Current orbit"):complete?"Complete":orbit.unlocked?"Unlocked":"Locked"}</small></div><b>{orbit.unlocked}/{orbit.total}</b></div>
+        <div className="profile-orbit-meter" role="progressbar" aria-label={orbit.name+" destination unlocks"} aria-valuenow={orbit.unlocked} aria-valuemax={orbit.total} aria-valuemin={0}>
+          {Array.from({length:orbit.total},(_,i)=><span key={i} className={i<orbit.unlocked?"filled":""}/>)}
+        </div>
+      </div>;
+    })}</div><p className="profile-orbit-next">{progress.nextDestination?<><span>{progress.unlocked===0?"Awaiting deployment":"Next destination"}</span><strong>{progress.nextDestination}</strong></>:<strong>✓ All destinations unlocked</strong>}</p></>:<p className="profile-help">Orbit progress temporarily unavailable.</p>}
+  </section>;
+}
 function Profile(){
   const [data,setData]=useState<ProfileResponse|null>(null);
   const [feed,setFeed]=useState<FeedEvent[]>([]);
@@ -136,7 +157,7 @@ function Profile(){
         <div className="guardian-metrics power-metrics">{Object.entries(data.power.breakdown).map(([key,value])=><div key={key}><span className="profile-power-label"><img className="profile-power-icon" src={getUiIcon(({weapons:"general/weapon.png",armor:"general/armor.png",artifacts:"general/artifact.png",level:"progression/level.png"} as const)[key as keyof typeof data.power.breakdown])} alt=""/>{pretty(key)}</span><strong>{fmt(value)}</strong></div>)}</div>
       </section>
     </div>
-    {window.location.hostname==="beta.discordiny.com"?<section className="profile-block"><div className="profile-block-header"><div><div className="profile-eyebrow">EXPLORATION</div><h2>Orbital Exploration</h2></div><a href="/activities">Open Director ↗</a></div><p className="profile-help">Unlock destinations and claim ship cargo in the Director.</p></section>:
+    {window.location.hostname==="beta.discordiny.com"?<ProfileOrbitProgress progress={data.orbitProgress}/>:
     <section className="profile-block travel-director"><div className="profile-block-header"><div><div className="profile-eyebrow">DESTINATION DIRECTOR</div><h2>Travel</h2></div></div>
       <button className="travel-director-trigger" type="button" aria-expanded={travelOpen} onClick={()=>setTravelOpen(open=>!open)}>
         <span className="travel-trigger-image" style={{backgroundImage:`linear-gradient(90deg,rgba(5,12,22,.1),rgba(5,12,22,.85)),url("${destinationImage(data.profile.zone)}")`}}/>

@@ -251,7 +251,6 @@ function GuardianDashboard({ user }: { user: User }) {
       </section>
     </div>
     <nav className="dh-home-shortcuts" aria-label="Quick access">
-      <a href="/activities"><span className="dh-shortcut-symbol" aria-hidden="true">◇</span><strong>Activities</strong><span>↗</span></a>
       <a className="dh-fishing-shortcut" href="/activities#director-fishing" style={bannerStyle(fishBackground)}><div><strong>Fishing</strong><small>Coming soon</small></div><span>↗</span></a>
       {([{name:"Vault",href:"/vault",icon:"general/weapon.png"},{name:"Armory",href:"/armory",icon:"general/armor.png"},{name:"Artifacts",href:"/artifacts",icon:"general/artifact.png"}] as const).map(item=><a key={item.name} href={item.href}><img src={getUiIcon(item.icon)} alt=""/><strong>{item.name}</strong><span>↗</span></a>)}
     </nav>

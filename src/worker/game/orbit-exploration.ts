@@ -9,7 +9,7 @@ import {ensureWeaponTokenMigration} from "./weapon-tokens.ts";
 import {cacheOwnershipGuard} from "./cache-weapons.ts";
 import {readPoolOwnership} from "./weapon-ownership.ts";
 import {explorationFeedType} from "./activity-feed.ts";
-import type {LiveOrbitSnapshot,LiveOrbitMutation} from "../../shared/live-orbit.ts";
+import type {LiveOrbitSnapshot,LiveOrbitMutation,OrbitProfileProgress} from "../../shared/live-orbit.ts";
 
 const destinationCatalog=VAULT_CATEGORIES.find(category=>category.slug==="destinations")?.activities??[];
 function orbit(id:OrbitId,name:string,sources:[string,number,number,number][],rarityOdds:Record<CrateRarity,number>):OrbitDefinition{
@@ -27,6 +27,31 @@ export const ORBITS:OrbitDefinition[]=[
 const sources=ORBITS.flatMap(o=>o.destinations.map(d=>d.source));
 export function orbitData(level:number,tokens:number,patrolCredits:OrbitConceptData["patrolCredits"]=[],weapons:OrbitCatalogWeapon[]=[]):OrbitConceptData{
   return {level,orbits:ORBITS,capHours:24,crateSeconds:120,engramHours:8,tokenHours:EXPLORATION_TOKEN_INTERVAL_SECONDS/3600,bonusEngramChance:0.0005,weapons,patrolCredits,weaponTokens:tokens};
+}
+
+// Profile needs only persistent destination unlocks, never the projected cargo
+// or patrol history. No initialization, mutation or extra polling is required.
+export async function readOrbitProfileProgress(db:D1Database,user:number,level:number):Promise<OrbitProfileProgress>{
+  let completed:string[]=[];
+  try {
+    const row=await db.prepare("SELECT json_extract(state,'$.completed') AS completed FROM orbit_exploration_v1 WHERE user_id=?").bind(user).first<{completed:string|null}>();
+    if(row?.completed){
+      const values:unknown=JSON.parse(row.completed);
+      if(Array.isArray(values))completed=values.filter((value):value is string=>typeof value==="string");
+    }
+  } catch(error) {
+    // A profile may be viewed before any player initializes orbital exploration.
+    if(!String(error).includes("no such table: orbit_exploration_v1"))throw error;
+  }
+  const data=orbitData(level,0);
+  const access=orbitUnlocks(data,{...createOrbitPreview(data),completed});
+  return {
+    currentOrbit:access.orbit?.id??null,
+    unlocked:access.destinations.length,
+    total:access.groups.reduce((sum,group)=>sum+group.destinations.length,0),
+    orbits:access.groups.map(group=>({id:group.orbit.id,name:group.orbit.name,unlocked:group.unlocked.length,total:group.destinations.length})),
+    nextDestination:access.nextObjective?.name??null,
+  };
 }
 
 type PersistedState=Omit<OrbitPreviewState,"level"|"weaponTokens"|"simulatedPatrolSeconds"|"simulatedAnyPatrolSeconds">;

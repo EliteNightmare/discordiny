@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {Hono} from "hono";
-import {readLiveOrbit,mutateLiveOrbit} from "../src/worker/game/orbit-exploration.ts";
+import {readLiveOrbit,mutateLiveOrbit,readOrbitProfileProgress} from "../src/worker/game/orbit-exploration.ts";
 import {registerOrbitExplorationRoutes} from "../src/worker/orbit-exploration.routes.ts";
 import {totalXpForLevel} from "../src/worker/game/level.ts";
 import {crateTotal,orbitUnlocks,stockTotal} from "../src/shared/orbit-concept.ts";
@@ -52,6 +52,36 @@ test("live API requires an eligible Beta account, ignores supplied user IDs and 
   assert.equal(snapshot.data.weapons.length,0);assert.equal(snapshot.version,0);
   assert.equal((await request("/api/game/orbits/unlock","beta",true,"POST",{version:0,user:8,source:"cosmodrome",simulatedPatrolSeconds:{cosmodrome:600}})).status,409);
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM orbit_exploration_v1 WHERE user_id=8").get().n,0);
+  sql.close();
+});
+test("profile orbit progress is read-only, scoped to the player, and follows persisted sequential destination unlocks",async()=>{
+  const {db,sql,patrol,act,stored}=fixture();
+  const empty=await readOrbitProfileProgress(db,user,100);
+  assert.deepEqual(empty,{currentOrbit:null,unlocked:0,total:9,orbits:[
+    {id:"inner",name:"Inner Orbit",unlocked:0,total:3},
+    {id:"central",name:"Central Orbit",unlocked:0,total:3},
+    {id:"outer",name:"Outer Orbit",unlocked:0,total:3},
+  ],nextDestination:"Cosmodrome"});
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name='orbit_exploration_v1'").get().n,0);
+  await readLiveOrbit(db,user,now);patrol();await act("unlock",0,{source:"cosmodrome"});
+  const before=stored();
+  const partial=await readOrbitProfileProgress(db,user,100);
+  assert.equal(partial.currentOrbit,"inner");assert.equal(partial.unlocked,1);
+  assert.equal(partial.orbits[0].unlocked,1);assert.equal(partial.nextDestination,"European Dead Zone");
+  assert.deepEqual(stored(),before);
+  assert.deepEqual(await readOrbitProfileProgress(db,8,2),empty);
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM orbit_exploration_v1 WHERE user_id=8").get().n,0);
+  const state=JSON.parse(before.state);state.completed=["cosmodrome","edz","moon","nessus"];
+  sql.prepare("UPDATE orbit_exploration_v1 SET state=? WHERE user_id=?").run(JSON.stringify(state),user);
+  const central=await readOrbitProfileProgress(db,user,100);
+  assert.equal(central.currentOrbit,"central");assert.equal(central.unlocked,4);
+  assert.deepEqual(central.orbits.map(orbit=>orbit.unlocked),[3,1,0]);
+  state.completed.push("dreaming city","europa","neomuna","throne world","pale heart");
+  sql.prepare("UPDATE orbit_exploration_v1 SET state=? WHERE user_id=?").run(JSON.stringify(state),user);
+  const complete=await readOrbitProfileProgress(db,user,100);
+  assert.equal(complete.currentOrbit,"outer");assert.equal(complete.unlocked,9);
+  assert.equal(complete.nextDestination,null);
+  assert.deepEqual(complete.orbits.map(orbit=>orbit.unlocked),[3,3,3]);
   sql.close();
 });
 test("migration preserves old cargo once, freezes it at cutoff, and new accounts accrue nothing before first unlock",async()=>{
