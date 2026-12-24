@@ -1,6 +1,6 @@
 // Crate opening balance. Crates contribute tiny fixed-value material credits;
 // bulk opening rounds the aggregate once, with unbiased fractional rounding.
-import {CRATE_KINDS,CRATE_RARITIES,ORBIT_IDS,type CrateKind,type CrateRarity,type OrbitConceptData,type OrbitId,type OrbitPreviewState,type OrbitStock} from "./orbit-concept.ts";
+import {CRATE_KINDS,CRATE_RARITIES,ORBIT_IDS,orbitUnlocks,type CrateKind,type CrateRarity,type OrbitConceptData,type OrbitId,type OrbitPreviewState,type OrbitStock} from "./orbit-concept.ts";
 import {EXPLORE_MAX_SECONDS,explorationWeaponTokens} from "./exploration-rewards.ts";
 
 export const CRATE_VALUE_MULTIPLIERS:Record<CrateRarity,number>={uncommon:1,rare:1.5,legendary:2.5};
@@ -75,7 +75,10 @@ export function simulateOrbitClaim(data:OrbitConceptData,state:OrbitPreviewState
   // Engram pools are the complete named orbit, never mixed with previous
   // or later orbits. A destination unlock contributes production; the first
   // destination in an orbit unlocks its whole engram catalog.
+  const unlockedOrbits=new Set(orbitUnlocks(data,state).active.map(group=>group.orbit.id));
   for(const id of ORBIT_IDS){
+    // Defensive guard: even stale or malformed stored cargo cannot pay a locked tier.
+    if(!unlockedOrbits.has(id)){result.unopened[id]=state.stock.engrams[id];continue;}
     const sources=new Set(data.orbits.find(orbit=>orbit.id===id)?.destinations.map(d=>d.source)??[]);
     const pool=[...new Map((data.weapons??[]).filter(w=>sources.has(w.source)).map(w=>[key(w.name),w])).values()];
     for(let i=0;i<state.stock.engrams[id];i++){

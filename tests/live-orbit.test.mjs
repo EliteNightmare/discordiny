@@ -95,12 +95,47 @@ test("migration preserves old cargo once, freezes it at cutoff, and new accounts
   assert.equal((await readLiveOrbit(db,8,now+86400)).legacySeconds,0);
   sql.exec("INSERT INTO player_cooldowns VALUES(9,'explore',"+(now+100)+")");
   assert.equal((await readLiveOrbit(db,9,now+1000)).legacySeconds,0);
-  const both=await Promise.all([act("legacy-claim",0,{},now+86400),act("legacy-claim",0,{},now+86400)]);
+  const both=await Promise.all([act("legacy-claim",0,{legacyConfirmed:true},now+86400),act("legacy-claim",0,{legacyConfirmed:true},now+86400)]);
   const success=both.find(r=>r.receipt);assert.ok(success);assert.equal(both.filter(r=>r.receipt).length,1);
   assert.equal(success.receipt.rewards.Glimmer,125000);assert.equal(success.receipt.rewards.XP,75000);assert.equal(balance(),103);
   assert.equal(success.snapshot.legacySeconds,0);
   assert.equal(balance("Glimmer"),125000);
-  assert.equal((await act("legacy-claim",success.snapshot.version,{},now+86400)).status,409);
+  assert.equal((await act("legacy-claim",success.snapshot.version,{legacyConfirmed:true},now+86400)).status,409);
+  sql.close();
+});
+test("EDZ cargo and pending old Dreaming City rewards stay separate, including stale clients",async()=>{
+  const {db,sql,act,patrol,stored}=fixture();
+  sql.exec("UPDATE player_profiles SET zone='Dreaming City' WHERE user_id=7; INSERT INTO weapons VALUES('Dreaming Test','dreaming city','legendary'),('Outer Test','neomuna','legendary')");
+  const initial=await readLiveOrbit(db,user,now);
+  assert.equal(initial.legacyZone,"Dreaming City");
+  patrol("cosmodrome",600,5);patrol("edz",600,5);
+  await act("unlock",0,{source:"cosmodrome"});
+  const unlocked=await act("unlock",1,{source:"edz"});
+  assert.deepEqual(unlocked.snapshot.state.completed,["cosmodrome","edz"]);
+  const row=stored(),state=JSON.parse(row.state);
+  state.seed=123456789;state.stock.engrams.inner=20;
+  // Even erroneous future-tier cargo cannot drop gear before the tier unlocks.
+  state.stock.engrams.central=2;state.stock.engrams.outer=1;
+  sql.prepare("UPDATE orbit_exploration_v1 SET state=? WHERE user_id=?").run(JSON.stringify(state),user);
+  const oldClient=await act("legacy-claim",2);
+  assert.equal(oldClient.status,409);
+  assert.match(oldClient.error,/claimed separately/);
+  assert.equal(stored().version,2);
+  const claim=await act("claim",2);
+  assert.ok(claim.receipt.weapons.length>0);
+  assert.ok(claim.receipt.weapons.every(w=>w.orbit==="inner"&&["edz","cosmodrome","moon"].includes(w.source)));
+  assert.equal(claim.snapshot.legacySeconds,43200);
+  assert.deepEqual(claim.receipt.unopened,{inner:0,central:2,outer:1});
+  assert.deepEqual(claim.snapshot.state.stock.engrams,{inner:0,central:2,outer:1});
+  assert.ok(sql.prepare("SELECT weapon_name FROM player_weapons WHERE user_id=?").all(user).every(w=>!w.weapon_name.includes("Dreaming")&&!w.weapon_name.includes("Central")&&!w.weapon_name.includes("Outer")));
+  assert.ok(sql.prepare("SELECT activity_name FROM global_activity_feed").all().every(row=>row.activity_name==="Exploration"));
+  // Claiming the migration balance is a separate, explicitly labelled action.
+  const legacy=await act("legacy-claim",claim.snapshot.version,{legacyConfirmed:true});
+  assert.equal(legacy.snapshot.legacySeconds,0);
+  assert.equal(legacy.receipt.weapons.length,1);
+  assert.equal(legacy.receipt.weapons[0].source,"dreaming city");
+  assert.deepEqual(legacy.snapshot.state.stock.engrams,{inner:0,central:2,outer:1});
+  assert.equal(sql.prepare("SELECT activity_name FROM global_activity_feed WHERE weapon_name LIKE 'Dreaming Test%'").get().activity_name,"Legacy Exploration: Dreaming City");
   sql.close();
 });
 test("live unlock, passive cargo, patrol credits and claim are revision-guarded and atomic",async()=>{

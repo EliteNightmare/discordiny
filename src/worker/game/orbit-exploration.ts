@@ -1,6 +1,6 @@
 import {EXPLORATION_TOKEN_INTERVAL_SECONDS,EXPLORE_MAX_SECONDS,activeExplorationDestination} from "../../shared/exploration-rewards.ts";
 import {VAULT_CATEGORIES} from "../../shared/vault-categories.ts";
-import {advanceOrbitPreview,applyPatrolBoost,claimOrbitPreview,createOrbitPreview,orbitUnlocks,stockTotal,unlockOrbitDestination,emptyOrbitStock,ORBIT_IDS,type OrbitConceptData,type OrbitDefinition,type OrbitPreviewState,type CrateRarity,type OrbitId} from "../../shared/orbit-concept.ts";
+import {advanceOrbitPreview,applyPatrolBoost,claimOrbitPreview,createOrbitPreview,orbitUnlocks,stockTotal,unlockOrbitDestination,emptyOrbitStock,type OrbitConceptData,type OrbitDefinition,type OrbitPreviewState,type CrateRarity,type OrbitId} from "../../shared/orbit-concept.ts";
 import {originalOrbitClaim,simulateOrbitClaim,type OrbitClaimResult,type OrbitCatalogWeapon} from "../../shared/orbit-crate-rewards.ts";
 import {WEAPON_TOKEN} from "../../shared/weapon-tokens.ts";
 import {calculateLevel,totalXpForLevel,getLevelProgress} from "./level.ts";
@@ -24,7 +24,6 @@ export const ORBITS:OrbitDefinition[]=[
   orbit("central","Central Orbit",[["nessus",25,25,4],["dreaming city",30,30,5],["europa",40,35,6]],{uncommon:100,rare:50,legendary:0}),
   orbit("outer","Outer Orbit",[["neomuna",50,40,7],["throne world",60,45,8],["pale heart",75,50,9]],{uncommon:100,rare:100,legendary:35}),
 ];
-const sources=ORBITS.flatMap(o=>o.destinations.map(d=>d.source));
 export function orbitData(level:number,tokens:number,patrolCredits:OrbitConceptData["patrolCredits"]=[],weapons:OrbitCatalogWeapon[]=[]):OrbitConceptData{
   return {level,orbits:ORBITS,capHours:24,crateSeconds:120,engramHours:8,tokenHours:EXPLORATION_TOKEN_INTERVAL_SECONDS/3600,bonusEngramChance:0.0005,weapons,patrolCredits,weaponTokens:tokens};
 }
@@ -124,7 +123,8 @@ export async function readLiveOrbit(db:D1Database,user:number,now=epoch()):Promi
   return publicSnapshot(await load(db,user,now));
 }
 
-async function catalog(db:D1Database,user:number):Promise<OrbitCatalogWeapon[]>{
+async function catalog(db:D1Database,user:number,sources:readonly string[]):Promise<OrbitCatalogWeapon[]>{
+  if(!sources.length)return [];
   const rows=(await db.prepare("SELECT name,lower(trim(source)) AS source,rarity FROM weapons WHERE lower(trim(source)) IN (SELECT value FROM json_each(?)) ORDER BY source,name").bind(JSON.stringify(sources)).all<Omit<OrbitCatalogWeapon,"owned">>()).results;
   // Old destination catalogs can contain only the base weapon; preserve the
   // same synthetic Adept family that the Vault and old exploration support.
@@ -186,16 +186,23 @@ export async function mutateLiveOrbit(db:D1Database,user:number,action:OrbitActi
   }else if(action==="claim"||action==="legacy-claim"){
     if(action==="legacy-claim"){
       if(!legacySeconds)return {error:"Legacy exploration already claimed.",status:409};
-      receipt=legacyClaim(s,await catalog(db,user));legacySeconds=0;
+      // Reject cached clients that used the main cargo button for legacy rewards.
+      if(input.legacyConfirmed!==true)return {error:"Legacy rewards must be claimed separately. Refresh the page.",status:409};
+      const zone=activeExplorationDestination(row.legacy_zone??row.zone).toLowerCase();
+      receipt=legacyClaim(s,await catalog(db,user,[zone]));legacySeconds=0;
     }else{
       if(!stockTotal(state.stock))return {error:"No exploration cargo is ready.",status:409};
-      // Read the weapon catalogue and inventory only if a claim has engrams.
-      const weapons=ORBIT_IDS.some(id=>state.stock.engrams[id]>0)?await catalog(db,user):[];
+      // Read only the weapon pools of unlocked orbits that actually have
+      // engrams in this cargo. No legacy or higher-tier pool can enter a roll.
+      const engramSources=orbitUnlocks(data,state).active
+        .filter(group=>state.stock.engrams[group.orbit.id]>0)
+        .flatMap(group=>group.orbit.destinations.map(destination=>destination.source));
+      const weapons=await catalog(db,user,engramSources);
       receipt=simulateOrbitClaim({...data,weapons},state,weapons.filter(w=>w.owned).map(w=>w.name));
       const gained=receipt.rewards[WEAPON_TOKEN]??0;
       next={...claimOrbitPreview(state,gained),stock:{...emptyOrbitStock(),engrams:receipt.unopened},seed:seed()};
       if(!receipt.weapons.length&&!Object.values(receipt.rewards).some(v=>v>0)&&stockTotal(next.stock)===stockTotal(state.stock)){
-        return {error:"These engrams are waiting for their weapon catalogue.",status:409};
+        return {error:"These engrams are waiting for their orbit to unlock or their weapon catalogue.",status:409};
       }
     }
   }else return {error:"Unknown exploration action.",status:400};
@@ -222,7 +229,7 @@ export async function mutateLiveOrbit(db:D1Database,user:number,action:OrbitActi
       writes.push(db.prepare(`INSERT INTO ${table}(user_id,${column},amount) SELECT ?,?,? WHERE ${guard}
         ON CONFLICT(user_id,${column}) DO UPDATE SET amount=${table}.amount+excluded.amount`).bind(user,name,amount,...args));
     }
-    const activity=action==="legacy-claim"?"Exploration: "+activeExplorationDestination(row.legacy_zone??row.zone):"Exploration";
+    const activity=action==="legacy-claim"?"Legacy Exploration: "+activeExplorationDestination(row.legacy_zone??row.zone):"Exploration";
     // Bulk insert all drops in two statements, keeping large cargo claims
     // below D1's statement limits and grouping announcements by receipt.
     if(receipt.weapons.length){

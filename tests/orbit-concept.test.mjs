@@ -250,6 +250,17 @@ test("engrams only use their own orbit pool, never repeat weapons, and completed
   assert.deepEqual(missing.unopened,{inner:40,central:40,outer:40});
 });
 
+test("Inner-only cargo cannot open Central or Outer engrams even if they are present in stored cargo",()=>{
+  const data=fixture();
+  data.weapons.push({name:"Dreaming Test",source:"dreaming city",rarity:"legendary",owned:false});
+  const state={...createOrbitPreview(data,75),completed:["cosmodrome","edz"]};
+  state.stock.engrams={inner:20,central:20,outer:20};
+  const receipt=simulateOrbitClaim(data,state,[]);
+  assert.equal(receipt.weapons.length,2);
+  assert.ok(receipt.weapons.every(weapon=>weapon.orbit==="inner"&&weapon.source==="cosmodrome"));
+  assert.deepEqual(receipt.unopened,{inner:0,central:20,outer:20});
+  assert.ok(receipt.engramTokens>=18&&receipt.engramTokens<=54);
+});
 test("cargo opening uses the highest collected rarity and actual crate type, with engram and token fallbacks",()=>{
   const stock=emptyOrbitStock();
   stock.tokens=1;
@@ -276,7 +287,12 @@ test("cargo opening locks repeat claims and reveals every engram weapon using it
   assert.match(ui,/<WeaponRevealIcon weapon=\{weapon\}/);
   assert.match(ui,/orbit-weapon-card.*weapon.adept\?" adept"/);
   assert.match(ui,/if\(lock.current\|\|!snapshot\)return/);
-  assert.match(ui,/disabled=\{busy\|\|\(!legacySeconds\&\&!stockTotal\(state.stock\)\)\}/);
+  assert.match(ui,/disabled=\{busy\|\|!stockTotal\(state.stock\)\}/);
+  assert.match(ui,/onClaim=\{\(\)=>void mutate\("claim"\)\}/);
+  assert.match(ui,/onLegacyClaim=\{\(\)=>void mutate\("legacy-claim"\)\}/);
+  assert.match(ui,/CLAIM LEGACY/);
+  assert.match(ui,/legacyConfirmed:true/);
+  assert.doesNotMatch(ui,/mutate\(snapshot.legacySeconds\?/);
   assert.match(ui,/opening&&receipt\?<CargoOpening/);
   assert.match(ui,/window.clearTimeout\(timer\)/);
   assert.match(ui,/onClick=\{onFinish\} autoFocus>Skip/);

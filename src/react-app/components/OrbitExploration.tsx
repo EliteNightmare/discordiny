@@ -126,7 +126,7 @@ function WeaponReveal({receipt,onClose,legacy}:{receipt:OrbitClaimResult;onClose
     </section>
   </dialog>,document.body);
 }
-function ExplorationCard({data,state,onClaim,onComplete,onBoost,onRefreshCredits,receipt,opening,onFinishOpening,busy,legacySeconds,tick,message}:{data:OrbitConceptData;state:OrbitPreviewState;onClaim:()=>void;onComplete:(source:string)=>void;onBoost:()=>void;onRefreshCredits:()=>Promise<void>;receipt:OrbitClaimResult|null;opening:boolean;onFinishOpening:()=>void;busy:boolean;legacySeconds:number;tick:number;message:string}){
+function ExplorationCard({data,state,onClaim,onLegacyClaim,onComplete,onBoost,onRefreshCredits,receipt,opening,onFinishOpening,busy,legacySeconds,legacyZone,tick,message}:{data:OrbitConceptData;state:OrbitPreviewState;onClaim:()=>void;onLegacyClaim:()=>void;onComplete:(source:string)=>void;onBoost:()=>void;onRefreshCredits:()=>Promise<void>;receipt:OrbitClaimResult|null;opening:boolean;onFinishOpening:()=>void;busy:boolean;legacySeconds:number;legacyZone:string|null;tick:number;message:string}){
   const access=orbitUnlocks(data,state),n=access.destinations.length,displayElapsed=Math.min(data.capHours*3600,state.elapsedSeconds+(n?tick:0)),capped=displayElapsed>=data.capHours*3600;
   const boost=availablePatrolBoost(data,state),cycles=boost.reduce((sum,c)=>sum+c.available,0);
   const locked=(data.patrolCredits??[]).filter(c=>c.destination).reduce((sum,c)=>sum+Math.max(0,c.cycles-(state.patrolApplied[c.destination]??0)),0)-cycles;
@@ -149,7 +149,11 @@ function ExplorationCard({data,state,onClaim,onComplete,onBoost,onRefreshCredits
     <progress max={data.capHours*3600} value={displayElapsed} aria-label="Exploration accumulation"/>
     <StockTiles stock={stock} data={data} state={state} detail={detail} onDetail={value=>{setTrackerOpen(false);setDetail(current=>current===value?null:value);}}/>
     {detail&&<CargoBreakdown data={data} state={state} stock={stock} detail={detail} onClose={()=>setDetail(null)}/>}
-    <div className="orbit-card-foot"><span>{legacySeconds?<strong className="orbit-legacy-ready" title="Unclaimed rewards from the previous Exploration system">Legacy rewards ready</strong>:capped?<strong className="orbit-cargo-full">Ship Cargo FULL</strong>:n?((data.crateSeconds-state.crateWork)/n>tick?"Next crate in "+time((data.crateSeconds-state.crateWork)/n-tick):"Cargo updating…"):"Unlock to begin"}</span><button type="button" className="orbit-tracker-toggle" title="Patrol tracker and bonus cargo" aria-label="Patrol tracker and bonus cargo" aria-expanded={trackerOpen} onClick={()=>{setDetail(null);setTrackerOpen(open=>!open);}}>↻{cycles>0&&<b>{format(cycles)}</b>}</button><button type="button" className="orbit-claim" disabled={busy||(!legacySeconds&&!stockTotal(state.stock))} onClick={()=>{onClaim();setDetail(null);setTrackerOpen(false);}}>{busy?"…":"CLAIM"}</button></div>
+    <div className="orbit-card-foot"><span>{capped?<strong className="orbit-cargo-full">Ship Cargo FULL</strong>:n?((data.crateSeconds-state.crateWork)/n>tick?"Next crate in "+time((data.crateSeconds-state.crateWork)/n-tick):"Cargo updating…"):"Unlock to begin"}</span><button type="button" className="orbit-tracker-toggle" title="Patrol tracker and bonus cargo" aria-label="Patrol tracker and bonus cargo" aria-expanded={trackerOpen} onClick={()=>{setDetail(null);setTrackerOpen(open=>!open);}}>↻{cycles>0&&<b>{format(cycles)}</b>}</button><button type="button" className="orbit-claim" disabled={busy||!stockTotal(state.stock)} onClick={()=>{onClaim();setDetail(null);setTrackerOpen(false);}}>{busy?"…":"CLAIM"}</button></div>
+    {legacySeconds>0&&<div className="orbit-legacy-claim-row">
+      <span><strong>Legacy rewards</strong><small>{legacyZone??"Previous destination"} · {time(legacySeconds)}</small></span>
+      <button type="button" className="orbit-legacy-claim" disabled={busy} title="Claim your saved pre-orbit exploration rewards separately from ship cargo" onClick={()=>{onLegacyClaim();setDetail(null);setTrackerOpen(false);}}>CLAIM LEGACY</button>
+    </div>}
     <div className="orbit-patrol-boost" data-expanded={trackerOpen}><div title={boost.map(c=>c.destination+": "+c.available+" cycles").join("\n")}><strong>Patrol tracker</strong><small className="orbit-patrol-desktop-copy">{time(verifiedPlaytime)} verified · {format(cycles)} cycles ready{locked>0?" · "+format(locked)+" locked":""}</small><small className="orbit-patrol-mobile-copy">{Math.floor(verifiedPlaytime/60)}m verified · {format(cycles)} bonus cycles{locked>0?" · "+format(locked)+" locked":""}</small>{refreshError&&<small role="alert">Unable to refresh credits</small>}</div><button type="button" title="Refresh verified patrol progress" aria-label="Refresh verified patrol progress" className="orbit-patrol-refresh" disabled={refreshing||busy} onClick={async()=>{setRefreshing(true);setRefreshError(false);try{await onRefreshCredits();}catch{setRefreshError(true);}finally{setRefreshing(false);}}}><span className="orbit-patrol-desktop-copy">{refreshing?"Refreshing…":"Refresh"}</span><span className="orbit-patrol-mobile-copy" aria-hidden="true">{refreshing?"…":"↻"}</span></button><button type="button" aria-label="Add patrol bonus cycles to cargo" title="Add patrol bonus cycles to cargo" disabled={busy||!cycles||capped} onClick={()=>{onBoost();setDetail(null);setTrackerOpen(false);}}><span className="orbit-patrol-desktop-copy">ADD TO CARGO</span><span className="orbit-patrol-mobile-copy" aria-hidden="true">ADD</span></button></div>
     </div>
     <NextObjective data={data} state={state} onComplete={onComplete} busy={busy}/>
@@ -199,7 +203,7 @@ export default function OrbitExploration({surface,onReward}:Props){
     // counters alongside every other Discordiny activity.
     showActivityLoot({weapons:[],materials,xp,source:legacy?"Legacy Exploration":"Exploration",origin:"discordiny"},()=>{},result.before??null);
     const unopened=ORBIT_IDS.reduce((sum,id)=>sum+receipt.unopened[id],0);
-    if(unopened)setMessage(format(unopened)+" unopened engrams retained until their weapon pools are available.");
+    if(unopened)setMessage(format(unopened)+" unopened engrams retained until their orbits and weapon pools are available.");
     else if(!receipt.weapons.length&&!Object.values(receipt.rewards).some(v=>v>0))setMessage("No whole reward units from this cargo.");
     setBusy(false);
   },[]);
@@ -208,7 +212,7 @@ export default function OrbitExploration({surface,onReward}:Props){
     lock.current=true;setBusy(true);setMessage("");requestId.current++;
     let animating=false;
     try{
-      const response=await fetch("/api/game/orbits/"+action,{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({version:snapshot.version,...(source?{source}:{})})});
+      const response=await fetch("/api/game/orbits/"+action,{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({version:snapshot.version,...(source?{source}:{}),...(action==="legacy-claim"?{legacyConfirmed:true}:{})})});
       const result=await response.json() as LiveOrbitMutation&{error?:string};
       if(!response.ok)throw Error(result.error??"Exploration update failed.");
       receive(result.snapshot);lastRead.current=Date.now();
@@ -224,7 +228,7 @@ export default function OrbitExploration({surface,onReward}:Props){
   }
   const done=useCallback(()=>{if(opening)finishOpening(opening);},[opening,finishOpening]);
   return <div className={"orbit-exploration-shell orbit-surface-"+surface}>
-    {snapshot?<ExplorationCard data={snapshot.data} state={snapshot.state} onClaim={()=>void mutate(snapshot.legacySeconds?"legacy-claim":"claim")} onComplete={source=>void mutate("unlock",source)} onBoost={()=>void mutate("boost")} onRefreshCredits={()=>refresh(true)} receipt={opening?.receipt??null} opening={!!opening} onFinishOpening={done} busy={busy} tick={tick} legacySeconds={snapshot.legacySeconds} message={message}/>:<section className="orbit-exploration-card orbit-locked" aria-label="Exploration"><header className="orbit-card-head"><div><span className="orbit-eyebrow">EXPLORATION</span><h2>{message?"Exploration unavailable":"Connecting…"}</h2></div>{message&&<button type="button" onClick={()=>void refresh(true).catch(e=>setMessage(e.message))}>Retry</button>}</header></section>}
+    {snapshot?<ExplorationCard data={snapshot.data} state={snapshot.state} onClaim={()=>void mutate("claim")} onLegacyClaim={()=>void mutate("legacy-claim")} onComplete={source=>void mutate("unlock",source)} onBoost={()=>void mutate("boost")} onRefreshCredits={()=>refresh(true)} receipt={opening?.receipt??null} opening={!!opening} onFinishOpening={done} busy={busy} tick={tick} legacySeconds={snapshot.legacySeconds} legacyZone={snapshot.legacyZone} message={message}/>:<section className="orbit-exploration-card orbit-locked" aria-label="Exploration"><header className="orbit-card-head"><div><span className="orbit-eyebrow">EXPLORATION</span><h2>{message?"Exploration unavailable":"Connecting…"}</h2></div>{message&&<button type="button" onClick={()=>void refresh(true).catch(e=>setMessage(e.message))}>Retry</button>}</header></section>}
     {reveal&&<WeaponReveal receipt={reveal.receipt} legacy={reveal.legacy} onClose={()=>setReveal(null)}/>}
   </div>;
 }
