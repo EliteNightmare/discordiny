@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {PATROL_MODE} from "../../shared/patrol-exploration.ts";
-import { DESTINY_LINK_LABELS } from "../../shared/destiny-link-categories.ts";
+import { DESTINY_LINK_LABELS, activityLinkTitle } from "../../shared/destiny-link-categories.ts";
 
 type RulePreview={
   rule_id:string;rule_name:string;difficulty:string;category:string;activity_id:string|null;target_name:string|null;
@@ -28,7 +28,7 @@ const categories:Record<string,string>=DESTINY_LINK_LABELS;
 const timestamp=(value:number|string|null)=>value?new Date(value).toLocaleString():"Pending";
 function RewardPreview({rule}:{rule:Pick<RulePreview,"rule_name"|"difficulty"|"category"|"activity_id"|"target_name"|"multiplier"|"rolls"|"requires_fresh"|"tiers">}){
   return <div className="destiny-tracker-rule">
-    <strong>{rule.rule_name} · {rule.difficulty}</strong>
+    <strong>{activityLinkTitle(rule.rule_name,rule.category)} · {rule.difficulty}</strong>
     <div>{categories[rule.category]??rule.category} · {rule.activity_id?(rule.target_name??rule.activity_id):"General category · shared weapon pool"}</div>
     <div className="destiny-tracker-reward-values"><span><b>{rule.multiplier}×</b> regular rewards</span><span><b>{rule.rolls}</b> weapon roll {rule.rolls===1?"attempt":"attempts"}</span><span>{rule.requires_fresh===1?"Fresh completion required":"Any completed run"}</span></div>
     {rule.tiers&&<small>Configured tier{rule.tiers.length===1?"":"s"}: {rule.tiers.join(", ")}</small>}
@@ -58,7 +58,7 @@ function EvidenceRow({r,onReviewRule,previewRules,previewLinksEnabled,signatureA
   const exact=(r.match_status==="exact"||r.match_status==="difficulty_conflict")&&r.rule_name!==null&&r.difficulty!==null&&r.category!==null&&r.multiplier!==null&&r.rolls!==null&&r.requires_fresh!==null;
   return <article className="destiny-tracker-evidence">
     <div className="destiny-link-row">
-      <div><strong>{r.activity_name||r.rule_name||"Activity mode "+r.mode}</strong>
+      <div><strong>{activityLinkTitle(r.activity_name||r.rule_name||"Activity mode "+r.mode,r.category??automatic?.category??"")}</strong>
         <small>{timestamp(r.period)} · {r.completed?"Completed":"Incomplete"} · {r.fresh===1?"Fresh":r.fresh===0?"Checkpoint":"Fresh unknown"} · {detected&&<>Difficulty: {detected} · </>}Tier {r.tier??"unknown"}</small>
         <small>{r.membership} · <a href={"https://www.bungie.net/en/PGCR/"+r.instance} target="_blank" rel="noreferrer">View PGCR</a></small>
       </div>
@@ -107,7 +107,7 @@ function EvidenceRow({r,onReviewRule,previewRules,previewLinksEnabled,signatureA
       <p>{r.difficulty_source==="tier"?"The difficulty is already identified by your tier mapping. You may optionally save this exact observed PGCR signature to its reward rule.":"These are the identifiers observed in this PGCR, including the numeric tier. Choose the real difficulty you played. This assignment applies only to the exact signature."}</p>
       {assignmentOptions.length>0?<><div className="destiny-link-fields"><label>Saved difficulty<select aria-label="Assign reported tier" value={selectedAssignment} onChange={e=>setAssignment(e.target.value)} disabled={busy}>
         <option value="">Select the played difficulty</option>
-        {assignmentOptions.map(rule=><option key={rule.rule_id} value={rule.rule_id}>{rule.rule_name} · {rule.difficulty} → {rule.target_name??(categories[rule.category]??rule.category)}</option>)}
+        {assignmentOptions.map(rule=><option key={rule.rule_id} value={rule.rule_id}>{activityLinkTitle(rule.rule_name,rule.category)} · {rule.difficulty} → {rule.target_name??(categories[rule.category]??rule.category)}</option>)}
       </select></label></div>
       {assignmentChoice&&<RewardPreview rule={assignmentChoice}/>}
       <button type="button" disabled={busy||!assignmentChoice} onClick={()=>void onAssign(r,selectedAssignment)}>Confirm tier assignment</button></>:<p>No matching saved difficulty rule. Configure this activity and the difficulty you played first.</p>}
@@ -123,7 +123,7 @@ function EvidenceRow({r,onReviewRule,previewRules,previewLinksEnabled,signatureA
           <label>Filter saved rules<input placeholder="e.g. Prophecy" value={ruleSearch} onChange={e=>{setRuleSearch(e.target.value);setChosenRule("");}} disabled={busy}/></label>
           <label>Saved difficulty<select aria-label="Saved difficulty" value={chosenRule} onChange={e=>setChosenRule(e.target.value)} disabled={busy}>
             <option value="">Select a saved rule</option>
-            {found.map(rule=><option key={rule.rule_id} value={rule.rule_id}>{rule.rule_name} · {rule.difficulty} → {rule.target_name??(categories[rule.category]??rule.category)}</option>)}
+            {found.map(rule=><option key={rule.rule_id} value={rule.rule_id}>{activityLinkTitle(rule.rule_name,rule.category)} · {rule.difficulty} → {rule.target_name??(categories[rule.category]??rule.category)}</option>)}
           </select></label>
         </div>
         {selectedRule&&<RewardPreview rule={selectedRule}/>}

@@ -9,7 +9,7 @@ import PatrolDestinationManager from "./PatrolDestinationManager";
 import DestinyPayoutManager from "./DestinyPayoutManager";
 import DestinyRewardLedger from "./DestinyRewardLedger";
 
-import { DESTINY_LINK_LABELS as LABELS, opsCategoryForCatalogue, type LinkCategory as Category } from "../../shared/destiny-link-categories.ts";
+import { DESTINY_LINK_LABELS as LABELS, opsCategoryForCatalogue, activityLinkKey, activityLinkTitle, isQuickplayName, quickplayOpsCategory, type LinkCategory as Category } from "../../shared/destiny-link-categories.ts";
 type Rewards={multiplier:number;rolls:number;fresh:boolean};
 type Rule=Rewards&{id:string;name:string;difficulty:string;category:Category;activityId:string|null;signatures:BungieSignature[]};
 type Legacy=Rewards&{hash:string;tier:number|null;name:string;bungie_category:string;category:Category;activity_id:string|null};
@@ -46,7 +46,7 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  return()=>controller.abort();
  },[]);
  const owners=useMemo(()=>new Map((config?.rules??[]).flatMap(r=>r.signatures.map(s=>[keyOf(s),r.id] as const))),[config]);
- const linkedNames=useMemo(()=>new Set((config?.rules??[]).map(r=>r.name.toLowerCase())),[config]);
+ const linkedKeys=useMemo(()=>new Set((config?.rules??[]).map(r=>activityLinkKey(r.name,r.category))),[config]);
  const savedGroups=useMemo(()=>{
  const grouped=new Map<string,Rule[]>();
  for(const rule of config?.rules??[]){
@@ -66,7 +66,7 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  },[savedGroups,savedCategory,config,search]);
  function edit(next:ActivityDraft,filter?:string){setDraft(next);setTab("browse");setLegacyHash(filter);setError("");setNotice("");requestAnimationFrame(()=>editor.current?.scrollIntoView({block:"start"}));}
  function start(choice:BungieGroupChoice){
- const existing=(config?.rules??[]).filter(r=>r.name.toLowerCase()===choice.name.toLowerCase());
+ const existing=(config?.rules??[]).filter(r=>activityLinkKey(r.name,r.category)===activityLinkKey(choice.name,choice.category));
  const sameLink=existing.every(r=>r.category===existing[0]?.category&&r.activityId===existing[0]?.activityId);
  const selectedExisting=sameLink?existing:[];
  const seed=legacySeed&&legacyHash===legacySeed.hash?legacySeed:null;
@@ -90,7 +90,7 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  }
  if(!rows.length)rows.push(blank(category));
  if(seed&&!selectedExisting.length)for(const row of rows){row.multiplier=seed.multiplier;row.rolls=seed.rolls;row.fresh=seed.fresh;}
- edit({name:choice.name,sourceCategory:choice.category,category,activityId:selectedExisting[0]?.activityId??seed?.activity_id??null,difficulties:rows,available:available});setLegacySeed(null);
+ edit({name:selectedExisting[0]?.name??choice.name,sourceCategory:choice.category,category,activityId:selectedExisting[0]?.activityId??seed?.activity_id??null,difficulties:rows,available:available});setLegacySeed(null);
  if(!sameLink)setNotice("Existing links have different targets. Review them in Saved activities before consolidating.");
  }
  function patch(value:Partial<ActivityDraft>){setDraft(old=>old?{...old,...value}:old);}
@@ -118,11 +118,16 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  }
  function configureFromTracker(seed:TrackerActivitySeed){
    if(draft){setError("Finish or cancel your existing activity draft before configuring a new PGCR.");return;}
-   const existing=(config?.rules??[]).filter(r=>trackerGroupKey(r.name)===trackerGroupKey(seed.name));
+   const quickplay=isQuickplayName(seed.name);
+   const opsCategory=opsCategoryForCatalogue(quickplayOpsCategory([seed.name]));
+   const existing=(config?.rules??[]).filter(r=>quickplay?
+     (opsCategory&&activityLinkKey(r.name,r.category)===activityLinkKey(seed.name,opsCategory))||
+       (isQuickplayName(r.name)&&r.signatures.some(s=>s.mode===seed.mode&&s.reference_hash===seed.reference_hash&&s.director_hash===seed.director_hash))
+     :trackerGroupKey(r.name)===trackerGroupKey(seed.name));
    const sameLink=existing.every(r=>r.name===existing[0]?.name&&r.category===existing[0]?.category&&r.activityId===existing[0]?.activityId);
    if(!sameLink){chooseTab("saved");setSavedCategory("all");setSearch(seed.name);setNotice("Multiple saved activity groups share this name. Review the intended group first.");return;}
-   const sourceCategory=seed.mode===82?"Dungeons":seed.mode===4?"Raids":"";
-   const category=existing[0]?.category??(seed.mode===82?"dungeon":seed.mode===4?"raid":"");
+   const sourceCategory=seed.mode===82?"Dungeons":seed.mode===4?"Raids":opsCategory?LABELS[opsCategory]:"";
+   const category=existing[0]?.category??(seed.mode===82?"dungeon":seed.mode===4?"raid":opsCategory);
    const signature=seed.tier===null?null:{reference_hash:seed.reference_hash,director_hash:seed.director_hash,mode:seed.mode,tier:seed.tier};
    const rows=existing.map(fromRule);
    if(signature){
@@ -158,7 +163,7 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  </nav>
  {tab==="tracker"?<DestinyTrackerStatus onReviewRule={name=>{chooseTab("saved");setSavedCategory("all");setSearch(name);}} onConfigureActivity={configureFromTracker} onRulesChanged={refreshTrackerRules} onLinkPatrol={instance=>{setPatrolInstance(instance);chooseTab("patrol");}}/>:tab==="patrol"?<PatrolDestinationManager initialInstance={patrolInstance}/>:tab==="simulation"?<DestinyRewardLedger/>:tab==="payouts"?<DestinyPayoutManager/>:<p className="destiny-link-muted">Choose an activity once, then set the rewards for its individual difficulties. Use Patrol destinations for exploration bonus credits.</p>}
  {draft&&tab!=="tracker"&&tab!=="simulation"&&tab!=="payouts"&&tab!=="patrol"&&<section ref={editor} className="destiny-link-editor" aria-label="Configure activity and difficulty rewards">
- <h3>{draft.name||"Configure activity"}</h3>
+ <h3>{draft.name?activityLinkTitle(draft.name,draft.category||draft.sourceCategory):"Configure activity"}</h3>
  <div className="destiny-link-fields">
  <label>Activity group<input maxLength={300} value={draft.name} disabled={busy} onChange={e=>patch({name:e.target.value})}/></label>
  <label>Discordiny activity type<select value={draft.category} disabled={busy} onChange={e=>{const category=e.target.value as Category|"";patch({category,activityId:null,difficulties:draft.difficulties.map(r=>r.id?r:{...r,...defaults(category)})});}}><option value="">Select type</option>{Object.entries(LABELS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
@@ -186,7 +191,7 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  <div className="destiny-link-controls"><button type="button" disabled={!valid||busy} onClick={async()=>{const rules=draft.difficulties.map(({key,...r})=>({...r,name:draft.name,category:draft.category,activityId:draft.activityId}));if(await write({action:"save-activity",rules},"Activity and difficulty rewards saved.")){setDraft(null);setLegacyHash(undefined);}}}>{busy?"Saving…":"Save activity"}</button><button type="button" disabled={busy} onClick={()=>{setDraft(null);setLegacyHash(undefined);}}>Cancel</button></div>
  </section>}
  {tab==="browse"&&legacyHash&&!draft&&<div className="destiny-link-controls"><button type="button" onClick={()=>{setLegacyHash(undefined);setLegacySeed(null);}}>Clear legacy filter</button></div>}
- {tab==="browse"&&<BungieApi picker={{onStart:start,linkedNames,disabled:busy||!!draft,legacyHash}}/>}
+ {tab==="browse"&&<BungieApi picker={{onStart:start,linkedKeys,disabled:busy||!!draft,legacyHash}}/>}
  {tab==="saved"&&<section>
  <div className="destiny-link-controls">
  <input aria-label="Search saved activities" placeholder="Search activity or difficulty" value={search} onChange={e=>setSearch(e.target.value)}/>
@@ -200,7 +205,7 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  <h3 className="destiny-saved-category">{LABELS[category]} <span>{groups.length} {groups.length===1?"activity":"activities"}</span></h3>
  {groups.map(([key,rules])=><details key={key} className="destiny-activity-group destiny-saved-activity">
  <summary className="destiny-saved-heading">
- <span className="destiny-saved-title"><strong>{rules[0].name}</strong><small>Linked to: {config.targets[category].find(t=>t.id===rules[0].activityId)?.name??"General category"}</small></span>
+ <span className="destiny-saved-title"><strong>{activityLinkTitle(rules[0].name,category)}</strong><small>Linked to: {config.targets[category].find(t=>t.id===rules[0].activityId)?.name??"General category"}</small></span>
  <span className="destiny-saved-count">{rules.length} {rules.length===1?"difficulty":"difficulties"}</span>
  </summary>
  <div className="destiny-group-details">
@@ -211,7 +216,7 @@ export default function DestinyActivityManager({onClose}:{onClose:()=>void}){
  </section>}
  {tab==="legacy"&&<section><p>Old single-hash links are retained for review. Copy settings to an activity, then select verified evidence before activation.</p>
  {!config.legacyMappings.length&&<p>No legacy mappings.</p>}
- {config.legacyMappings.map(m=><div className="destiny-link-row" key={m.hash+":"+(m.tier??"any")}><div><strong>{m.name}</strong><small>{m.bungie_category} · {LABELS[m.category]} · {rewardLabel(m)}</small></div><button type="button" disabled={busy||!!draft} onClick={()=>{setTab("browse");setLegacyHash(m.hash);setLegacySeed(m);setNotice("Find the activity to copy its old reward settings, then adjust the individual difficulties.");}}>Find activity</button></div>)}
+ {config.legacyMappings.map(m=><div className="destiny-link-row" key={m.hash+":"+(m.tier??"any")}><div><strong>{activityLinkTitle(m.name,m.category)}</strong><small>{m.bungie_category} · {LABELS[m.category]} · {rewardLabel(m)}</small></div><button type="button" disabled={busy||!!draft} onClick={()=>{setTab("browse");setLegacyHash(m.hash);setLegacySeed(m);setNotice("Find the activity to copy its old reward settings, then adjust the individual difficulties.");}}>Find activity</button></div>)}
  </section>}
  </>}
  </div>

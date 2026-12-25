@@ -109,3 +109,27 @@ test("all Ops categories expose their existing activity targets and shared-pool 
   assert.equal(validTarget("arena_ops",LINK_TARGETS.solo_ops[0].id),false);
   assert.equal(isLinkCategory("exploration"),false);
 });
+
+test("Quickplay categories use explicit manifest evidence and separate same-name saved groups",async()=>{
+  const {quickplayOpsCategory,activityLinkKey,activityLinkTitle,opsCategoryForCatalogue}=await import("../src/shared/destiny-link-categories.ts");
+  const distinct=new Set();
+  for(const name of ["Solo Ops","Fireteam Ops","Arena Ops"]){
+    const category=opsCategoryForCatalogue(name);
+    assert.equal(quickplayOpsCategory(["Quickplay",name,"All PvE"]),name);
+    assert.equal(quickplayOpsCategory(["Quickplay","Strike"],["Play the "+name+" playlist"]),name);
+    assert.equal(activityLinkTitle("Quickplay",category),"Quickplay — "+name);
+    assert.equal(activityLinkTitle("Quickplay",name),"Quickplay — "+name);
+    assert.equal(activityLinkTitle(name+" Quickplay",category),name+" Quickplay");
+    assert.equal(activityLinkKey(name+" Quickplay",name),activityLinkKey("Quickplay",category));
+    assert.equal(activityLinkKey("Quick Play: "+name,category),activityLinkKey("Quickplay",name));
+    distinct.add(activityLinkKey("Quickplay",category));
+  }
+  assert.equal(distinct.size,3);
+  assert.equal(quickplayOpsCategory(["Quickplay","Strike","All PvE"]),"");
+  assert.equal(quickplayOpsCategory(["Quickplay","Solo Ops","Fireteam Ops"]),"");
+  assert.equal(quickplayOpsCategory(["Quickplay","Solo Ops"],["Fireteam Ops or Arena Ops"]),"Solo Ops");
+  assert.equal(quickplayOpsCategory(["Strike","Solo Ops"]),"");
+  assert.equal(activityLinkTitle("Quickplay","Needs review"),"Quickplay — Ops category unverified");
+  assert.equal(activityLinkTitle("Quickplay","Crucible Ops"),"Quickplay");
+  assert.equal(activityLinkKey("The Inverted Spire","fireteam_ops"),"the inverted spire");
+});
