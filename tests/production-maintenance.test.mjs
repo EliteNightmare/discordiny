@@ -49,3 +49,15 @@ test("head requests return 503 without a body",async()=>{
   assert.equal(res.status,503);
   assert.equal(await res.text(),"");
 });
+test("Open Beta initiates the same-account handoff; the main route needs an actual production session",async()=>{
+  const page=await accountMaintenance(new Request("https://discordiny.com/account"),{},()=>assert.fail("unexpected legacy request"));
+  assert.match(await page.text(),/https:\/\/beta\.discordiny\.com\/api\/auth\/main-login/);
+  const state="a".repeat(64),path="/api/beta/handoff?state="+state;
+  const response=await accountMaintenance(new Request("https://discordiny.com"+path),{},()=>assert.fail("unexpected legacy request"));
+  assert.equal(response.status,303);
+  assert.equal(response.headers.get("location"),"https://discordiny.com/account?beta_error=sign_in");
+  const badHost=await accountMaintenance(new Request("https://example.com"+path),{},()=>assert.fail("unexpected legacy request"));
+  assert.equal(badHost.status,404);
+  const post=await accountMaintenance(new Request("https://discordiny.com"+path,{method:"POST"}),{},()=>assert.fail("unexpected legacy request"));
+  assert.equal(post.status,503);
+});
