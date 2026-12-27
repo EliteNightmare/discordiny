@@ -55,7 +55,8 @@ export function registerBetaRoutes<T extends Bindings>(
     const member = identity ? await registry(c).prepare(
       "SELECT 1 AS allowed FROM beta_invites WHERE redeemed_by_discord_id = ? LIMIT 1"
     ).bind(identity.discord_id).first() : null;
-    return c.json({ active: settings?.enabled === 1, hasAccess: !!member,
+    c.header("Cache-Control", "no-store");
+    return c.json({ authenticated: !!identity, active: settings?.enabled === 1, hasAccess: !!member,
       isAdmin: await admin(c, identity), betaEnvironment: isBeta(c) });
   });
 

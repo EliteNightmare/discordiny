@@ -31,6 +31,7 @@ import { readPoolOwnership } from "./game/weapon-ownership";
 import { registerArticleRoutes } from "./articles.routes";
 import { registerAdminAssetRoutes } from "./admin-assets.routes";
 import { registerBetaRoutes } from "./beta.routes";
+import { startBetaHandoff, issueBetaHandoff, finishBetaHandoff } from "./beta-handoff";
 import { registerBetaPatchnoteRoutes } from "./beta-patchnotes.routes";
 import { registerAdminManagementRoutes } from "./admin-management.routes";
 import { registerAccountInspectorRoutes } from "./account-inspector.routes";
@@ -128,6 +129,7 @@ const requireBetaAccess: MiddlewareHandler<{Bindings:Env}> = async (c, next) => 
   // The machine endpoints have their own secret authentication.
   if ((path === "/api/tracker/v1/accounts" && c.req.method==="GET") || (["/api/tracker/v1/ingest","/api/tracker/v1/heartbeat"].includes(path) && c.req.method==="POST")) return next();
   if (path.startsWith("/api/bungie/") && !["/api/bungie/tracker","/api/bungie/me"].includes(path)) return c.json({ error: "Bungie linking is not yet supported on beta" }, 403);
+  if (c.req.method === "GET" && ["/api/auth/main-login", "/api/auth/main-callback"].includes(path)) return next();
   if (path === "/api/auth/login" || path === "/api/auth/callback" ||
       path === "/api/auth/logout" || path === "/api/auth/me" ||
       path === "/api/beta/status" || path === "/api/beta/redeem") return next();
@@ -1739,6 +1741,15 @@ app.get("/5dfg46df4gs4gs6", c => {
 /* =========================================================
    DISCORD LOGIN
 ========================================================= */
+
+// Host-restricted sign-in bridge. The normal Beta invitation middleware still
+// guards all gameplay endpoints; only these two exact GET routes are public.
+app.get("/api/auth/main-login", c => c.env.DISCORDINY_ENV === "beta"
+  ? startBetaHandoff(c.req.raw) : c.notFound());
+app.get("/api/auth/main-callback", c => c.env.DISCORDINY_ENV === "beta"
+  ? finishBetaHandoff(c.req.raw, c.env.ACCESS_DB, c.env.DB) : c.notFound());
+app.get("/api/beta/handoff", c => c.env.DISCORDINY_ENV !== "beta"
+  ? issueBetaHandoff(c.req.raw, c.env.DB) : c.notFound());
 
 app.get("/api/auth/login", (c) => {
   const params = new URLSearchParams({
