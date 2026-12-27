@@ -4,7 +4,6 @@ import {ensureWeaponTokenMigration} from "./weapon-tokens.ts";
 import {CACHE_KINDS, isCacheKind, type CacheKind} from "../../shared/pinnacle-caches.ts";
 import {WEEK_MS,WEEKLY_DEFINITIONS,WEEKLY_WEAPON_COUNT,WEEKLY_REWARD_MULTIPLIER,weeklyCacheStart,weeklyRewardRanges,type WeeklyEligibleActivity,type WeeklyChoiceReceipt,type WeeklyProgress,type WeeklyPinnedProgress,type WeeklyReward,type WeeklyStatus,type WeeklyWeapon} from "../../shared/weekly-caches.ts";
 import {cacheWeaponSources,ensurePinnacleTables} from "./pinnacle-caches.ts";
-import {readRuleCatalogue} from "./destiny-rules.ts";
 import {ACTIVITIES} from "./activities.ts";
 
 type ClaimRow={week_start:number;kind:string;receipt:string;choice_receipt:string|null};
@@ -12,9 +11,9 @@ async function ensureWeekly(db:D1Database) {
   await ensurePinnacleTables(db);
   await ensureWeaponTokenMigration(db);
 }
-async function trackerAvailable(db:D1Database) {
-  return !!await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='d2_tracker_payouts'").first();
-}
+const missingTable=(error:unknown,name:string)=>String(error).includes("no such table: "+name);
+type ActivityRevision={cache_key:string;revision:number};
+const eligibleCache=new Map<string,{revision:number;activities:WeeklyEligibleActivity[]}>();
 function pgcrBounds(weekStart:number){return [new Date(weekStart).toISOString(),new Date(weekStart+WEEK_MS).toISOString()] as const;}
 // Keep legacy one-per-day records as recorded progress, without counting
 // them twice when new runs are recorded in the total-count table.
@@ -28,24 +27,40 @@ const websitePools:Record<string,Readonly<Record<string,{name:string}>>>={
   infiltration:ACTIVITIES.infiltrations,showdown:ACTIVITIES.showdowns,crawl_secret:ACTIVITIES.crawls,
 };
 async function configuredActivities(db:D1Database):Promise<WeeklyEligibleActivity[]>{
-  if(!await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='d2_grouped_reward_rules'").first())return [];
-  const catalogue=await readRuleCatalogue(db);
+  // The actual revision row is indexed and contains the database identity.
+  // Weekly tooltips never need signature rows or a sqlite_master scan.
+  let stamp:ActivityRevision|null=null;
+  try{stamp=await db.prepare("SELECT i.cache_key,r.revision FROM d2_rule_catalogue_identity i JOIN d2_tracker_payout_rule_revision r ON r.id=i.id WHERE i.id=1").first<ActivityRevision>();}
+  catch(error){if(!missingTable(error,"d2_rule_catalogue_identity")&&!missingTable(error,"d2_tracker_payout_rule_revision"))throw error;}
+  const cached=stamp?eligibleCache.get(stamp.cache_key):null;
+  if(stamp&&cached?.revision===stamp.revision)return cached.activities;
+  let results:{name:string;category:string;difficulty:string}[];
+  try{results=(await db.prepare("SELECT DISTINCT name,category,difficulty FROM d2_grouped_reward_rules").all<{name:string;category:string;difficulty:string}>()).results;}
+  catch(error){if(missingTable(error,"d2_grouped_reward_rules"))return [];throw error;}
+  // If an owner edit races this read, the next request sees the newer
+  // revision and refreshes the projection instead of retaining stale data.
   const cmp=(a:string,b:string)=>a<b?-1:a>b?1:0;
-  const results=catalogue.rules.map(r=>({name:r.rule_name,category:r.category,difficulty:r.difficulty}))
-    .sort((a,b)=>cmp(a.category,b.category)||cmp(a.name,b.name)||cmp(a.difficulty,b.difficulty));
+  results.sort((a,b)=>cmp(a.category,b.category)||cmp(a.name,b.name)||cmp(a.difficulty,b.difficulty));
   const groups=new Map<string,WeeklyEligibleActivity>();
   for(const row of results??[]){
     const key=JSON.stringify([row.category,row.name]),group=groups.get(key)??{name:row.name,category:row.category,difficulties:[]};
     if(!group.difficulties.includes(row.difficulty))group.difficulties.push(row.difficulty);groups.set(key,group);
   }
-  return [...groups.values()];
+  const activities=[...groups.values()];
+  if(stamp){
+    if(eligibleCache.size>=4&&!eligibleCache.has(stamp.cache_key))eligibleCache.delete(eligibleCache.keys().next().value!);
+    eligibleCache.set(stamp.cache_key,{revision:stamp.revision,activities});
+  }
+  return activities;
 }
-async function getWeekCounts(db:D1Database,user:number,weekStart:number,hasTracker:boolean,includeDetails=false) {
+async function getWeekCounts(db:D1Database,user:number,weekStart:number,includeDetails=false) {
   const website=await db.prepare(`SELECT kind,objective,activity_id,SUM(clear_count) AS total_count
       FROM (${websiteUnion()}) GROUP BY kind,objective,activity_id`).bind(user,weekStart,user,weekStart).all<{kind:string;objective:string;activity_id:string;total_count:number}>();
-  const game=hasTracker?await db.prepare(`SELECT category,COUNT(DISTINCT instance) AS count FROM d2_tracker_payouts
-      WHERE user_id=? AND period>=? AND period<? GROUP BY category`).bind(user,...pgcrBounds(weekStart)).all<{category:string;count:number}>():{results:[]};
-  return {website:website.results??[],game:game.results??[],eligible:includeDetails?await configuredActivities(db):[]};
+  let hasTracker=true,game:{category:string;count:number}[]=[];
+  try{game=(await db.prepare(`SELECT category,COUNT(DISTINCT instance) AS count FROM d2_tracker_payouts
+      WHERE user_id=? AND period>=? AND period<? GROUP BY category`).bind(user,...pgcrBounds(weekStart)).all<{category:string;count:number}>()).results??[];}
+  catch(error){if(!missingTable(error,"d2_tracker_payouts"))throw error;hasTracker=false;}
+  return {hasTracker,website:website.results??[],game,eligible:includeDetails?await configuredActivities(db):[]};
 }
 function progressFromCounts(kind:CacheKind,weekStart:number,counts:Awaited<ReturnType<typeof getWeekCounts>>) {
   const def=WEEKLY_DEFINITIONS[kind];
@@ -60,19 +75,19 @@ function progressFromCounts(kind:CacheKind,weekStart:number,counts:Awaited<Retur
 function readReceipt(row:ClaimRow):WeeklyReward {return JSON.parse(row.receipt) as WeeklyReward;}
 export async function readWeeklyPinnedProgress(db:D1Database,user:number,kind:CacheKind,now=Date.now()):Promise<WeeklyPinnedProgress> {
   await ensureWeekly(db);
-  const weekStart=weeklyCacheStart(now),hasTracker=await trackerAvailable(db);
+  const weekStart=weeklyCacheStart(now);
   // Claim metadata only; never load weapon choice pools for a pinned widget.
   const [counts,claim]=await Promise.all([
-    getWeekCounts(db,user,weekStart,hasTracker,true),
+    getWeekCounts(db,user,weekStart,true),
     db.prepare("SELECT choice_token FROM weekly_cache_claims WHERE user_id=? AND week_start=? AND kind=?").bind(user,weekStart,kind).first<{choice_token:string|null}>()
   ]);
   return {...progressFromCounts(kind,weekStart,counts),opened:!!claim,choiceRedeemed:!!claim?.choice_token};
 }
 export async function readWeeklyStatus(db:D1Database,user:number,now=Date.now()):Promise<WeeklyStatus> {
   await ensureWeekly(db);
-  const weekStart=weeklyCacheStart(now),hasTracker=await trackerAvailable(db);
+  const weekStart=weeklyCacheStart(now);
   const [counts,claims]=await Promise.all([
-    getWeekCounts(db,user,weekStart,hasTracker,true),
+    getWeekCounts(db,user,weekStart,true),
     db.prepare("SELECT week_start,kind,receipt,choice_receipt FROM weekly_cache_claims WHERE user_id=? AND week_start=?").bind(user,weekStart).all<ClaimRow>(),
   ]);
   const rows=(claims.results??[]).filter(r=>isCacheKind(r.kind));
@@ -82,7 +97,7 @@ export async function readWeeklyStatus(db:D1Database,user:number,now=Date.now())
       choice:null,choiceReceipt:row?.choice_receipt?JSON.parse(row.choice_receipt) as WeeklyChoiceReceipt:null};
   });
   const pending:WeeklyStatus["pending"]=[];
-  return {weekStart,resetAt:weekStart+WEEK_MS,trackerAvailable:hasTracker,caches,pending};
+  return {weekStart,resetAt:weekStart+WEEK_MS,trackerAvailable:counts.hasTracker,caches,pending};
 }
 function progressGuard(user:number,weekStart:number,kind:CacheKind) {
   const def=WEEKLY_DEFINITIONS[kind];
@@ -114,9 +129,8 @@ function rewardWrites(db:D1Database,user:number,kind:CacheKind,guard:string,toke
 export async function openWeeklyCache(db:D1Database,user:number,weekStart:number,kind:CacheKind,now=Date.now()):Promise<WeeklyReward|null> {
   if(weekStart!==weeklyCacheStart(now))return null;
   await ensureWeekly(db);
-  if(!await trackerAvailable(db))return null;
-  const counts=await getWeekCounts(db,user,weekStart,true);
-  if(!progressFromCounts(kind,weekStart,counts).ready)return null;
+  const counts=await getWeekCounts(db,user,weekStart);
+  if(!counts.hasTracker||!progressFromCounts(kind,weekStart,counts).ready)return null;
   const {weapons,bonusTokens}=rollCacheWeapons(await readCacheCollection(db,user,cacheWeaponSources(kind)),WEEKLY_WEAPON_COUNT);
   const rewards:Record<string,number>={};let xp=0;
   for(const [name,[min,max]] of Object.entries(weeklyRewardRanges(kind))){

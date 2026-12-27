@@ -46,3 +46,11 @@ The 13 migrated root-level general image files are served from `https://assets.d
 
 ## UI icons
 The 16 migrated currency, upgrade-material, progression and general icons are served from `https://assets.discordiny.com/icons/<folder>/<filename>.png` by `src/react-app/lib/uiIcons.ts`. After checking the deployed images, the local `src/react-app/assets/icons/currencies/`, `progression/`, `upgrade-materials/` and `general/` directories can be removed. Other icon directories (including destination, dungeon and raid materials) remain separate. The R2 object for Trustee (Adept) is `icons/weapons/dsc/Trustee (Adept).png`, not the original repository JPG.
+
+## Vault recent drops, weekly-cache schema probes, and payout queue
+
+- Recent drops use a newest-event lookup per distinct currently-owned weapon, using partial expression index `idx_vault_feed_latest_v1` on committed feed awards and `idx_vault_legacy_latest_v1` on the optional legacy history table. Each index is created automatically only if the indexed query reports that it is missing. Index creation is a one-time cost; routine Vault requests do not rebuild or probe the schema. Existing feed history, rewards, and collection data are untouched.
+- Weekly progress reads the current player's bounded payout interval directly and distinguishes a missing payout table from other database errors. The weekly tooltip projection is cached by the indexed catalogue identity/revision; it does not read signatures or scan `sqlite_master`.
+- Scheduled payout processing reads a limited batch from the existing covering `d2_tracker_pending_due` index before opening evidence, account, rule, or ledger rows. Due ordering is by availability then stable queue keys, rather than a global sort over joined historical rows. Disabled/inactive entries are rescheduled for the normal 15-minute retry; the explicit PGCR retry still bypasses the clock. Payment verification, cutoff, account/category switches, revision and exactly-once transaction guards remain unchanged.
+
+Validate D1 rows read after deploying and after the first Vault index creation. Local SQLite query-plan and regression tests confirm indexed seeks and bounded candidate selection; they do not measure Cloudflare billing.

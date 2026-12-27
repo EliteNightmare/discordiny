@@ -6,24 +6,41 @@ const base=(name:string)=>key(name.replace(/\s*\((Adept|Timelost|Harrowed)\)\s*$
 const time=(value:string)=>Date.parse(value.replace(" ","T")+(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value)?"":"Z"));
 const missingTable=(error:unknown,table:string)=>String(error).includes("no such table: "+table);
 
+// A partial expression index makes each latest-award lookup a single seek,
+// rather than joining every historic event to every owned weapon and ranking it.
+const feedFilter="weapon_name IS NOT NULL AND UPPER(result) IN ('CLEAR','WIPE','DROP') AND activity_type NOT IN ('masterwork','legendary_achievement','exotic_achievement','achievement_reset')";
+const feedIndex="idx_vault_feed_latest_v1",legacyIndex="idx_vault_legacy_latest_v1";
+const missingIndex=(error:unknown,index:string)=>String(error).includes("no such index: "+index);
+async function indexedHistory(db:D1Database,userId:number,legacy:boolean):Promise<HistoryRow[]> {
+  const table=legacy?"vault_weapon_drops":"global_activity_feed";
+  const date=legacy?"acquired_at":"created_at",index=legacy?legacyIndex:feedIndex;
+  const filter=legacy?"":" AND "+feedFilter;
+  const select=`WITH owned AS (
+      SELECT lower(trim(weapon_name)) AS normalized, MIN(weapon_name) AS name
+      FROM player_weapons WHERE user_id=? GROUP BY lower(trim(weapon_name))
+    )
+    SELECT p.name, ${legacy?"f.source,":""} f.${date} AS acquiredAt
+    FROM owned p JOIN ${table} f ON f.id=(
+      SELECT id FROM ${table} INDEXED BY ${index}
+      WHERE user_id=? AND lower(trim(weapon_name))=p.normalized${filter}
+      ORDER BY julianday(${date}) DESC,id DESC LIMIT 1
+    )
+    ORDER BY julianday(f.${date}) DESC,f.id DESC LIMIT 15`;
+  const read=()=>db.prepare(select).bind(userId,userId).all<HistoryRow>();
+  try{return (await read()).results;}
+  catch(error){
+    if(legacy&&missingTable(error,table))return [];
+    if(!missingIndex(error,index))throw error;
+    // Install only if the indexed query reports a missing index. No schema
+    // catalogue probes or repeated CREATE statements on ordinary Vault loads.
+    await db.prepare(`CREATE INDEX IF NOT EXISTS ${index} ON ${table}
+      (user_id,lower(trim(weapon_name)),julianday(${date}) DESC,id DESC)${legacy?"":" WHERE "+feedFilter}`).run();
+    return (await read()).results;
+  }
+}
 export async function readVaultRecentHistory(db:D1Database,userId:number):Promise<HistoryRow[]> {
-  // Feed rows are written on completed, committed weapon rewards by website
-  // activities, caches and the Destiny collector. Never use achievement rows.
-  const feed=db.prepare(`SELECT name, acquiredAt FROM (SELECT p.weapon_name AS name, f.created_at AS acquiredAt,f.id AS eventId, ROW_NUMBER() OVER (PARTITION BY lower(trim(p.weapon_name)) ORDER BY julianday(f.created_at) DESC,f.id DESC) AS position
-    FROM global_activity_feed f JOIN player_weapons p
-      ON p.user_id=f.user_id AND lower(trim(p.weapon_name))=lower(trim(f.weapon_name))
-    WHERE f.user_id=? AND f.weapon_name IS NOT NULL AND UPPER(f.result) IN ('CLEAR','WIPE','DROP')
-      AND f.activity_type NOT IN ('masterwork','legendary_achievement','exotic_achievement','achievement_reset')
-     ) WHERE position=1 ORDER BY julianday(acquiredAt) DESC,eventId DESC LIMIT 15`).bind(userId).all<HistoryRow>();
-  // Preserve older records when the optional, original drop-history table
-  // still exists. Do not require the old trigger or fabricate acquisition dates.
-  const legacy=db.prepare(`SELECT name, source, acquiredAt FROM (SELECT p.weapon_name AS name, d.source,d.acquired_at AS acquiredAt,d.id AS eventId, ROW_NUMBER() OVER (PARTITION BY lower(trim(p.weapon_name)) ORDER BY julianday(d.acquired_at) DESC,d.id DESC) AS position
-    FROM vault_weapon_drops d JOIN player_weapons p
-      ON p.user_id=d.user_id AND lower(trim(p.weapon_name))=lower(trim(d.weapon_name))
-    WHERE d.user_id=?) WHERE position=1 ORDER BY julianday(acquiredAt) DESC,eventId DESC LIMIT 15`).bind(userId).all<HistoryRow>()
-    .catch(()=>({results:[] as HistoryRow[]}));
-  const [a,b]=await Promise.all([feed,legacy]);
-  return [...a.results,...b.results];
+  const [feed,legacy]=await Promise.all([indexedHistory(db,userId,false),indexedHistory(db,userId,true)]);
+  return [...feed,...legacy];
 }
 
 export function recentVaultWeapons(history:readonly HistoryRow[],catalog:readonly CatalogRow[],owned:readonly OwnedRow[]) {

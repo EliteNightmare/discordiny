@@ -290,7 +290,7 @@ async function credit(db:D1Database,r:Report,user:number,result:Result,revision:
   await db.batch(writes);
   return !!await db.prepare("SELECT 1 FROM d2_tracker_payouts WHERE claim_id=?").bind(claim).first();
 }
-async function defer(db:D1Database,r:Report,reason:string){
+async function defer(db:D1Database,r:Pick<Report,"membership"|"instance">,reason:string){
   const now=new Date(),retry=new Date(now.getTime()+15*60*1000);
   await db.prepare(`INSERT INTO d2_tracker_payout_attempts VALUES(?,?,?,?,?)
     ON CONFLICT(membership,instance) DO UPDATE SET reason=excluded.reason,attempted_at=excluded.attempted_at,retry_after=excluded.retry_after`)
@@ -305,23 +305,53 @@ export async function processTrackerPayouts(env:PayoutEnv,instance?:string,limit
   const categories=await db.prepare("SELECT category FROM d2_tracker_payout_categories WHERE enabled=1").all<{category:string}>();
   const enabled=new Set(categories.results.map(c=>c.category));
   if(!enabled.size||!versions.size)return {processed:0,paid:0,enabled:true};
-  const rows=await db.prepare(`SELECT e.*,r.id AS rule_id,r.name AS rule_name,r.difficulty,r.category,r.activity_id,
-    r.multiplier,r.rolls,r.fresh AS requires_fresh FROM d2_tracker_pending_payouts q INDEXED BY ${instance?"d2_tracker_pending_instance":"d2_tracker_pending_due"}
-    CROSS JOIN d2_external_tracker_evidence e ON e.membership=q.membership AND e.instance=q.instance
+  const batchSize=Math.min(5,Math.max(1,limit));
+  type Candidate=Report&{queue_membership:string;queue_instance:string;blocked_reason:string|null};
+  // Perform the LIMIT on the covering due index *before* opening any evidence,
+  // account, rule or payout rows. The old ORDER BY used joined columns and
+  // forced SQLite to visit/sort every due queue entry on each minute tick.
+  // Manual instance retries still bypass the retry clock and use their own index.
+  const due=instance
+    ?"SELECT membership,instance,available_at FROM d2_tracker_pending_payouts INDEXED BY d2_tracker_pending_instance WHERE instance=? ORDER BY membership,instance"
+    :"SELECT membership,instance,available_at FROM d2_tracker_pending_payouts INDEXED BY d2_tracker_pending_due WHERE available_at<=? ORDER BY available_at,membership,instance LIMIT ?";
+  const rows=await db.prepare(`WITH due AS MATERIALIZED (${due})
+    SELECT e.*,r.id AS rule_id,r.name AS rule_name,r.difficulty,r.category,r.activity_id,
+      r.multiplier,r.rolls,r.fresh AS requires_fresh,q.membership AS queue_membership,q.instance AS queue_instance,
+      CASE WHEN e.membership IS NULL OR e.period<? OR e.completed<>1 OR p.membership IS NOT NULL THEN 'stale_queue_entry'
+        WHEN a.membership IS NULL THEN 'inactive_enrollment'
+        WHEN COALESCE(w.enabled,1)=0 THEN 'account_disabled'
+        WHEN r.category IS NOT NULL AND COALESCE(c.enabled,0)<>1 THEN 'category_disabled'
+        ELSE NULL END AS blocked_reason
+    FROM due q
+    LEFT JOIN d2_external_tracker_evidence e ON e.membership=q.membership AND e.instance=q.instance
     LEFT JOIN d2_tracker_payout_accounts w ON w.membership=e.membership AND w.version=e.version
-    JOIN d2_external_tracker_accounts a ON a.membership=e.membership AND a.version=e.version
+    LEFT JOIN d2_external_tracker_accounts a ON a.membership=e.membership AND a.version=e.version
     LEFT JOIN d2_grouped_reward_signatures s ON s.reference_hash=e.reference_hash AND s.director_hash=e.director_hash AND s.mode=e.mode AND s.tier=e.tier
     LEFT JOIN d2_grouped_reward_rules r ON r.id=s.rule_id
-    LEFT JOIN d2_tracker_payout_attempts t ON t.membership=e.membership AND t.instance=e.instance
-    WHERE e.period>=? AND e.completed=1 AND COALESCE(w.enabled,1)=1
-      AND NOT EXISTS(SELECT 1 FROM d2_tracker_payouts p WHERE p.membership=e.membership AND p.instance=e.instance)
-      AND (r.category IS NULL OR r.category IN (SELECT category FROM d2_tracker_payout_categories WHERE enabled=1))
-      AND ${instance?"q.instance=?":"q.available_at<=?"}
-      ORDER BY CASE WHEN t.attempted_at IS NULL THEN 0 ELSE 1 END,t.retry_after,e.period ASC,e.instance ASC LIMIT ?`)
-    .bind(PAYOUT_CUTOFF,instance??new Date().toISOString(),Math.min(5,Math.max(1,limit))).all<Report>();
-  let paid=0;
+    LEFT JOIN d2_tracker_payouts p ON p.membership=q.membership AND p.instance=q.instance
+    LEFT JOIN d2_tracker_payout_categories c ON c.category=r.category
+    ${instance?`WHERE e.period>=? AND e.completed=1 AND p.membership IS NULL AND a.membership IS NOT NULL
+      AND COALESCE(w.enabled,1)=1 AND (r.category IS NULL OR c.enabled=1)
+      ORDER BY q.membership,q.instance LIMIT ?`:"ORDER BY q.available_at,q.membership,q.instance"}`)
+    .bind(...(instance?[instance,PAYOUT_CUTOFF,PAYOUT_CUTOFF,batchSize]:[new Date().toISOString(),batchSize,PAYOUT_CUTOFF])).all<Candidate>();
+  let paid=0,processed=0;
   const checks:{membership:string;instance:string;reason:string|null;ruleName:string|null;difficulty:string|null}[]=[];
   for(const r of rows.results){
+    if(r.blocked_reason){
+      // A filtered-out due entry would otherwise occupy the first indexed
+      // batch forever. Park it until the normal retry deadline; the owner
+      // can still retry an individual PGCR immediately after enabling it.
+      // Corrupt/outdated queue entries are removed only if still stale.
+      if(r.blocked_reason==="stale_queue_entry"){
+        await db.prepare(`DELETE FROM d2_tracker_pending_payouts WHERE membership=? AND instance=?
+          AND (NOT EXISTS(SELECT 1 FROM d2_external_tracker_evidence e WHERE e.membership=d2_tracker_pending_payouts.membership
+            AND e.instance=d2_tracker_pending_payouts.instance AND e.completed=1 AND e.period>=?)
+          OR EXISTS(SELECT 1 FROM d2_tracker_payouts p WHERE p.membership=d2_tracker_pending_payouts.membership AND p.instance=d2_tracker_pending_payouts.instance))`)
+          .bind(r.queue_membership,r.queue_instance,PAYOUT_CUTOFF).run();
+      }else if(!instance)await defer(db,{membership:r.queue_membership,instance:r.queue_instance},r.blocked_reason);
+      continue;
+    }
+    processed++;
     let reason:string|null=null,ruleName:string|null=null,difficulty:string|null=null;
     let stage:PayoutStage="rule_lookup";
     try{
@@ -381,7 +411,7 @@ export async function processTrackerPayouts(env:PayoutEnv,instance?:string,limit
     checks.push({membership:r.membership,instance:r.instance,reason,ruleName,difficulty});
     if(reason)await defer(db,r,reason);
   }
-  return {processed:rows.results.length,paid,enabled:true,checks};
+  return {processed,paid,enabled:true,checks};
 }
 
 // The ledger is the outbox. Older paid reports remain deliverable after a

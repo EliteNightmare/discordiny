@@ -552,3 +552,20 @@ test("cache info markers center the i independent of font and preserve centering
     assert.doesNotMatch(css,/\.director-info-symbol\{[^}]*(display:inline-flex|font-size:8px)/);
   }
 });
+test("weekly cache polling avoids schema scans and only refreshes eligible names on a catalogue revision",async()=>{
+  const {db,sqlite}=database();await ensureRules(db);
+  sqlite.exec("INSERT INTO d2_grouped_reward_rules VALUES('weekly-rule','First','Master','raid',NULL,1,1,0,'today')");
+  const prepare=db.prepare,queries=[];db.prepare=query=>{queries.push(query);return prepare(query);};
+  let result=await readWeeklyStatus(db,user,now);
+  assert.equal(get(result,"raid").inGame[0].eligibleActivities[0].name,"First");
+  const names=()=>queries.filter(q=>q.includes("SELECT DISTINCT name,category,difficulty FROM d2_grouped_reward_rules")).length;
+  assert.equal(names(),1);
+  for(let i=0;i<10;i++)await readWeeklyPinnedProgress(db,user,"raid",now);
+  assert.equal(names(),1);
+  assert.equal(queries.filter(q=>q.includes("sqlite_master")).length,0);
+  assert.equal(queries.filter(q=>q.includes("FROM d2_grouped_reward_signatures")).length,0);
+  sqlite.exec("UPDATE d2_grouped_reward_rules SET name='Updated' WHERE id='weekly-rule'");
+  assert.equal((await readWeeklyPinnedProgress(db,user,"raid",now)).inGame[0].eligibleActivities[0].name,"Updated");
+  assert.equal(names(),2);
+  sqlite.close();
+});

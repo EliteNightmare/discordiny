@@ -52,3 +52,25 @@ test("new tracker loot automatically refreshes Vault history and feed styling is
   }
   assert.match(read("src/react-app/components/FeedWeaponIcon.css"),/\.global-destiny2-drop\.global-activity-event-drop/);
 });
+test("recent award lookup uses a seek per owned name, not a window over historical events",async()=>{
+  const {db,sql,catalog,owned}=fixture(true);
+  sql.exec("CREATE INDEX test_owned_user ON player_weapons(user_id,weapon_name)");
+  // Many repeat awards, other players' rows, and excluded history must not
+  // reorder the three newest unique owned weapon entries.
+  sql.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<12000)
+    INSERT INTO global_activity_feed(user_id,activity_type,result,weapon_name,created_at)
+    SELECT CASE WHEN i%2=0 THEN 1 ELSE 99 END,'raid','DROP','Website','2026-12-19 10:00:00' FROM n`);
+  sql.exec("INSERT INTO global_activity_feed(user_id,activity_type,result,weapon_name,created_at) VALUES(1,'masterwork','DROP','Cache','2026-12-23 09:00:00')");
+  const prepare=db.prepare,reads=[],ddl=[];
+  db.prepare=query=>{if(query.startsWith("WITH owned"))reads.push(query);if(query.startsWith("CREATE INDEX"))ddl.push(query);return prepare(query);};
+  const recent=recentVaultWeapons(await readVaultRecentHistory(db,1),catalog,owned);
+  assert.deepEqual(recent.map(r=>r.name),["D2 (Adept)","Cache","Website","Legacy"]);
+  assert.equal(ddl.length,2);
+  const plans=reads.filter(q=>q.includes("idx_vault_feed_latest_v1")).map(q=>sql.prepare("EXPLAIN QUERY PLAN "+q).all(1,1).map(r=>r.detail).join("\n"));
+  assert.match(plans[0],/SEARCH global_activity_feed USING INDEX idx_vault_feed_latest_v1 \(user_id=\? AND <expr>=\?\)/);
+  assert.doesNotMatch(plans[0],/SCAN global_activity_feed/);
+  ddl.length=0;
+  assert.deepEqual(recentVaultWeapons(await readVaultRecentHistory(db,1),catalog,owned),recent);
+  assert.equal(ddl.length,0,"index already exists: no schema read or DDL on normal requests");
+  sql.close();
+});

@@ -377,3 +377,30 @@ test("pending payout migration indexes only unpaid completed post-cutoff evidenc
  assert.equal(queueMigrations,0);
  sql.close();access.close();
 });
+
+test("automatic payout query limits the due index before joins and rotates blocked reports without losing them",async()=>{
+ const {env,sql,access}=fixture();
+ const a=(await eligibleTrackerAccounts(env)).find(a=>a.membership_type===3);
+ await ensureRules(env.DB);
+ await readPayoutStatus(env);
+ const report={membership:a.membership,version:a.version,character:"55555",period:PAYOUT_CUTOFF,completed:true,fresh:true,
+   reference_hash:"123",director_hash:"456",mode:82,tier:9,display_mode:82,outcome:null,name_hash:"123",activity_name:"Prophecy"};
+ await ingestTracker(env,[{...report,instance:"11111"},{...report,instance:"11112"}],[]);
+ await saveGroupedRules(env.DB,[parseRule({...base,id:null,signatures:[{reference_hash:"123",director_hash:"456",mode:82,tier:9}]})]);
+ await updatePayoutSettings(env,{action:"category",category:"dungeon",enabled:false});
+ const prepare=env.DB.prepare;let select=null,params=null;
+ env.DB.prepare=query=>{const s=prepare(query);if(query.includes("WITH due AS MATERIALIZED")){select=query;const bind=s.bind;s.bind=function(...v){params=v;return bind.apply(this,v);};}return s;};
+ const original=globalThis.fetch;globalThis.fetch=()=>assert.fail("disabled category must not contact Bungie");
+ try{
+   const first=await processTrackerPayouts(env,undefined,1);
+   assert.equal(first.paid,0);assert.equal(first.processed,0);
+   assert.deepEqual(sql.prepare("SELECT instance,reason FROM d2_tracker_payout_attempts").all().map(r=>({...r})),[{instance:"11111",reason:"category_disabled"}]);
+   const second=await processTrackerPayouts(env,undefined,1);
+   assert.equal(second.processed,0);
+   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM d2_tracker_pending_payouts WHERE available_at=''").get().n,0);
+   const plan=sql.prepare("EXPLAIN QUERY PLAN "+select).all(...params).map(r=>r.detail).join("\n");
+   assert.match(plan,/MATERIALIZE due/);
+   assert.match(plan,/SEARCH d2_tracker_pending_payouts USING COVERING INDEX d2_tracker_pending_due \(available_at<\?\)/);
+   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM d2_tracker_pending_payouts").get().n,2,"blocked reports remain available for retry");
+ }finally{globalThis.fetch=original;sql.close();access.close();}
+});
