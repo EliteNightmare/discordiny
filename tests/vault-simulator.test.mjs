@@ -3,10 +3,9 @@ import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {Hono} from "hono";
 import {readFileSync} from "node:fs";
-import {COSMODROME_SIMULATOR_NAMES,COSMODROME_SVG_NAMES,simulatorSvgKey,defaultSimulatorLayout,readSimulatorLayout,clampSimulatorPoint,readSharedSimulatorLayouts,normalizeSimulatorRotation,simulatorWeaponGeometry} from "../src/shared/vault-simulator.ts";
+import {COSMODROME_SIMULATOR_NAMES,COSMODROME_SVG_NAMES,simulatorSvgKey,defaultSimulatorLayout,readSimulatorLayout,clampSimulatorPoint,readSharedSimulatorLayouts,normalizeSimulatorRotation,simulatorWeaponGeometry,applySimulatorAction,SIMULATOR_MAX_MASTERWORK} from "../src/shared/vault-simulator.ts";
 import {removeSimulatorBackdrop,COSMODROME_BACKGROUND_PATH_HASHES} from "../src/worker/game/vault-simulator-art.ts";
 import {registerVaultSimulatorRoutes} from "../src/worker/vault-simulator.routes.ts";
-import {WEAPON_TOKEN,WEAPON_TOKEN_COST} from "../src/shared/weapon-tokens.ts";
 
 const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
 const fixture=()=>{
@@ -14,8 +13,6 @@ const fixture=()=>{
  for(const name of COSMODROME_SIMULATOR_NAMES)sql.prepare("INSERT INTO weapons VALUES(?,?,?,?)").run(name,"cosmodrome","Legendary","destination");
  sql.prepare("INSERT INTO player_weapons VALUES(?,?,?)").run(7,COSMODROME_SVG_NAMES[0],14);
  sql.prepare("INSERT INTO player_weapons VALUES(?,?,?)").run(1,COSMODROME_SVG_NAMES[1],77);
- sql.prepare("INSERT INTO player_currencies VALUES(?,?,?)").run(7,WEAPON_TOKEN,30);
- sql.prepare("INSERT INTO player_upgrade_materials VALUES(?,?,?)").run(7,"Enhancement Core",500);
  const queries=[],objects=[];
  const DB={prepare(query){queries.push(query);let args=[];return{bind(...values){args=values;return this;},async all(){return {results:sql.prepare(query).all(...args)};}};}};
  const ASSETS_BUCKET={async get(key){objects.push(key);return {async text(){return "<svg xmlns='http://www.w3.org/2000/svg'/>";}};}};
@@ -34,9 +31,10 @@ test("preview route checks verified owner and exposes a read-only snapshot of on
  assert.equal(queries.length,0);assert.equal(objects.length,0);
  const response=await request("preview");assert.equal(response.status,200);assert.match(response.headers.get("cache-control"),/no-store/);
  const data=await response.json();assert.equal(data.weapons.length,6);
- assert.equal(data.weaponTokens,30);assert.equal(data.profile.upgradeMaterials["Enhancement Core"],500);
- assert.deepEqual(data.weapons[0].normal,{owned:true,masterwork:14,tokenCost:WEAPON_TOKEN_COST.destinations.normal});
- assert.deepEqual(data.weapons[0].adept,{owned:false,masterwork:0,tokenCost:WEAPON_TOKEN_COST.destinations.adept});
+ assert.equal(data.weaponTokens,undefined);assert.equal(data.profile,undefined);
+ assert.ok(queries.every(q=>!q.includes("player_currencies")&&!q.includes("player_upgrade_materials")));
+ assert.deepEqual(data.weapons[0].normal,{owned:true,masterwork:14});
+ assert.deepEqual(data.weapons[0].adept,{owned:false,masterwork:0});
  assert.ok(queries.every(q=>/^SELECT\b/.test(q.trim())));sql.close();
 });
 test("SVG paths match every existing Cosmodrome icon basename, are owner-only and strictly allowlisted",async()=>{
@@ -62,18 +60,47 @@ test("both responsive layouts have six slots; saved positions validate and dragg
  }
  assert.deepEqual(clampSimulatorPoint({x:-5,y:200},{width:1000,height:500},{width:300,height:170}),{x:15,y:83});
 });
-test("simulator shares the current modal, uses side-by-side hover text, and routes simulated actions away from gameplay writes",()=>{
- const page=read("src/react-app/pages/WeaponVault.tsx"),projection=read("src/react-app/components/VaultProjection.tsx"),css=read("src/react-app/components/VaultProjection.css");
- assert.match(page,/if\(simulator\)return <div.*<VaultProjection.*\{masterworkModal\}/);assert.match(page,/const masterworkModal = selectedWeapon && createPortal/);
- const buy=page.slice(page.indexOf("async function buyWeapon"),page.indexOf("async function adminSetWeapon"));
- assert.ok(buy.indexOf("if(simulator)")<buy.indexOf('fetch("/api/game/vault/weapon-tokens"'));
- const mw=page.slice(page.indexOf("async function masterworkWeapon"),page.indexOf("async function selectWeaponForMasterwork"));
- assert.ok(mw.indexOf("if(simulator)")<mw.indexOf('"/api/game/weapons/masterwork"'));
+test("simulator isolates the free in-banner detail view from the real gameplay Vault",()=>{
+ const page=read("src/react-app/pages/VaultSimulator.tsx"),live=read("src/react-app/pages/WeaponVault.tsx"),projection=read("src/react-app/components/VaultProjection.tsx"),css=read("src/react-app/components/VaultProjection.css");
+ assert.match(page,/<VaultProjection weapons=\{visible\} selectedName=\{selectedName\} detail=\{detail\}/);
+ assert.doesNotMatch(page,/createPortal|\/api\/game\/weapons\/masterwork|\/api\/game\/vault\/weapon-tokens|tokenCost|getMasterworkPreview/);
+ assert.match(page,/applySimulatorAction\(old,selected.name,"unlock"\)/);
+ assert.match(page,/applySimulatorAction\(old,selected.name,amount\)/);
+ assert.match(page,/onClick=\{\(\)=>upgrade\(remaining\)\}/);
+ assert.match(live,/const masterworkModal = selectedWeapon && createPortal/);
+ assert.match(live,/tokens<weapon.tokenCost/);
+ assert.match(live,/disabled=\{masterworking \|\| !selectedPreview\?\.affordable\}/);
  assert.match(projection,/getDestinationBanner\("Cosmodrome"\)/);assert.match(projection,/setPointerCapture/);assert.match(projection,/localStorage.setItem\(STORE/);
- assert.match(projection,/if\(!moving\)onSelect\(weapon\)/);
- assert.match(css,/\.vault-projection-weapon.selected img/);assert.match(css,/\.vault-projection-tooltip.left/);assert.doesNotMatch(css,/\.vault-projection-tooltip\{[^}]*background:/);
+ assert.match(projection,/onSelect\(weapon\)/);
+ assert.match(projection,/inspecting&&<section className="vault-projection-detail"/);
+ assert.match(projection,/backButton.current\?\.focus/);assert.match(projection,/event.key==="Escape"/);
+ assert.match(projection,/visible.length>0&&visible.every\(weapon=>weapon.owned\)/);
+ assert.match(css,/\.vault-projection-stage\.collection-complete\{border-color:#f4ce73/);
+ assert.match(css,/\.vault-projection-weapon\.locked img\{[^}]*brightness\(\.26\)/);
+ assert.match(css,/filter:url\("#vault-projection-gold"\)/);
+ assert.match(css,/\.vault-projection-stage\.inspecting \.vault-projection-weapon\.inspected\{left:28%/);
+ assert.match(css,/\.vault-projection-stage\.inspecting \.vault-projection-weapon:not\(\.inspected\)\{opacity:0/);
+ assert.match(css,/\.vault-projection-tooltip.left/);assert.match(css,/@keyframes projectionTipIn/);
+ assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
  assert.match(read("src/worker/index.ts"),/registerVaultSimulatorRoutes\(app,request=>betaPlayerRequests.get\(request\)\?\?null,request=>betaOwnerRequests.has\(request\)\)/);
  assert.match(read("src/react-app/App.tsx"),/path === "\/vault\/simulator"/);
+});
+
+test("cost-free simulator unlock and rank changes affect only the targeted variant, never balances",()=>{
+ const [name,other]=COSMODROME_SIMULATOR_NAMES;
+ const make=(name)=>({name,source:"cosmodrome",rarity:"Legendary",activityType:"destination",variantSuffix:"Adept",normal:{owned:true,masterwork:14},adept:{owned:false,masterwork:0}});
+ const initial=[make(name),make(other)];
+ assert.deepEqual(applySimulatorAction(initial,name+" (Adept)",77),initial);
+ const unlocked=applySimulatorAction(initial,name+" (Adept)","unlock");
+ assert.deepEqual(unlocked[0].adept,{owned:true,masterwork:0});
+ assert.deepEqual(initial[0].adept,{owned:false,masterwork:0});
+ const maxed=applySimulatorAction(unlocked,name+" (Adept)",999);
+ assert.deepEqual(maxed[0].adept,{owned:true,masterwork:SIMULATOR_MAX_MASTERWORK});
+ assert.equal(maxed[0].normal.masterwork,14);assert.equal(maxed[1],initial[1]);
+ assert.equal(applySimulatorAction(maxed,name,3)[0].normal.masterwork,17);
+ assert.deepEqual(applySimulatorAction(maxed,name,-10),maxed);
+ assert.deepEqual(applySimulatorAction(maxed,name,NaN),maxed);
+ assert.deepEqual(applySimulatorAction(maxed,name+" (Adept)","unlock"),maxed);
 });
 
 test("only verified leading export backdrops are removed, leaving other vector details untouched",async()=>{

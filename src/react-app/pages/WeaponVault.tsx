@@ -1,7 +1,5 @@
 import {WEAPON_TOKEN,WEAPON_TOKEN_TOOLTIP,type TokenStoreReceipt} from "../../shared/weapon-tokens";
 import {showActivityLoot} from "../components/ActivityLootOverlay";
-import VaultProjection from "../components/VaultProjection";
-import type {VaultSimulatorSnapshot} from "../../shared/vault-simulator";
 import ArsenalIcon from "../components/arsenal/ArsenalIcon";
 import { getUiIcon } from "../lib/uiIcons";
 import { findWeaponIcon, fallbackWeaponIconOnError } from "../lib/weaponIcons";
@@ -44,7 +42,6 @@ export type WeaponTier =
   | "adept";
 
 type WeaponVaultProps = {
-  simulator?: VaultSimulatorSnapshot;
   categorySlug: string;
   activitySlug?: string;
   embedded?: boolean;
@@ -124,10 +121,6 @@ function getMasterworkMaterialIcon(material: string): string | undefined {
 }
 
 const MAX_MASTERWORK = 77;
-function showSimulatorPurchaseLoot(weapon:VisibleWeapon){
-  showActivityLoot({weapons:[{dropped:true,name:weapon.name,adept:weapon.name!==weapon.catalogName,rarity:weapon.rarity}],materials:{},xp:0,source:"Vault Simulator · Preview",origin:"discordiny"},()=>{});
-}
-
 type MasterworkCostPreview = { cost: Record<string, number>; ranks: number; affordable: boolean };
 
 // Mirrors getVaultMasterworkCost in the Worker. Keep both formulas in sync.
@@ -188,7 +181,6 @@ export function WeaponTierControl({ tier, onChange }: { tier: WeaponTier; onChan
 }
 
 function WeaponVault({
-  simulator,
   categorySlug,
   activitySlug,
   embedded = false,
@@ -224,16 +216,16 @@ function WeaponVault({
 
   const [weapons, setWeapons] =
     useState<WeaponData[]>(
-      simulator?.weapons??[],
+      [],
     );
 
   const [profile, setProfile] =
     useState<ProfileResponse | null>(
-      simulator?.profile??null,
+      null,
     );
 
   const [loading, setLoading] =
-    useState(!simulator);
+    useState(true);
 
   const [error, setError] =
     useState("");
@@ -241,7 +233,7 @@ function WeaponVault({
 
   const materialExchangeRevision=useRef(0);
   const latestMaterialExchanges=useRef(new Map<string,{revision:number;receipt:TokenStoreReceipt}>());
-  const [localTokenBalance,setLocalTokenBalance]=useState<number|undefined>(simulator?.weaponTokens);
+  const [localTokenBalance,setLocalTokenBalance]=useState<number|undefined>(undefined);
   const [purchasing,setPurchasing]=useState(false);
   const [purchaseError,setPurchaseError]=useState("");
   const tokens=tokenBalance??localTokenBalance??profile?.currencies?.[WEAPON_TOKEN]??0;
@@ -271,7 +263,6 @@ function WeaponVault({
   const maxAffordableRanks = affordablePreview?.ranks ?? 0;
 
   useEffect(()=>{
-    if(simulator)return;
     function onExchange(event:Event){
       const receipt=(event as CustomEvent<TokenStoreReceipt>).detail;
       if(!receipt?.success)return;
@@ -283,10 +274,9 @@ function WeaponVault({
     }
     window.addEventListener("discordiny:token-material-exchanged",onExchange);
     return()=>window.removeEventListener("discordiny:token-material-exchanged",onExchange);
-  },[simulator]);
+  },[]);
 
   useEffect(() => {
-    if(simulator)return;
     if (!weaponSource) {
       setLoading(false);
       return;
@@ -371,7 +361,7 @@ function WeaponVault({
     }
 
     void loadWeaponVault();
-  }, [weaponSource,simulator]);
+  }, [weaponSource]);
 
   useEffect(() => { setSelectedWeapon(null); }, [weaponSource]);
 
@@ -453,26 +443,6 @@ function WeaponVault({
       return;
     }
 
-    if(simulator){
-      if(!profile)return;
-      const preview=getMasterworkPreview(selectedWeapon,amount,profile.currencies,profile.upgradeMaterials);
-      if(!preview.affordable)return;
-      const rank=selectedWeapon.masterwork+preview.ranks;
-      const variant=selectedWeapon.name===selectedWeapon.catalogName?"normal":"adept";
-      setWeapons(old=>old.map(w=>w.name===selectedWeapon.catalogName?{...w,[variant]:{...w[variant],masterwork:rank}}:w));
-      setSelectedWeapon(old=>old?{...old,masterwork:rank}:old);
-      setProfile(old=>{
-        if(!old)return old;
-        const currencies={...old.currencies},upgradeMaterials={...old.upgradeMaterials};
-        for(const [name,cost] of Object.entries(preview.cost)){
-          const balances=name in upgradeMaterials?upgradeMaterials:currencies;
-          balances[name]=Math.max(0,(balances[name]??0)-cost);
-        }
-        return {...old,currencies,upgradeMaterials};
-      });
-      setRequestedRanks(1);
-      return;
-    }
     try {
       setMasterworking(true);
       setMasterworkError("");
@@ -540,7 +510,7 @@ function WeaponVault({
   }
 
   async function selectWeaponForMasterwork(weapon: VisibleWeapon) {
-    if (!simulator && !weapon.owned && !canManageVault && !weapon.tokenCost) return;
+    if (!weapon.owned && !canManageVault && !weapon.tokenCost) return;
     setPurchaseError("");
 
     setAdminRank(weapon.masterwork);
@@ -555,16 +525,6 @@ function WeaponVault({
 
   async function buyWeapon(weapon:VisibleWeapon) {
     if(purchasing||weapon.owned||!weapon.tokenCost||!weapon.source)return;
-    if(simulator){
-      if(tokens<weapon.tokenCost)return;
-      const balance=tokens-weapon.tokenCost,variant=weapon.name===weapon.catalogName?"normal":"adept";
-      setLocalTokenBalance(balance);
-      setProfile(old=>old?{...old,currencies:{...old.currencies,[WEAPON_TOKEN]:balance}}:old);
-      setWeapons(old=>old.map(w=>w.name===weapon.catalogName?{...w,[variant]:{...w[variant],owned:true,masterwork:0}}:w));
-      setSelectedWeapon(old=>old?.name===weapon.name?{...old,owned:true,masterwork:0}:old);
-      showSimulatorPurchaseLoot(weapon);
-      return;
-    }
     setPurchasing(true);setPurchaseError("");
     try{
       const response=await fetch("/api/game/vault/weapon-tokens",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({source:weapon.source,weaponName:weapon.name})});
@@ -585,7 +545,7 @@ function WeaponVault({
   }
 
   async function adminSetWeapon(weapon: VisibleWeapon, rank: number) {
-    if (simulator || !canManageVault || adminBusy) return;
+    if (!canManageVault || adminBusy) return;
     setAdminBusy(true); setAdminError("");
     try {
       const response = await fetch("/api/game/vault/admin-weapon", {
@@ -709,7 +669,6 @@ function WeaponVault({
                       {selectedWeapon.owned?"WEAPON MASTERWORK":"WEAPON UNLOCK"}
                     </span>
                     <h2>{selectedWeapon.name}</h2>
-                    {simulator&&<p className="vault-simulator-modal-note">SIMULATION · No real materials or tokens will be spent.</p>}
                     {selectedWeapon.owned&&<><strong className="weapon-masterwork-rank">
                       {selectedWeapon.masterwork} / {MAX_MASTERWORK}
                     </strong>
@@ -796,7 +755,6 @@ function WeaponVault({
                 </div>, document.body
               );
 
-  if(simulator)return <div className="weapon-vault-screen"><TopBar/><main className="weapon-vault-page vault-projection-page"><a className="weapon-vault-back" href="/vault">‹ Vault</a><VaultProjection weapons={visibleWeapons} tokens={tokens} onSelect={weapon=>void selectWeaponForMasterwork(weapon)}/>{masterworkModal}</main></div>;
 
   const collection = (
             <section

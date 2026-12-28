@@ -12,13 +12,12 @@ export type SimulatorPoint={x:number;y:number};
 export type SimulatorPlacement=SimulatorPoint&{rotation:number;mirrored:boolean};
 export type SimulatorLayout=Record<string,SimulatorPlacement>;
 export type SimulatorLayouts={desktop:SimulatorLayout;mobile:SimulatorLayout};
-export type SimulatorOwnership={tokenCost?:number;owned:boolean;masterwork:number};
+export type SimulatorOwnership={owned:boolean;masterwork:number};
+export const SIMULATOR_MAX_MASTERWORK=77;
 export type SimulatorWeapon={name:string;rarity:string|null;source:string;activityType:string|null;variantSuffix:"Adept";normal:SimulatorOwnership;adept:SimulatorOwnership};
 export type VaultSimulatorSnapshot={
   authenticated:true;
   weapons:SimulatorWeapon[];
-  weaponTokens:number;
-  profile:{authenticated:true;currencies:Record<string,number>;upgradeMaterials:Record<string,number>};
 };
 export const COSMODROME_SVG_NAMES=COSMODROME_SIMULATOR_NAMES.flatMap(name=>[name,name+" (Adept)"]);
 const allowed=new Set<string>(COSMODROME_SVG_NAMES);
@@ -70,4 +69,17 @@ export function simulatorWeaponGeometry(placement:SimulatorPlacement,canvas:{wid
   const bounds={width:rotated.width*scale,height:rotated.height*scale};
   const center=clampSimulatorPoint(placement,canvas,bounds);
   return {center,scale,halfWidth:canvas.width>0?bounds.width/canvas.width*50:0,halfHeight:canvas.height>0?bounds.height/canvas.height*50:0,bounds};
+}
+
+/** Simulator-only state changes. No account balances, cost rules or writes. */
+export function applySimulatorAction(weapons:SimulatorWeapon[],name:string,action:"unlock"|number):SimulatorWeapon[]{
+  return weapons.map(weapon=>{
+    const variant=name===weapon.name?"normal":name===weapon.name+" (Adept)"?"adept":null;
+    if(!variant)return weapon;
+    const current=weapon[variant];
+    if(action==="unlock")return current.owned?weapon:{...weapon,[variant]:{owned:true,masterwork:0}};
+    if(!current.owned||!Number.isFinite(action)||action<=0)return weapon;
+    const rank=Math.min(SIMULATOR_MAX_MASTERWORK,current.masterwork+Math.floor(action));
+    return rank===current.masterwork?weapon:{...weapon,[variant]:{...current,masterwork:rank}};
+  });
 }

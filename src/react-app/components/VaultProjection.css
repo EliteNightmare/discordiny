@@ -6,8 +6,6 @@
 .vault-projection-title p{color:#b4c0ce;font-size:12px;margin:6px 0 0}
 .vault-projection-settings{display:flex;align-items:center;justify-content:flex-end;gap:9px;flex-wrap:wrap}
 .vault-projection-settings button,.vault-projection-move{font:inherit;font-size:12px;color:#cbd8e4;border:1px solid #465969;background:#182430;padding:9px 13px;border-radius:4px;cursor:pointer}
-.vault-projection-balance{display:flex;align-items:center;gap:5px;font-size:14px;font-variant-numeric:tabular-nums;padding:3px 8px}
-.vault-projection-balance img,.vault-projection-cost img{width:24px;height:24px;object-fit:contain}
 .vault-projection-tier{display:flex;gap:0;border:1px solid #465969;border-radius:5px;overflow:hidden}
 .vault-projection-tier button{border:0;border-radius:0;text-transform:uppercase;font-size:11px;font-weight:750;letter-spacing:.07em;padding:11px 16px}
 .vault-projection-tier button[aria-pressed=true]{color:#fff;background:#3c566a;box-shadow:inset 0 -2px #c7e4f2}
@@ -20,7 +18,7 @@
 .vault-projection-stage.editing{outline:1px solid #85b4cd;outline-offset:3px}
 .vault-projection-weapon{position:absolute;box-sizing:border-box;left:clamp(var(--weapon-half-width),var(--weapon-x),calc(100% - var(--weapon-half-width)));top:clamp(var(--weapon-half-height),var(--weapon-y),calc(100% - var(--weapon-half-height)));width:var(--weapon-width);height:var(--weapon-height);transform:translate(-50%,-50%) rotate(var(--weapon-rotation)) scale(var(--weapon-scale));display:flex;justify-content:center;align-items:center;appearance:none;-webkit-appearance:none;background:none;border:0;border-radius:0;box-shadow:none;padding:5px;cursor:pointer;z-index:2;user-select:none;-webkit-user-select:none;outline:0}
 .vault-projection-weapon img{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;display:block;pointer-events:none;transform:scaleX(var(--weapon-mirror));filter:drop-shadow(0 6px 7px #0008);transition:filter .15s,opacity .15s,transform .15s}
-.vault-projection-weapon.locked img{opacity:.74}
+.vault-projection-weapon.locked img{opacity:.78;filter:brightness(.26) saturate(.35) drop-shadow(0 5px 7px #000b)}
 .vault-projection-weapon.selected,.vault-projection-weapon:focus-visible{z-index:4}
 .vault-projection-weapon.selected img,.vault-projection-weapon:focus-visible img{opacity:1;filter:url("#vault-projection-silhouette")}
 .vault-projection-stage.editing .vault-projection-weapon{cursor:grab;touch-action:none;background:none;border:0;box-shadow:none}
@@ -32,18 +30,31 @@
 .vault-projection-missing{bottom:auto;top:3px;color:#f0cb8e}
 .vault-projection-weapon.missing img{width:auto;height:70%;max-width:85%;border-radius:8px}
 .vault-projection-placeholder{font-size:12px;color:#e4cda9;background:#101822c0;padding:10px;border:1px solid #566571;border-radius:5px}
-/* Text floats next to the silhouette itself, without a receipt/card frame. */
-.vault-projection-tooltip{position:absolute;z-index:8;pointer-events:none;--center-x:var(--tip-x);--center-y:var(--tip-y);--right-edge:calc(var(--center-x) + var(--tip-half-width));--left-edge:calc(var(--center-x) - var(--tip-half-width));left:calc(var(--right-edge) + 6px);top:clamp(50px,var(--center-y),calc(100% - 50px));transform:translateY(-50%);width:min(224px,calc(100% - var(--right-edge) - 12px));box-sizing:border-box;display:grid;gap:6px;color:#fff;text-align:left;text-shadow:0 1px 3px #000,0 0 7px #000,0 2px 12px #000}
-.vault-projection-tooltip.left{left:auto;right:calc(100% - var(--left-edge) + 6px);width:min(224px,calc(var(--left-edge) - 12px));text-align:right}
-.vault-projection-tooltip.left .vault-projection-cost{justify-content:flex-end}
-.vault-projection-tooltip strong{font-size:clamp(12px,1.3vw,17px);color:#f3f6f9;overflow-wrap:anywhere;line-height:1.2}
-.vault-projection-tooltip small{font-size:10px;font-weight:750;letter-spacing:.07em;color:#aebdcb}
-.vault-projection-progress{height:4px;border-radius:2px;background:#62778755;overflow:hidden}.vault-projection-progress i{height:100%;display:block;background:linear-gradient(90deg,#bc984d,#f2d594)}
-.vault-projection-cost{display:flex;align-items:center;gap:4px;font-size:12px;white-space:normal;color:#e0eaf4}.vault-projection-cost img{width:19px;height:19px}.vault-projection-cost small{letter-spacing:0;font-size:10px;color:#e9a29e}
+/* Keep the label beside the weapon, with enough contrast against any banner. */
+.vault-projection-tooltip{
+  position:absolute;z-index:8;pointer-events:none;
+  --right-edge:calc(var(--tip-x) + var(--tip-half-width));
+  --left-edge:calc(var(--tip-x) - var(--tip-half-width));
+  left:calc(var(--right-edge) + 8px);top:clamp(54px,var(--tip-y),calc(100% - 54px));
+  transform:translateY(-50%);width:min(250px,calc(100% - var(--right-edge) - 16px));box-sizing:border-box;
+  display:grid;gap:8px;color:#fff;text-align:left;padding:10px 12px;
+  background:linear-gradient(90deg,#0a121ceF,#0a121cba 70%,#0a121c55);border-left:2px solid #d6e8f4;
+  text-shadow:0 1px 3px #000,0 0 7px #000;animation:projectionTipIn .23s cubic-bezier(.16,1,.3,1) both;
+}
+.vault-projection-tooltip.left{left:auto;right:calc(100% - var(--left-edge) + 8px);width:min(250px,calc(var(--left-edge) - 16px));text-align:right;background:linear-gradient(270deg,#0a121cef,#0a121cba 70%,#0a121c55);border-left:0;border-right:2px solid #d6e8f4;animation-name:projectionTipInLeft}
+.vault-projection-tooltip.above,.vault-projection-tooltip.below{left:clamp(124px,var(--tip-x),calc(100% - 124px));width:min(232px,calc(100% - 20px));top:auto;transform:translateX(-50%);text-align:center;border:0;border-bottom:2px solid #d6e8f4;background:linear-gradient(#0b1520ea,#0b1520b0);animation-name:projectionTipInVertical}
+.vault-projection-tooltip.above{bottom:clamp(8px,calc(100% - var(--tip-y) + var(--tip-half-height) + 7px),calc(100% - 100px))}
+.vault-projection-tooltip.below{bottom:auto;top:clamp(8px,calc(var(--tip-y) + var(--tip-half-height) + 7px),calc(100% - 100px));border-bottom:0;border-top:2px solid #d6e8f4}
+.vault-projection-tooltip strong{font-size:clamp(14px,1.55vw,21px);font-weight:800;color:#fff;overflow-wrap:anywhere;line-height:1.15}
+.vault-projection-tooltip small{font-size:11px;font-weight:800;letter-spacing:.055em;color:#e3edf6;line-height:1.3}
+.vault-projection-tooltip.mastered{border-color:#f6cb68}.vault-projection-tooltip.mastered small{color:#ffdc86}
+.vault-projection-progress{height:5px;border-radius:2px;background:#62778788;overflow:hidden}.vault-projection-progress i{height:100%;display:block;background:linear-gradient(90deg,#bc984d,#f2d594)}
+@keyframes projectionTipIn{from{opacity:0;transform:translate(-12px,-50%)}to{opacity:1;transform:translate(0,-50%)}}
+@keyframes projectionTipInLeft{from{opacity:0;transform:translate(12px,-50%)}to{opacity:1;transform:translate(0,-50%)}}
+@keyframes projectionTipInVertical{from{opacity:0;transform:translate(-50%,7px)}to{opacity:1;transform:translate(-50%,0)}}
 .vault-projection-footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 2px;color:#a5b2bf;font-size:11px}
 .vault-projection-footer span:last-child{color:#e0c58c}
-.weapon-masterwork-modal .vault-simulator-modal-note{margin:4px 0 9px;color:#e1c991;font-size:11px}
-@media(max-width:650px){.vault-projection-controls{align-items:flex-start;padding:2px 0 10px}.vault-projection-settings{width:100%;justify-content:flex-start;gap:6px}.vault-projection-tier button{padding:9px 12px}.vault-projection-settings button,.vault-projection-move{padding:8px}.vault-projection-stage{aspect-ratio:4/5;min-height:360px;max-height:none;--weapon-width:46%;--weapon-height:27%}.vault-projection-tooltip{font-size:11px;gap:4px}.vault-projection-tooltip strong{font-size:12px}.vault-projection-footer{font-size:10px;gap:6px}}
+@media(max-width:650px){.vault-projection-controls{align-items:flex-start;padding:2px 0 10px}.vault-projection-settings{width:100%;justify-content:flex-start;gap:6px}.vault-projection-tier button{padding:9px 12px}.vault-projection-settings button,.vault-projection-move{padding:8px}.vault-projection-stage{aspect-ratio:4/5;min-height:360px;max-height:none;--weapon-width:46%;--weapon-height:27%}.vault-projection-tooltip{gap:5px;padding:8px}.vault-projection-tooltip strong{font-size:14px}.vault-projection-tooltip small{font-size:10px}.vault-projection-footer{font-size:10px;gap:6px}}
 @media(prefers-reduced-motion:reduce){.vault-projection-weapon img{transition:none}}
 
 .weapon-vault-page.vault-projection-page{box-sizing:border-box;width:min(1500px,100%);margin:0 auto;padding-left:clamp(12px,3vw,32px);padding-right:clamp(12px,3vw,32px)}
@@ -60,3 +71,63 @@
 .vault-projection-angle{display:flex;align-items:center;gap:2px}.vault-projection-angle input{box-sizing:border-box;width:48px;color:#e5edf5;background:#0e1821;border:1px solid #52687a;border-radius:4px;padding:6px 3px;text-align:center;font:inherit;font-size:12px;appearance:textfield}.vault-projection-angle input::-webkit-inner-spin-button,.vault-projection-angle input::-webkit-outer-spin-button{appearance:none;margin:0}
 .vault-projection-stage.editing .vault-projection-weapon.selected{z-index:5}
 @media(max-width:650px){.vault-projection-transform{gap:6px;padding:8px}.vault-projection-transform-name{flex:1 0 100%}.vault-projection-rotation{flex:1 1 100%}.vault-projection-transform button{padding:7px 8px}}
+
+/* Gold follows the actual transparent SVG silhouette, not the rectangular hit area. */
+.vault-projection-weapon.mastered img,.vault-projection-weapon.mastered.selected img,.vault-projection-weapon.mastered:focus-visible img,.vault-projection-stage.editing .vault-projection-weapon.mastered.dragging img{filter:url("#vault-projection-gold");opacity:1}
+.vault-projection-weapon.locked.selected img,.vault-projection-weapon.locked:focus-visible img{opacity:1;filter:brightness(.40) saturate(.45) url("#vault-projection-silhouette")}
+.vault-projection-stage.editing .vault-projection-weapon.locked.selected img,.vault-projection-stage.editing .vault-projection-weapon.locked.dragging img{opacity:1;filter:brightness(.46) saturate(.5) url("#vault-projection-silhouette")}
+.vault-projection-stage.collection-complete{border-color:#f4ce73;box-shadow:0 0 0 1px #e9bb60,inset 0 0 26px #e4ad4333,0 0 25px #e9bb6033,0 12px 40px #0008}
+.vault-projection-stage.collection-complete.editing{outline-color:#f0d48d}
+
+/* The selected SVG is the original element, animated out of its saved slot.
+   The layout remains intact behind the detail panel. */
+.vault-projection-stage:not(.editing) .vault-projection-weapon{
+  transition:left .48s cubic-bezier(.22,1,.36,1),top .48s cubic-bezier(.22,1,.36,1),width .48s cubic-bezier(.22,1,.36,1),height .48s cubic-bezier(.22,1,.36,1),transform .48s cubic-bezier(.22,1,.36,1),opacity .24s ease,visibility .24s;
+}
+.vault-projection-stage.inspecting .vault-projection-weapon{pointer-events:none}
+.vault-projection-stage.inspecting .vault-projection-weapon:not(.inspected){opacity:0;visibility:hidden;transform:translate(-50%,-50%) rotate(var(--weapon-rotation)) scale(.88)}
+.vault-projection-stage.inspecting .vault-projection-weapon.inspected{left:28%;top:50%;width:53%;height:78%;transform:translate(-50%,-50%) rotate(0deg) scale(1);padding:clamp(14px,2.4vw,36px);z-index:5;cursor:default}
+.vault-projection-stage.inspecting .vault-projection-weapon.inspected.locked img{filter:brightness(.40) saturate(.5) drop-shadow(0 10px 12px #000b);opacity:.85}
+.vault-projection-detail{position:absolute;inset:0;z-index:6;pointer-events:none;display:flex;align-items:center;justify-content:flex-end;padding:clamp(15px,3vw,44px);box-sizing:border-box;background:linear-gradient(90deg,transparent 30%,#06101b50 54%,#08111de8 100%);animation:projectionDetailIn .34s cubic-bezier(.22,1,.36,1) both}
+@keyframes projectionDetailIn{from{opacity:0}to{opacity:1}}
+.vault-projection-detail-back{position:absolute;left:clamp(12px,2vw,24px);top:clamp(12px,2vw,24px);pointer-events:auto;font:inherit;font-weight:750;font-size:12px;background:#0d1925cf;border:1px solid #91afc278;border-radius:4px;padding:9px 13px;color:#e4edf5;cursor:pointer}
+.vault-projection-detail-back:hover,.vault-projection-detail-back:focus-visible{background:#324959;border-color:#dbeaf3}
+.vault-projection-detail-content{pointer-events:auto;width:42%;max-height:100%;overflow:auto;scrollbar-width:thin;scrollbar-color:#658093 #101924;min-width:0;box-sizing:border-box;padding:4px;animation:projectionPanelIn .45s cubic-bezier(.22,1,.36,1) both}
+@keyframes projectionPanelIn{from{opacity:0;transform:translateX(42px)}to{opacity:1;transform:translateX(0)}}
+.vault-projection-masterwork{padding:clamp(14px,2.2vw,30px);box-sizing:border-box;border:1px solid #b2c8d936;border-left:2px solid #b0cbdf;border-radius:6px;background:linear-gradient(145deg,#111e2bd9,#0a1220ed);box-shadow:0 12px 35px #0005;text-align:left}
+.vault-projection-masterwork.mastered{border-color:#d6ad596e;border-left-color:#f6d279;background:linear-gradient(145deg,#49371eca,#12141cf7)}
+.vault-projection-detail-eyebrow{display:block;color:#a6c1d6;font-size:10px;font-weight:850;letter-spacing:.14em}
+.vault-projection-masterwork h2{color:#fff;font-size:clamp(18px,2.6vw,32px);line-height:1.13;overflow-wrap:anywhere;margin:8px 0 18px;font-weight:760}
+.vault-projection-masterwork p{color:#c1ced9;font-size:12px;margin:12px 0 18px}
+.vault-projection-rank{color:#b4c8d9;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;display:flex;align-items:baseline;gap:4px}
+.vault-projection-rank strong{color:#f7f9fd;font-size:clamp(30px,4vw,48px);line-height:1}
+.vault-projection-masterwork.mastered .vault-projection-rank strong{color:#ffdc84}
+.vault-projection-detail-track{height:7px;background:#8093a333;border-radius:3px;margin:12px 0 20px;overflow:hidden}
+.vault-projection-detail-track i{height:100%;display:block;background:linear-gradient(90deg,#b78c40,#f6d384);transition:width .34s ease}
+.vault-projection-rank-picker label{font-size:12px;font-weight:750;color:#d9e7f2}
+.vault-projection-rank-picker>div{display:flex;align-items:center;gap:12px;margin:8px 0;min-width:0}
+.vault-projection-rank-picker input[type=range]{accent-color:#e3bd6c;flex:1;min-width:0;width:100%;margin:0}
+.vault-projection-rank-picker input[type=number]{background:#09131d;color:#eef6fa;border:1px solid #738b9f;border-radius:4px;width:62px;padding:7px;font:inherit;font-size:14px;text-align:center;box-sizing:border-box}
+.vault-projection-rank-picker p{margin:8px 0 16px;display:flex;justify-content:space-between}
+.vault-projection-rank-picker p strong{color:#fff}
+.vault-projection-upgrade-actions{display:flex;gap:8px;align-items:stretch}
+.vault-projection-primary,.vault-projection-secondary{font:inherit;font-size:12px;font-weight:850;letter-spacing:.06em;text-transform:uppercase;min-height:42px;padding:9px 14px;cursor:pointer;border:1px solid #e1b45e;border-radius:4px;color:#ffedbb;background:linear-gradient(180deg,#7d5e25,#402d12);flex:1}
+.vault-projection-primary:hover,.vault-projection-primary:focus-visible{background:linear-gradient(180deg,#a17b36,#65471c);border-color:#ffe8a6}
+.vault-projection-secondary{border-color:#879eae66;background:#182a39;color:#e5eff8;flex:0 0 auto}
+.vault-projection-secondary:hover,.vault-projection-secondary:focus-visible{border-color:#c3d6e7;background:#314e60}
+.vault-projection-masterwork>button.vault-projection-primary{width:100%}
+.vault-projection-mastered-label{color:#ffdc84;font-size:13px;font-weight:850;letter-spacing:.1em;text-transform:uppercase}
+@media(max-width:650px){
+  .vault-projection-stage.inspecting{min-height:520px;aspect-ratio:auto}
+  .vault-projection-stage.inspecting .vault-projection-weapon.inspected{left:50%;top:25%;width:91%;height:38%;padding:16px}
+  .vault-projection-detail{align-items:flex-end;justify-content:center;padding:12px;background:linear-gradient(180deg,transparent 27%,#06101b40 40%,#08111df2 100%)}
+  .vault-projection-detail-content{width:100%;max-height:58%;padding:2px;animation-name:projectionPanelMobileIn}
+  .vault-projection-detail-back{font-size:11px;padding:7px 10px}
+  .vault-projection-masterwork h2{font-size:18px;margin:6px 0 10px}
+  .vault-projection-rank strong{font-size:30px}
+  .vault-projection-detail-track{margin:8px 0 12px}
+  .vault-projection-rank-picker p{margin:6px 0 10px}
+  .vault-projection-primary,.vault-projection-secondary{min-height:38px;font-size:11px;padding:7px 10px}
+}
+@keyframes projectionPanelMobileIn{from{opacity:0;transform:translateY(25px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.vault-projection-stage:not(.editing) .vault-projection-weapon,.vault-projection-detail-track i{transition:none}.vault-projection-tooltip,.vault-projection-detail,.vault-projection-detail-content{animation:none}}
