@@ -1,37 +1,109 @@
-/** The exact Cosmodrome artwork basenames supplied in the existing icon manifest. */
+import {VAULT_CATEGORIES} from "./vault-categories.ts";
+import {WEAPON_ICON_KEYS} from "../react-app/lib/weapon-icon-manifest.ts";
+
+/** Retain the original Cosmodrome layout and asset paths. */
 export const COSMODROME_SIMULATOR_NAMES=[
-  "Seventh Seraph CQC-12",
-  "Seventh Seraph Carbine",
-  "Seventh Seraph Officer Revolver",
-  "Seventh Seraph SAW",
-  "Seventh Seraph SI-2",
-  "Seventh Seraph VY-7",
+  "Seventh Seraph CQC-12","Seventh Seraph Carbine","Seventh Seraph Officer Revolver","Seventh Seraph SAW","Seventh Seraph SI-2","Seventh Seraph VY-7",
 ] as const;
 export type SimulatorTier="normal"|"adept";
+export type SimulatorSuffix="Adept"|"Timelost"|"Harrowed";
 export type SimulatorPoint={x:number;y:number};
 export type SimulatorPlacement=SimulatorPoint&{rotation:number;mirrored:boolean};
 export type SimulatorLayout=Record<string,SimulatorPlacement>;
 export type SimulatorLayouts={desktop:SimulatorLayout;mobile:SimulatorLayout};
 export type SimulatorOwnership={owned:boolean;masterwork:number};
 export const SIMULATOR_MAX_MASTERWORK=77;
-export type SimulatorWeapon={name:string;rarity:string|null;source:string;activityType:string|null;variantSuffix:"Adept";normal:SimulatorOwnership;adept:SimulatorOwnership};
-export type VaultSimulatorSnapshot={
-  authenticated:true;
-  weapons:SimulatorWeapon[];
-};
+export type SimulatorWeapon={name:string;rarity:string|null;source:string;activityType:string|null;variantSuffix:SimulatorSuffix;normal:SimulatorOwnership;adept:SimulatorOwnership};
+export type SimulatorRecent={name:string;source:string;masterwork:number;acquiredAt:string};
+export type VaultSimulatorSnapshot={authenticated:true;weapons:SimulatorWeapon[];recent?:SimulatorRecent[];favorites?:string[]};
 export const COSMODROME_SVG_NAMES=COSMODROME_SIMULATOR_NAMES.flatMap(name=>[name,name+" (Adept)"]);
-const allowed=new Set<string>(COSMODROME_SVG_NAMES);
-export function simulatorSvgKey(name:string):string|null{
-  return allowed.has(name)?"weapons/cosmodrome/"+name+".svg":null;
+export const SIMULATOR_SOURCES=VAULT_CATEGORIES.flatMap(category=>category.directSource?[category.directSource]:(category.activities??[]).map(activity=>activity.weaponSource));
+const sourceSet=new Set<string>(SIMULATOR_SOURCES);
+const normalized=(value:string)=>value.trim().toLowerCase().replace(/’/g,"'").replace(/\s+/g," ");
+const safeName=(name:string)=>name.length>0&&name.length<=300&&!/[\\/\x00-\x1f]/.test(name)&&name!=="."&&name!==".."&&!/\.svg$/i.test(name);
+export function simulatorBaseName(name:string){return name.replace(/\s*\((Adept|Timelost|Harrowed)\)\s*$/i,"").trim();}
+export function simulatorVariantSuffix(name:string):SimulatorSuffix|null{
+  const match=name.match(/\((Adept|Timelost|Harrowed)\)\s*$/i)?.[1]?.toLowerCase();
+  return match==="adept"?"Adept":match==="timelost"?"Timelost":match==="harrowed"?"Harrowed":null;
 }
-export function defaultSimulatorLayout(compact=false):SimulatorLayout{
-  return Object.fromEntries(COSMODROME_SIMULATOR_NAMES.map((name,i)=>[name,{...(compact?{x:25+50*(i%2),y:17+33*Math.floor(i/2)}:{x:18+32*(i%3),y:29+42*Math.floor(i/3)}),rotation:0,mirrored:false}]));
+const artBySource=new Map<string,Map<string,string>>();
+const artFolders=new Map<string,string>();
+for(const path of WEAPON_ICON_KEYS){
+  const [folder,...rest]=path.split("/");
+  const source=folder.toLowerCase(),name=rest.join("/").replace(/\.(png|jpe?g|webp)$/i,"");
+  if(!sourceSet.has(source)||rest.length!==1||!safeName(name))continue;
+  artFolders.set(source,folder);
+  let entries=artBySource.get(source);if(!entries){entries=new Map();artBySource.set(source,entries);}
+  entries.set(normalized(name),name);
 }
-/** Stored positions are untrusted; only known weapons and finite percentages are accepted. */
-export function readSimulatorLayout(raw:unknown,compact=false):SimulatorLayout{
-  const fallback=defaultSimulatorLayout(compact);
+/** Exact icon basename and folder, with lower-case folder fallback for R2 exports. */
+export function simulatorSvgCandidates(name:string,source="cosmodrome",catalogVerified=false):string[]{
+  source=source.trim().toLowerCase();
+  if(!sourceSet.has(source)||!safeName(name))return [];
+  const artName=artBySource.get(source)?.get(normalized(name));
+  if(!artName&&!catalogVerified)return [];
+  const folder=artFolders.get(source)??source;
+  const folders=source==="cosmodrome"?[source,folder]:[folder,source];
+  return [...new Set(folders)].map(f=>"weapons/"+f+"/"+(artName??name)+".svg");
+}
+export function simulatorSvgKey(name:string,source="cosmodrome"):string|null{return simulatorSvgCandidates(name,source)[0]??null;}
+export function simulatorSvgUrl(source:string,name:string){return "/api/game/vault/simulator/weapon?source="+encodeURIComponent(source)+"&name="+encodeURIComponent(name);}
+
+type CatalogRow={name:string;source:string|null;rarity:string|null;activity_type:string|null};
+export function buildSimulatorWeapons(catalog:readonly CatalogRow[],owned:readonly {weapon_name:string;masterwork:number}[]):SimulatorWeapon[]{
+  const families=new Map<string,{name:string;source:string;rarity:string|null;activityType:string|null;variantSuffix:SimulatorSuffix}>();
+  for(const row of catalog){
+    const source=row.source?.trim().toLowerCase()??"",name=simulatorBaseName(row.name);
+    if(!sourceSet.has(source)||!safeName(name))continue;
+    const key=source+"\0"+normalized(name),suffix=simulatorVariantSuffix(row.name);
+    const previous=families.get(key);
+    const inferred=(["Timelost","Harrowed","Adept"] as const).find(s=>artBySource.get(source)?.has(normalized(name+" ("+s+")")))??"Adept";
+    if(!previous)families.set(key,{name,source,rarity:row.rarity,activityType:row.activity_type,variantSuffix:suffix??inferred});
+    else if(suffix)previous.variantSuffix=suffix;
+    else Object.assign(previous,{name,rarity:row.rarity,activityType:row.activity_type});
+  }
+  const map=new Map(owned.map(row=>[normalized(row.weapon_name),row.masterwork]));
+  const ownership=(name:string):SimulatorOwnership=>({owned:map.has(normalized(name)),masterwork:Math.min(SIMULATOR_MAX_MASTERWORK,Math.max(0,Number(map.get(normalized(name)))||0))});
+  return [...families.values()].map(weapon=>({...weapon,normal:ownership(weapon.name),adept:ownership(weapon.name+" ("+weapon.variantSuffix+")")}));
+}
+export function simulatorDisplayWeapons(weapons:readonly SimulatorWeapon[]){
+  return weapons.flatMap(weapon=>(["normal","adept"] as const).map(tier=>({
+    name:tier==="normal"?weapon.name:weapon.name+" ("+weapon.variantSuffix+")",
+    catalogName:weapon.name,source:weapon.source,rarity:weapon.rarity,tier,...weapon[tier],
+  })));
+}
+export function buildSimulatorOverview(weapons:readonly SimulatorWeapon[],recent:readonly SimulatorRecent[],favorites:readonly string[]){
+  const sources:Record<string,{normal:{owned:number;total:number;maxed:number};adept:{owned:number;total:number;maxed:number}}>={};
+  const display=simulatorDisplayWeapons(weapons);
+  const names=new Map(display.map(weapon=>[normalized(weapon.name),weapon]));
+  for(const weapon of display){
+    const source=sources[weapon.source]??={normal:{owned:0,total:0,maxed:0},adept:{owned:0,total:0,maxed:0}};
+    const stats=source[weapon.tier];stats.total++;if(weapon.owned){stats.owned++;if(weapon.masterwork>=SIMULATOR_MAX_MASTERWORK)stats.maxed++;}
+  }
+  const favoriteWeapons=favorites.flatMap(name=>{const weapon=names.get(normalized(name));return weapon?.owned?[{name:weapon.name,source:weapon.source,masterwork:weapon.masterwork}]:[];});
+  return {sources,favorites:favoriteWeapons.map(w=>w.name),favoriteWeapons,recent:recent.flatMap(row=>{
+    const weapon=display.find(w=>w.source===row.source.trim().toLowerCase()&&normalized(w.name)===normalized(row.name));
+    return weapon?.owned?[{...row,name:weapon.name,masterwork:weapon.masterwork}]:[];
+  }).slice(0,15)};
+}
+export function simulatorLayoutKey(source:string){return "discordiny-vault-simulator-"+source+"-v2";}
+export function simulatorSlotSize(count:number,compact=false){
+  const columns=compact?2:count>9?4:3,rows=Math.max(1,Math.ceil(count/columns));
+  return {columns,rows,width:compact ? .46 : Math.min(.30,.9/columns),height:Math.min(compact ? .27 : .34,.82/rows)};
+}
+export function defaultSimulatorLayout(compact=false,names:readonly string[]=COSMODROME_SIMULATOR_NAMES):SimulatorLayout{
+  const {columns,rows}=simulatorSlotSize(names.length,compact);
+  return Object.fromEntries(names.map((name,i)=>{
+    const row=Math.floor(i/columns),n=Math.min(columns,names.length-row*columns);
+    // Keep the original six slots exactly for the saved Cosmodrome design.
+    const point=names.length===6?compact?{x:25+50*(i%2),y:17+33*Math.floor(i/2)}:{x:18+32*(i%3),y:29+42*Math.floor(i/3)}:{x:((i%columns)+.5+(columns-n)/2)/columns*100,y:(row+.5)/rows*100};
+    return [name,{...point,rotation:0,mirrored:false}];
+  }));
+}
+export function readSimulatorLayout(raw:unknown,compact=false,names:readonly string[]=COSMODROME_SIMULATOR_NAMES):SimulatorLayout{
+  const fallback=defaultSimulatorLayout(compact,names);
   if(!raw||typeof raw!=="object")return fallback;
-  for(const name of COSMODROME_SIMULATOR_NAMES){
+  for(const name of names){
     const value=(raw as Record<string,unknown>)[name];
     if(!value||typeof value!=="object")continue;
     const {x,y,rotation,mirrored}=value as Partial<SimulatorPlacement>;
@@ -39,42 +111,33 @@ export function readSimulatorLayout(raw:unknown,compact=false):SimulatorLayout{
   }
   return fallback;
 }
-/** Clamp a weapon's center so its rendered image stays inside the display. */
 export function clampSimulatorPoint(point:SimulatorPoint,canvas:{width:number;height:number},item:{width:number;height:number}):SimulatorPoint{
   const inset=(dimension:number,size:number)=>dimension>0?Math.min(50,size/dimension*50):50;
   const x=inset(canvas.width,item.width),y=inset(canvas.height,item.height);
   return {x:Math.max(x,Math.min(100-x,point.x)),y:Math.max(y,Math.min(100-y,point.y))};
 }
-
-export function normalizeSimulatorRotation(raw:unknown):number{
-  return typeof raw==="number"&&Number.isFinite(raw)?((Math.round(raw)%360)+360)%360:0;
-}
-/** Normal layout is authoritative when migrating the previously separate tiers. */
-export function readSharedSimulatorLayouts(raw:unknown,legacy:unknown):SimulatorLayouts{
+export function normalizeSimulatorRotation(raw:unknown):number{return typeof raw==="number"&&Number.isFinite(raw)?((Math.round(raw)%360)+360)%360:0;}
+export function readSharedSimulatorLayouts(raw:unknown,legacy:unknown,names:readonly string[]=COSMODROME_SIMULATOR_NAMES):SimulatorLayouts{
   const current=raw&&typeof raw==="object"?raw as Record<string,unknown>:{};
   const old=legacy&&typeof legacy==="object"?legacy as Record<string,unknown>:{};
-  return {
-    desktop:readSimulatorLayout(current.desktop??old.normal??old.adept),
-    mobile:readSimulatorLayout(current.mobile??old["normal-mobile"]??old["adept-mobile"],true),
-  };
+  return {desktop:readSimulatorLayout(current.desktop??old.normal??old.adept,false,names),mobile:readSimulatorLayout(current.mobile??old["normal-mobile"]??old["adept-mobile"],true,names)};
 }
-/** A rotated position uses its actual axis-aligned bounding extent, not the
- * unrotated width. Scale down only if rotation would exceed the whole stage. */
-export function simulatorWeaponGeometry(placement:SimulatorPlacement,canvas:{width:number;height:number},compact=false){
-  const radians=placement.rotation*Math.PI/180;
-  const cos=Math.abs(Math.cos(radians)),sin=Math.abs(Math.sin(radians));
-  const size={width:canvas.width*(compact?.46:.30),height:canvas.height*(compact?.27:.34)};
+export function simulatorWeaponGeometry(placement:SimulatorPlacement,canvas:{width:number;height:number},compact=false,count=6){
+  const radians=placement.rotation*Math.PI/180,cos=Math.abs(Math.cos(radians)),sin=Math.abs(Math.sin(radians));
+  const slots=simulatorSlotSize(count,compact);
+  // Preserve the original 6-weapon mobile dimensions.
+  const size={width:canvas.width*slots.width,height:canvas.height*slots.height};
   const rotated={width:size.width*cos+size.height*sin,height:size.width*sin+size.height*cos};
   const scale=Math.min(1,rotated.width>0?canvas.width/rotated.width:1,rotated.height>0?canvas.height/rotated.height:1);
   const bounds={width:rotated.width*scale,height:rotated.height*scale};
   const center=clampSimulatorPoint(placement,canvas,bounds);
   return {center,scale,halfWidth:canvas.width>0?bounds.width/canvas.width*50:0,halfHeight:canvas.height>0?bounds.height/canvas.height*50:0,bounds};
 }
-
-/** Simulator-only state changes. No account balances, cost rules or writes. */
-export function applySimulatorAction(weapons:SimulatorWeapon[],name:string,action:"unlock"|number):SimulatorWeapon[]{
+/** Simulator-only state changes, scoped to the selected source and variant. */
+export function applySimulatorAction(weapons:SimulatorWeapon[],name:string,action:"unlock"|number,source?:string):SimulatorWeapon[]{
   return weapons.map(weapon=>{
-    const variant=name===weapon.name?"normal":name===weapon.name+" (Adept)"?"adept":null;
+    if(source&&weapon.source!==source)return weapon;
+    const variant=name===weapon.name?"normal":name===weapon.name+" ("+weapon.variantSuffix+")"?"adept":null;
     if(!variant)return weapon;
     const current=weapon[variant];
     if(action==="unlock")return current.owned?weapon:{...weapon,[variant]:{owned:true,masterwork:0}};

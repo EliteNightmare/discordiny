@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {Hono} from "hono";
 import {readFileSync} from "node:fs";
-import {COSMODROME_SIMULATOR_NAMES,COSMODROME_SVG_NAMES,simulatorSvgKey,defaultSimulatorLayout,readSimulatorLayout,clampSimulatorPoint,readSharedSimulatorLayouts,normalizeSimulatorRotation,simulatorWeaponGeometry,applySimulatorAction,SIMULATOR_MAX_MASTERWORK} from "../src/shared/vault-simulator.ts";
+import {COSMODROME_SIMULATOR_NAMES,COSMODROME_SVG_NAMES,simulatorSvgKey,defaultSimulatorLayout,readSimulatorLayout,clampSimulatorPoint,readSharedSimulatorLayouts,normalizeSimulatorRotation,simulatorWeaponGeometry,applySimulatorAction,SIMULATOR_MAX_MASTERWORK,simulatorSvgCandidates,simulatorLayoutKey,simulatorSlotSize,buildSimulatorWeapons,buildSimulatorOverview,simulatorDisplayWeapons,SIMULATOR_SOURCES} from "../src/shared/vault-simulator.ts";
 import {removeSimulatorBackdrop,COSMODROME_BACKGROUND_PATH_HASHES} from "../src/worker/game/vault-simulator-art.ts";
 import {registerVaultSimulatorRoutes} from "../src/worker/vault-simulator.routes.ts";
 
@@ -13,16 +13,21 @@ const fixture=()=>{
  for(const name of COSMODROME_SIMULATOR_NAMES)sql.prepare("INSERT INTO weapons VALUES(?,?,?,?)").run(name,"cosmodrome","Legendary","destination");
  sql.prepare("INSERT INTO player_weapons VALUES(?,?,?)").run(7,COSMODROME_SVG_NAMES[0],14);
  sql.prepare("INSERT INTO player_weapons VALUES(?,?,?)").run(1,COSMODROME_SVG_NAMES[1],77);
+ sql.exec("CREATE TABLE vault_weapon_favorites (user_id INTEGER,weapon_name TEXT,created_at TEXT); CREATE TABLE global_activity_feed (id INTEGER PRIMARY KEY,user_id INTEGER,weapon_name TEXT,result TEXT,activity_type TEXT,created_at TEXT); CREATE INDEX idx_vault_feed_latest_v1 ON global_activity_feed(user_id,lower(trim(weapon_name)),julianday(created_at) DESC,id DESC) WHERE weapon_name IS NOT NULL AND UPPER(result) IN ('CLEAR','WIPE','DROP') AND activity_type NOT IN ('masterwork','legendary_achievement','exotic_achievement','achievement_reset')");
+ sql.prepare("INSERT INTO vault_weapon_favorites VALUES(?,?,?)").run(7,COSMODROME_SVG_NAMES[0],"2026-12-28");
+ sql.prepare("INSERT INTO global_activity_feed VALUES(1,?,?,?,?,?)").run(7,COSMODROME_SVG_NAMES[0],"DROP","exploration","2026-12-28T17:00:00Z");
+ for(const [name,source] of [["Fatebringer","vog"],["Fatebringer (Timelost)","vog"],["Zaouli's Bane (Harrowed)","kf"],["Agape","sieve"],["Patrol Test","strike"],["Fishing Test","fishing"],["Retired Test","elivagar"]])sql.prepare("INSERT INTO weapons VALUES(?,?,?,?)").run(name,source,"Legendary","activity");
+ sql.prepare("INSERT INTO player_weapons VALUES(?,?,?)").run(7,"Fatebringer (Timelost)",33);
  const queries=[],objects=[];
  const DB={prepare(query){queries.push(query);let args=[];return{bind(...values){args=values;return this;},async all(){return {results:sql.prepare(query).all(...args)};}};}};
- const ASSETS_BUCKET={async get(key){objects.push(key);return {async text(){return "<svg xmlns='http://www.w3.org/2000/svg'/>";}};}};
+ const ASSETS_BUCKET={async get(key){objects.push(key);if(key.startsWith("weapons/Dreaming City/"))return null;return {async text(){return "<svg xmlns='http://www.w3.org/2000/svg'/>";}};}};
  const app=new Hono(),ids=new WeakMap(),owners=new WeakSet();
  app.use("*",async(c,next)=>{const uid=Number(c.req.header("X-Test-User"));if(uid>0)ids.set(c.req.raw,uid);if(uid===7)owners.add(c.req.raw);await next();});
  registerVaultSimulatorRoutes(app,r=>ids.get(r)??null,r=>owners.has(r));
  const request=(path,uid=7,env="beta",method="GET")=>app.request("https://beta.discordiny.com/api/game/vault/simulator/"+path,{method,headers:{"X-Test-User":String(uid)}},{DB,ASSETS_BUCKET,DISCORDINY_ENV:env});
  return {sql,queries,objects,request};
 };
-test("preview route checks verified owner and exposes a read-only snapshot of only the six requested weapon families",async()=>{
+test("preview route checks verified owner and exposes all configured collections and canonical variant families without balances",async()=>{
  const {sql,queries,objects,request}=fixture();
  assert.equal((await request("preview",1)).status,403);
  assert.equal((await request("preview",0)).status,403);
@@ -30,12 +35,18 @@ test("preview route checks verified owner and exposes a read-only snapshot of on
  assert.equal((await request("weapon?name="+encodeURIComponent(COSMODROME_SVG_NAMES[0]),1)).status,403);
  assert.equal(queries.length,0);assert.equal(objects.length,0);
  const response=await request("preview");assert.equal(response.status,200);assert.match(response.headers.get("cache-control"),/no-store/);
- const data=await response.json();assert.equal(data.weapons.length,6);
+ const data=await response.json();assert.equal(data.weapons.length,11);
+ assert.equal(data.weapons.filter(w=>w.source==="cosmodrome").length,6);
+ assert.equal(data.weapons.find(w=>w.source==="vog").variantSuffix,"Timelost");
+ assert.deepEqual(data.weapons.find(w=>w.source==="vog").adept,{owned:true,masterwork:33});
+ assert.equal(data.weapons.find(w=>w.source==="kf").variantSuffix,"Harrowed");
+ assert.ok(data.weapons.some(w=>w.source==="strike"));assert.ok(data.weapons.some(w=>w.source==="fishing"));assert.ok(!data.weapons.some(w=>w.source==="elivagar"));
+ assert.deepEqual(data.favorites,[COSMODROME_SVG_NAMES[0]]);assert.equal(data.recent[0].name,COSMODROME_SVG_NAMES[0]);
  assert.equal(data.weaponTokens,undefined);assert.equal(data.profile,undefined);
  assert.ok(queries.every(q=>!q.includes("player_currencies")&&!q.includes("player_upgrade_materials")));
  assert.deepEqual(data.weapons[0].normal,{owned:true,masterwork:14});
  assert.deepEqual(data.weapons[0].adept,{owned:false,masterwork:0});
- assert.ok(queries.every(q=>/^SELECT\b/.test(q.trim())));sql.close();
+ assert.ok(queries.every(q=>/^(SELECT|WITH)\b/.test(q.trim())));sql.close();
 });
 test("SVG paths match every existing Cosmodrome icon basename, are owner-only and strictly allowlisted",async()=>{
  const {sql,objects,request}=fixture();
@@ -61,16 +72,20 @@ test("both responsive layouts have six slots; saved positions validate and dragg
  assert.deepEqual(clampSimulatorPoint({x:-5,y:200},{width:1000,height:500},{width:300,height:170}),{x:15,y:83});
 });
 test("simulator isolates the free in-banner detail view from the real gameplay Vault",()=>{
- const page=read("src/react-app/pages/VaultSimulator.tsx"),live=read("src/react-app/pages/WeaponVault.tsx"),projection=read("src/react-app/components/VaultProjection.tsx"),css=read("src/react-app/components/VaultProjection.css");
- assert.match(page,/<VaultProjection weapons=\{visible\} selectedName=\{selectedName\} detail=\{detail\}/);
+ const route=read("src/react-app/pages/VaultSimulator.tsx"),vault=read("src/react-app/pages/Vault.tsx"),page=read("src/react-app/components/SimulatorCollection.tsx"),live=read("src/react-app/pages/WeaponVault.tsx"),projection=read("src/react-app/components/VaultProjection.tsx"),css=read("src/react-app/components/VaultProjection.css");
+ assert.match(route,/<Vault simulator=\{snapshot\}/);
+ assert.match(vault,/simulator&&selectedSource\?<SimulatorCollection/);
+ assert.match(vault,/if\(simulator\)return;[\s\S]*fetchProfileSnapshot/);
+ assert.match(vault,/setSimulatorWeapons\(old=>applySimulatorAction\(old,name,action,source\)\)/);
+ assert.match(page,/<VaultProjection[^>]*weapons=\{visible\} selectedName=\{selectedName\} detail=\{detail\}/);
  assert.doesNotMatch(page,/createPortal|\/api\/game\/weapons\/masterwork|\/api\/game\/vault\/weapon-tokens|tokenCost|getMasterworkPreview/);
- assert.match(page,/applySimulatorAction\(old,selected.name,"unlock"\)/);
- assert.match(page,/applySimulatorAction\(old,selected.name,amount\)/);
+ assert.match(page,/onAction\(selected.name,"unlock",source\)/);
+ assert.match(page,/onAction\(selected.name,amount,source\)/);
  assert.match(page,/onClick=\{\(\)=>upgrade\(remaining\)\}/);
  assert.match(live,/const masterworkModal = selectedWeapon && createPortal/);
  assert.match(live,/tokens<weapon.tokenCost/);
  assert.match(live,/disabled=\{masterworking \|\| !selectedPreview\?\.affordable\}/);
- assert.match(projection,/getDestinationBanner\("Cosmodrome"\)/);assert.match(projection,/setPointerCapture/);assert.match(projection,/localStorage.setItem\(STORE/);
+ assert.match(page,/getDestinationBanner\(source\)/);assert.match(projection,/setPointerCapture/);assert.match(projection,/localStorage.setItem\(STORE/);
  assert.match(projection,/onSelect\(weapon\)/);
  assert.match(projection,/inspecting&&<section className="vault-projection-detail"/);
  assert.match(projection,/backButton.current\?\.focus/);assert.match(projection,/event.key==="Escape"/);
@@ -143,4 +158,62 @@ test("rotated geometry keeps even a 90 degree weapon within a shallow stage",()=
  assert.ok(Math.abs(result.center.y-50)<.00001);
  const normal=simulatorWeaponGeometry({...p,rotation:0},canvas,false);
  assert.equal(normal.scale,1);assert.equal(normal.center.x,85);assert.equal(normal.center.y,17);
+});
+
+test("all exact known artwork folders support SVGs, including case fallback and catalog-only pools",async()=>{
+ const {sql,request,objects,queries}=fixture();
+ assert.equal(new Set(SIMULATOR_SOURCES).size,49);
+ assert.equal(simulatorSvgKey("Fatebringer (Timelost)","vog"),"weapons/vog/Fatebringer (Timelost).svg");
+ assert.equal(simulatorSvgKey("Zaouli's Bane (Harrowed)","kf"),"weapons/kf/Zaouli's Bane (Harrowed).svg");
+ assert.deepEqual(simulatorSvgCandidates("Abide the Return","dreaming city"),["weapons/Dreaming City/Abide the Return.svg","weapons/dreaming city/Abide the Return.svg"]);
+ assert.equal((await request("weapon?source=dreaming%20city&name=Abide%20the%20Return")).status,200);
+ assert.deepEqual(objects.slice(-2),simulatorSvgCandidates("Abide the Return","dreaming city"));
+ for(const [source,name] of [["sieve","Agape"],["vog","Fatebringer (Timelost)"],["kf","Zaouli's Bane (Harrowed)"],["strike","Patrol Test"],["fishing","Fishing Test"]]){
+   assert.equal((await request("weapon?source="+source+"&name="+encodeURIComponent(name))).status,200);
+   assert.equal(objects.at(-1),"weapons/"+source+"/"+name+".svg");
+ }
+ const n=objects.length;
+ for(const [source,name] of [["sieve","Fatebringer"],["elivagar","Retired Test"],["../../armory","Agape"],["sieve","../Agape"],["sieve","fake"]]){
+   assert.equal((await request("weapon?source="+encodeURIComponent(source)+"&name="+encodeURIComponent(name))).status,404);
+ }
+ assert.equal(objects.length,n);
+ // Catalogue lookup for objects not in the PNG manifest is cached, not
+ // one database scan per image.
+ assert.equal(queries.filter(q=>q.includes("FROM weapons")).length,1);
+ sql.close();
+});
+
+test("larger/smaller source layouts are independent and every family fits in both tiers",()=>{
+ assert.equal(simulatorLayoutKey("cosmodrome"),"discordiny-vault-simulator-cosmodrome-v2");
+ assert.notEqual(simulatorLayoutKey("vog"),simulatorLayoutKey("kf"));
+ for(const count of [1,3,6,7,10,13,22]){
+  const names=Array.from({length:count},(_,i)=>"Weapon "+i);
+  for(const compact of [false,true]){
+   const slots=simulatorSlotSize(count,compact),defaultLayout=defaultSimulatorLayout(compact,names);
+   assert.equal(Object.keys(defaultLayout).length,count);
+   const points=Object.values(defaultLayout);
+   assert.equal(new Set(points.map(p=>p.x+":"+p.y)).size,count);
+   assert.ok(slots.width*slots.columns<=1);
+   assert.ok(slots.height*slots.rows<=1);
+   const restored=readSharedSimulatorLayouts({desktop:{[names[0]]:{x:12,y:34,rotation:90,mirrored:true}}},null,names);
+   assert.equal(restored.desktop[names[0]].mirrored,true);assert.equal(Object.keys(restored.mobile).length,count);
+   const shape=simulatorWeaponGeometry({x:100,y:100,rotation:90,mirrored:false},{width:800,height:450},compact,count);
+   assert.ok(shape.center.x+shape.halfWidth<=100.00001);
+   assert.ok(shape.center.y+shape.halfHeight<=100.00001);
+  }
+ }
+});
+
+test("collection stats, recent drops and favourites update from only the targeted simulated source",()=>{
+ const catalog=[{name:"Fatebringer",source:"vog"},{name:"Fatebringer (Timelost)",source:"vog"},{name:"Fatebringer",source:"strike"},{name:"Zaouli's Bane (Harrowed)",source:"kf"}].map(w=>({...w,rarity:null,activity_type:null}));
+ const initial=buildSimulatorWeapons(catalog,[]);
+ const unlocked=applySimulatorAction(initial,"Fatebringer (Timelost)","unlock","vog");
+ const mastered=applySimulatorAction(unlocked,"Fatebringer (Timelost)",77,"vog");
+ const stats=buildSimulatorOverview(mastered,[{name:"Fatebringer (Timelost)",source:"vog",masterwork:0,acquiredAt:"2026-12-28"}],["Fatebringer (Timelost)"]);
+ assert.equal(simulatorDisplayWeapons(mastered).length,6);
+ assert.deepEqual(stats.sources.vog.adept,{owned:1,total:1,maxed:1});
+ assert.deepEqual(stats.sources.strike.adept,{owned:0,total:1,maxed:0});
+ assert.equal(stats.favoriteWeapons[0].masterwork,77);assert.equal(stats.recent[0].masterwork,77);
+ assert.equal(mastered.find(w=>w.source==="kf").variantSuffix,"Harrowed");
+ assert.deepEqual(initial.find(w=>w.source==="vog").adept,{owned:false,masterwork:0});
 });

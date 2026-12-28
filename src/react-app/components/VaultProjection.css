@@ -131,3 +131,26 @@
 }
 @keyframes projectionPanelMobileIn{from{opacity:0;transform:translateY(25px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.vault-projection-stage:not(.editing) .vault-projection-weapon,.vault-projection-detail-track i{transition:none}.vault-projection-tooltip,.vault-projection-detail,.vault-projection-detail-content{animation:none}}
+
+.vault-simulator-screen .vault-projection-controls{align-items:center;padding:0 0 10px}
+.vault-simulator-screen .vault-projection-title p{margin:0;color:#e0d1b3;font-size:12px;font-weight:700}
+.vault-projection-stage.compact{aspect-ratio:4/5;min-height:max(360px,calc(var(--projection-rows,3) * 112px));max-height:none}
+.vault-projection-stage.compact.inspecting{min-height:520px;aspect-ratio:auto}
+.vault-projection-stage.compact.inspecting .vault-projection-weapon.inspected{left:50%;top:25%;width:91%;height:38%;padding:16px}
+.vault-projection-stage.compact .vault-projection-detail{align-items:flex-end;justify-content:center;padding:12px;background:linear-gradient(180deg,transparent 27%,#06101b40 40%,#08111df2 100%)}
+.vault-projection-stage.compact .vault-projection-detail-content{width:100%;max-height:58%;padding:2px;animation-name:projectionPanelMobileIn}
+.vault-projection-stage.compact .vault-projection-masterwork h2{font-size:18px;margin:6px 0 10px}
+.vault-projection-stage.compact .vault-projection-rank strong{font-size:30px}
+.vault-projection-stage.compact .vault-projection-detail-track{margin:8px 0 12px}
+.vault-projection-favourite{font:inherit;font-size:11px;color:#e7ca83;border:1px solid #d6bd785c;border-radius:4px;background:#1a222d;margin:0 0 12px;padding:5px 9px;cursor:pointer}
+.vault-projection-favourite[aria-pressed=true]{color:#ffdc84;border-color:#e9bb60}.vault-projection-favourite:disabled{opacity:.5;cursor:default}
+.vault-simulator-screen .collections-grid-panel{max-height:none!important;overflow:visible!important}
+.vault-simulator-screen .collections-weapon-content{min-width:0}
+.vault-simulator-screen .collections-recent-tile img,.vault-simulator-screen .collections-favorite-slot img{object-fit:contain}
+@media(prefers-reduced-motion:reduce){.vault-projection-stage.compact .vault-projection-detail-content{animation:none}}
+.vault-simulator-exit{font-size:11px;color:#dfc58b;text-decoration:none;padding:7px 10px;border:1px solid #d5bd7255;border-radius:4px;white-space:nowrap;margin-left:auto}
+.vault-simulator-exit:hover,.vault-simulator-exit:focus-visible{color:#fff;border-color:#f6d279}
+/* The real Vault's empty right rail is unnecessary for the projected banner. */
+.vault-simulator-screen .arsenal-layout{grid-template-columns:minmax(0,1fr)!important}
+.vault-simulator-screen .arsenal-layout-right{display:none!important}
+.vault-projection-stage{scroll-margin-top:90px}

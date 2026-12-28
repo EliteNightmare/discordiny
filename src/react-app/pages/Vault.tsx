@@ -3,7 +3,9 @@ import {getUiIcon} from "../lib/uiIcons";
 import DirectorTooltip from "../components/DirectorTooltip";
 import ArsenalIcon from "../components/arsenal/ArsenalIcon";
 import { findWeaponIcon, fallbackWeaponIconOnError } from "../lib/weaponIcons";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import SimulatorCollection from "../components/SimulatorCollection";
+import {applySimulatorAction,buildSimulatorOverview,simulatorDisplayWeapons,simulatorSvgUrl,type VaultSimulatorSnapshot,type SimulatorRecent} from "../../shared/vault-simulator";
 import TopBar from "../components/TopBar";
 import { fetchProfileSnapshot, invalidateProfileSnapshot } from "../lib/profileRequest";
 import ArsenalLayout from "../components/arsenal/ArsenalLayout";
@@ -49,14 +51,25 @@ type VaultProfileResponse = {
   upgradeMaterials: Record<string, number>;
 };
 
-function Vault() {
+function SimulatorMiniArt({source,name}:{source:string;name:string}){
+  const [failed,setFailed]=useState(false);
+  const icon=findWeaponIcon(source,name);
+  return failed?(icon?<img src={icon} alt="" onError={fallbackWeaponIconOnError}/>:<span>◆</span>):<img src={simulatorSvgUrl(source,name)} alt="" loading="lazy" onError={()=>setFailed(true)}/>;
+}
+
+function Vault({simulator}:{simulator?:VaultSimulatorSnapshot}={}) {
   const tokenRevision=useRef(0);
-  const [overview, setOverview] = useState<VaultOverview | null>(null);
+  const [liveOverview, setOverview] = useState<VaultOverview | null>(null);
+  const [simulatorWeapons,setSimulatorWeapons]=useState(simulator?.weapons??[]);
+  const [simulatorRecent,setSimulatorRecent]=useState<SimulatorRecent[]>(simulator?.recent??[]);
+  const [simulatorFavorites,setSimulatorFavorites]=useState<string[]>(()=>simulator?buildSimulatorOverview(simulator.weapons,[],simulator.favorites??[]).favorites:[]);
+  const simulatedOverview=useMemo(()=>simulator?buildSimulatorOverview(simulatorWeapons,simulatorRecent,simulatorFavorites):null,[simulator,simulatorWeapons,simulatorRecent,simulatorFavorites]);
+  const overview:VaultOverview|null=simulator?simulatedOverview:liveOverview;
   const [overviewError, setOverviewError] = useState('');
   const [favoritesBusy, setFavoritesBusy] = useState(false);
   const [focusWeapon, setFocusWeapon] = useState<string | undefined>();
-  const [profile, setProfile] = useState<VaultProfileResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [profile, setProfile] = useState<VaultProfileResponse | null>(simulator?{authenticated:true,currencies:{},upgradeMaterials:{}}:null);
+  const [loading, setLoading] = useState(!simulator);
   const [error, setError] = useState("");
   const [category, setCategory] = useState<VaultCategory>(VAULT_CATEGORIES[0]);
   const [activitySlug, setActivitySlug] = useState<string | undefined>(VAULT_CATEGORIES[0].activities?.[0]?.slug);
@@ -115,6 +128,7 @@ function Vault() {
   },[recentLoop,recentCount,loading,profile,error]);
 
   useEffect(() => {
+    if(simulator)return;
     let active = true;
     (async () => {
       try {
@@ -128,9 +142,10 @@ function Vault() {
       }
     })();
     return () => { active = false; };
-  }, []);
+  }, [simulator]);
 
   useEffect(() => {
+    if(simulator)return;
     let active=true, busy=false, pending=false, lastFetch=0;
     const controller=new AbortController();
     async function refresh() {
@@ -154,7 +169,7 @@ function Vault() {
     document.addEventListener("visibilitychange",onVisible);
     const interval=window.setInterval(onVisible,60000);
     return()=>{active=false;controller.abort();window.clearInterval(interval);window.removeEventListener("discordiny:weapon-masterworked",onLoot);window.removeEventListener("discordiny-tracker-loot",onLoot);document.removeEventListener("visibilitychange",onVisible);};
-  },[]);
+  },[simulator]);
 
   // Preserve viewport when swapping collections with different weapon counts.
   useEffect(() => {
@@ -204,7 +219,20 @@ function Vault() {
     window.dispatchEvent(new CustomEvent<TokenStoreReceipt>("discordiny:token-material-exchanged",{detail:receipt}));
   }
 
+  function simulateAction(name:string,action:"unlock"|number,source:string){
+    const weapon=simulatorDisplayWeapons(simulatorWeapons).find(w=>w.source===source&&w.name===name);
+    if(!weapon)return;
+    setSimulatorWeapons(old=>applySimulatorAction(old,name,action,source));
+    if(action==="unlock"&&!weapon.owned)setSimulatorRecent(old=>[{name,source,masterwork:0,acquiredAt:new Date().toISOString()},...old.filter(row=>row.name!==name||row.source!==source)].slice(0,15));
+  }
+
   async function toggleFavorite(name: string) {
+    if(simulator){
+      const weapon=simulatorDisplayWeapons(simulatorWeapons).find(w=>w.name===name&&w.owned);
+      if(!weapon)return;
+      setSimulatorFavorites(old=>old.includes(name)?old.filter(item=>item!==name):old.filter(item=>isAdeptFavorite(item)===isAdeptFavorite(name)).length<4?[...old,name]:old);
+      return;
+    }
     if (favoritesBusy || !overview) return;
     setFavoritesBusy(true);
     try {
@@ -251,7 +279,7 @@ function Vault() {
           const icon = findWeaponIcon(weapon.source, weapon.name);
           return <div key={`${weapon.name}-${index}`} className={`collections-recent-tile${adept ? " adept" : ""}`} aria-hidden={index>=recentWeapons.length?true:undefined}>
             <button type="button" className="collections-recent-open" tabIndex={index>=recentWeapons.length?-1:undefined} title={weapon.name} onClick={() => jumpToWeapon(weapon)}>
-              {icon ? <img src={icon} onError={fallbackWeaponIconOnError} alt="" /> : <span>◆</span>}
+              {simulator?<SimulatorMiniArt key={weapon.source+"/"+weapon.name} source={weapon.source} name={weapon.name}/>:icon ? <img src={icon} onError={fallbackWeaponIconOnError} alt="" /> : <span>◆</span>}
               <span className="collections-recent-name">{weapon.name}</span>
             </button>
             <button type="button" className={`collections-recent-fav${favorite ? " active" : ""}`} tabIndex={index>=recentWeapons.length?-1:undefined} aria-label={`${favorite ? "Remove" : "Add"} ${weapon.name} ${favorite ? "from" : "to"} favourites`} disabled={favoritesBusy || (!favorite && full)} title={!favorite && full ? "Four favourites per tier" : "Toggle favourite"} onClick={() => void toggleFavorite(weapon.name)}>{favorite ? "★" : "☆"}</button>
@@ -274,7 +302,7 @@ function Vault() {
           const icon = weapon ? findWeaponIcon(weapon.source, weapon.name) : undefined;
           const rank = Math.min(77, Math.max(0, weapon?.masterwork ?? 0));
           return <button type="button" key={`${label}-${index}`} className={`collections-favorite-slot${name ? " filled" : ""}${label === 'ADEPT' ? " adept" : ""}`} disabled={!weapon} title={name ? `${name} · ${rank}/77 masterworked` : `${label} slot ${index + 1}`} aria-label={name ? `View ${name}` : `Empty ${label} favourite slot`} onClick={() => weapon && jumpToWeapon(weapon)}>
-            {icon ? <img src={icon} onError={fallbackWeaponIconOnError} alt="" /> : <span>{name ? "★" : "+"}</span>}
+            {simulator&&weapon?<SimulatorMiniArt key={weapon.source+"/"+weapon.name} source={weapon.source} name={weapon.name}/>:icon ? <img src={icon} onError={fallbackWeaponIconOnError} alt="" /> : <span>{name ? "★" : "+"}</span>}
           </button>;
         })}</div>
       </div>) }
@@ -282,7 +310,7 @@ function Vault() {
   );
 
   return (
-    <div className="vault-screen">
+    <div className={"vault-screen"+(simulator?" vault-simulator-screen":"")}>
       <TopBar />
       <div className="vault-page">
         {loading ? <div className="vault-status">Loading Vault...</div> : error || !profile ? (
@@ -291,7 +319,7 @@ function Vault() {
           <ArsenalLayout left={null}
             right={null}>
             <div className="collections-page">
-              <div className="collections-topline"><div className="collections-title-group"><ArsenalIcon kind="weapon" className="collections-emblem"/><div><span className="vault-eyebrow">ARSENAL / COLLECTIONS</span><h1>WEAPON COLLECTIONS</h1><div className="collections-total-progress"><span><strong>{collectionTotals.owned}/{collectionTotals.possible}</strong> OBTAINED</span><span><strong>{collectionTotals.maxed}/{collectionTotals.possible}</strong> MASTERWORKED</span></div></div></div>{overview?.weaponTokens!==undefined&&<DirectorTooltip focusable content={WEAPON_TOKEN_TOOLTIP} className="vault-token-tooltip"><span className="vault-token-balance"><img src={getUiIcon("currencies/weapon-token.png")} alt=""/><span><strong>{overview.weaponTokens.toLocaleString()}</strong><small>WEAPON TOKENS</small></span></span></DirectorTooltip>}{overview?.weaponTokens!==undefined&&<TokenStore balance={overview.weaponTokens} onBalance={updateTokenBalance} onExchange={applyTokenExchange}/>} {renderFavoriteSlots()}</div>
+              <div className="collections-topline"><div className="collections-title-group"><ArsenalIcon kind="weapon" className="collections-emblem"/><div><span className="vault-eyebrow">{simulator?"ARSENAL / COLLECTIONS · OWNER SIMULATOR":"ARSENAL / COLLECTIONS"}</span><h1>WEAPON COLLECTIONS</h1><div className="collections-total-progress"><span><strong>{collectionTotals.owned}/{collectionTotals.possible}</strong> OBTAINED</span><span><strong>{collectionTotals.maxed}/{collectionTotals.possible}</strong> MASTERWORKED</span></div></div></div>{!simulator&&overview?.weaponTokens!==undefined&&<DirectorTooltip focusable content={WEAPON_TOKEN_TOOLTIP} className="vault-token-tooltip"><span className="vault-token-balance"><img src={getUiIcon("currencies/weapon-token.png")} alt=""/><span><strong>{overview.weaponTokens.toLocaleString()}</strong><small>WEAPON TOKENS</small></span></span></DirectorTooltip>}{!simulator&&overview?.weaponTokens!==undefined&&<TokenStore balance={overview.weaponTokens} onBalance={updateTokenBalance} onExchange={applyTokenExchange}/>} {renderFavoriteSlots()}{simulator&&<a href="/vault" className="vault-simulator-exit">Exit preview ›</a>}</div>
               {renderRecentStrip()}
               <div className="collections-layout">
                 <nav className="collections-main-nav" aria-label="Collection categories">
@@ -340,9 +368,9 @@ function Vault() {
                     </nav>
                     <div className="collections-grid-panel">
                       {category.slug==="events" && selectedActivity?.weaponSource==="plaguelands" && <p className="collections-empty">This event is currently unavailable. Previously unlocked weapons remain in your collection.</p>}
-                      {selectedStats && selectedStats.total > 0 && <div className="collections-progress">{selectedStats.owned >= selectedStats.total ? `${selectedStats.maxed}/${selectedStats.total} MAXED` : `${selectedStats.owned}/${selectedStats.total} UNLOCKED`}</div>}
+                      {!simulator && selectedStats && selectedStats.total > 0 && <div className="collections-progress">{selectedStats.owned >= selectedStats.total ? `${selectedStats.maxed}/${selectedStats.total} MAXED` : `${selectedStats.owned}/${selectedStats.total} UNLOCKED`}</div>}
                       {hasCollection && (selectedActivity || category.directSource) ? <div key={`${category.slug}-${animationKey}`} className="collections-weapon-content">
-                        <WeaponVault embedded tokenBalance={overview?.weaponTokens} onTokenPurchase={updateTokenBalance} focusWeapon={focusWeapon} favorites={overview?.favorites ?? []} onToggleFavorite={toggleFavorite} selectedTier={tier} onTierChange={setTier} categorySlug={category.slug} activitySlug={selectedActivity?.slug} />
+                        {simulator&&selectedSource?<SimulatorCollection key={selectedSource} source={selectedSource} title={selectedActivity?.name??category.name} weapons={simulatorWeapons.filter(weapon=>weapon.source===selectedSource.toLowerCase())} tier={tier} onTierChange={setTier} focusWeapon={focusWeapon} favorites={overview?.favorites??[]} onToggleFavorite={name=>void toggleFavorite(name)} onAction={simulateAction}/>:<WeaponVault embedded tokenBalance={overview?.weaponTokens} onTokenPurchase={updateTokenBalance} focusWeapon={focusWeapon} favorites={overview?.favorites ?? []} onToggleFavorite={toggleFavorite} selectedTier={tier} onTierChange={setTier} categorySlug={category.slug} activitySlug={selectedActivity?.slug} />}
                       </div> : <div className="collections-empty">No weapon collections configured yet.</div>}
                     </div>
                   </div>

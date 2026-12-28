@@ -1,13 +1,19 @@
 import type {Hono,MiddlewareHandler} from "hono";
-import {COSMODROME_SIMULATOR_NAMES,COSMODROME_SVG_NAMES,simulatorSvgKey,type VaultSimulatorSnapshot,type SimulatorWeapon} from "../shared/vault-simulator.ts";
+import {SIMULATOR_SOURCES,simulatorSvgCandidates,buildSimulatorWeapons,simulatorDisplayWeapons,type VaultSimulatorSnapshot} from "../shared/vault-simulator.ts";
 import {removeSimulatorBackdrop} from "./game/vault-simulator-art.ts";
-import {readPoolOwnership} from "./game/weapon-ownership.ts";
+import {readVaultRecentHistory,recentVaultWeapons} from "./game/vault-recent.ts";
 
-// Deliberately separate from the gameplay Vault endpoint: that endpoint can
-// publish collection accomplishments on GET. Preview reads must never do so.
 const PREFIX="/api/game/vault/simulator";
-const source="cosmodrome";
 type CatalogRow={name:string;source:string|null;rarity:string|null;activity_type:string|null};
+const sources=new Set(SIMULATOR_SOURCES);
+// Cache only shared catalogue metadata; never cache the player's collection.
+const cache=new WeakMap<D1Database,{expires:number;data:Promise<CatalogRow[]>}>();
+function simulatorCatalog(db:D1Database){
+  const hit=cache.get(db);if(hit&&hit.expires>Date.now())return hit.data;
+  const data=db.prepare("SELECT name,source,rarity,activity_type FROM weapons WHERE lower(trim(source)) IN ("+SIMULATOR_SOURCES.map(()=>"?").join(",")+") ORDER BY source,name")
+    .bind(...SIMULATOR_SOURCES).all<CatalogRow>().then(result=>result.results).catch(error=>{cache.delete(db);throw error;});
+  cache.set(db,{expires:Date.now()+300000,data});return data;
+}
 export function registerVaultSimulatorRoutes(app:Hono<{Bindings:Env}>,getPlayer:(request:Request)=>number|null,isOwner:(request:Request)=>boolean){
   const gate:MiddlewareHandler<{Bindings:Env}>=async(c,next)=>{
     if(c.env.DISCORDINY_ENV!=="beta")return c.json({error:"Unavailable"},404);
@@ -18,38 +24,42 @@ export function registerVaultSimulatorRoutes(app:Hono<{Bindings:Env}>,getPlayer:
   app.use(PREFIX+"/*",gate);
   app.get(PREFIX+"/preview",async c=>{
     const uid=getPlayer(c.req.raw)!;
-    const [catalog,owned]=await Promise.all([
-      c.env.DB.prepare("SELECT name,source,rarity,activity_type FROM weapons WHERE source=? ORDER BY name").bind(source).all<CatalogRow>(),
-      readPoolOwnership(c.env.DB,uid,COSMODROME_SVG_NAMES.map(name=>({name})),"catalog"),
+    const [catalog,owned,history,favorites]=await Promise.all([
+      simulatorCatalog(c.env.DB),
+      c.env.DB.prepare("SELECT weapon_name,masterwork FROM player_weapons WHERE user_id=?").bind(uid).all<{weapon_name:string;masterwork:number}>(),
+      readVaultRecentHistory(c.env.DB,uid).catch(()=>[]),
+      c.env.DB.prepare("SELECT weapon_name FROM vault_weapon_favorites WHERE user_id=? ORDER BY created_at ASC").bind(uid).all<{weapon_name:string}>().then(rows=>rows.results.map(row=>row.weapon_name)).catch(()=>[]),
     ]);
-    const ownedMap=new Map(owned.results.map(row=>[row.weapon_name.trim().toLowerCase(),row.masterwork]));
-    const catalogMap=new Map(catalog.results.map(row=>[row.name.trim().toLowerCase(),row]));
-    const weapons:SimulatorWeapon[]=COSMODROME_SIMULATOR_NAMES.map(name=>{
-      const row=catalogMap.get(name.toLowerCase());
-      const variant=(displayName:string)=>{
-        const key=displayName.toLowerCase();
-        return {owned:ownedMap.has(key),masterwork:ownedMap.get(key)??0};
-      };
-      return {name,source,rarity:row?.rarity??null,activityType:row?.activity_type??null,variantSuffix:"Adept",normal:variant(name),adept:variant(name+" (Adept)")};
-    });
-    const snapshot:VaultSimulatorSnapshot={authenticated:true,weapons};
+    const snapshot:VaultSimulatorSnapshot={authenticated:true,weapons:buildSimulatorWeapons(catalog,owned.results),recent:recentVaultWeapons(history,catalog,owned.results),favorites};
     return c.json(snapshot);
   });
   app.get(PREFIX+"/weapon",async c=>{
-    const name=c.req.query("name")??"";
-    const key=simulatorSvgKey(name);
-    if(!key)return c.json({error:"Unknown simulator weapon"},404);
-    const object=await c.env.ASSETS_BUCKET.get(key);
-    if(!object)return c.json({error:"SVG not found"},404);
-    // SVGs are displayed only as img resources, and directly opening the
-    // asset must not execute active content under the authenticated origin.
-    const artwork=await removeSimulatorBackdrop(name,await object.text());
-    return new Response(artwork,{headers:{
-      "Content-Type":"image/svg+xml",
-      "Cache-Control":"private, no-store",
-      "X-Content-Type-Options":"nosniff",
-      "Content-Security-Policy":"sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:",
-      "Cross-Origin-Resource-Policy":"same-origin",
-    }});
+    const name=c.req.query("name")??"",source=(c.req.query("source")??"cosmodrome").trim().toLowerCase();
+    if(!sources.has(source))return c.json({error:"Unknown simulator source"},404);
+    let keys=simulatorSvgCandidates(name,source);
+    // New catalog weapons can use SVGs even if the PNG manifest has not been
+    // updated yet. Validate against the same source, never arbitrary R2 paths.
+    if(!keys.length){
+      if(!simulatorSvgCandidates(name,source,true).length)return c.json({error:"Unknown simulator weapon"},404);
+      const catalog=await simulatorCatalog(c.env.DB);
+      const known=simulatorDisplayWeapons(buildSimulatorWeapons(catalog,[])).find(w=>w.source===source&&w.name.toLowerCase()===name.toLowerCase());
+      if(known)keys=simulatorSvgCandidates(known.name,source,true);
+    }
+    for(const key of keys){
+      const object=await c.env.ASSETS_BUCKET.get(key);
+      if(!object)continue;
+      // Preserve the fingerprinted Cosmodrome export fix; other artwork is
+      // not modified blindly. SVGs cannot execute as active page documents.
+      const svg=await object.text();
+      const artwork=source==="cosmodrome"?await removeSimulatorBackdrop(name,svg):svg;
+      return new Response(artwork,{headers:{
+        "Content-Type":"image/svg+xml",
+        "Cache-Control":"private, no-store",
+        "X-Content-Type-Options":"nosniff",
+        "Content-Security-Policy":"sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:",
+        "Cross-Origin-Resource-Policy":"same-origin",
+      }});
+    }
+    return c.json({error:"SVG not found"},404);
   });
 }
