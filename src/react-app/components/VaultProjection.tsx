@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,type CSSProperties,type PointerEvent,type ReactNode} from "react";
 import {fallbackWeaponIconOnError} from "../lib/weaponIcons";
-import {clampSimulatorPoint,defaultSimulatorLayout,readSharedSimulatorLayouts,normalizeSimulatorRotation,simulatorWeaponGeometry,simulatorSlotSize,simulatorLayoutKey,simulatorSvgUrl,SIMULATOR_MAX_MASTERWORK,type SimulatorLayouts,type SimulatorPlacement,type SimulatorTier} from "../../shared/vault-simulator";
+import {clampSimulatorPoint,defaultSimulatorLayout,readSharedSimulatorLayouts,normalizeSimulatorRotation,normalizeSimulatorSize,simulatorWeaponGeometry,simulatorSlotSize,simulatorLayoutKey,simulatorSvgUrl,SIMULATOR_MAX_MASTERWORK,SIMULATOR_SIZE_MIN,SIMULATOR_SIZE_MAX,SIMULATOR_SIZE_DEFAULT,type SimulatorLayouts,type SimulatorPlacement,type SimulatorTier} from "../../shared/vault-simulator";
 import "./VaultProjection.css";
 
 type ProjectedWeapon={name:string;catalogName:string;tier:SimulatorTier;owned:boolean;masterwork:number;image:string|null};
@@ -39,7 +39,7 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
   const active=inspecting?undefined:visible.find(weapon=>weapon.name===hovered);
   const edited=visible.find(weapon=>weapon.catalogName===selectedFamily);
   const canvas=stageSize.width>0&&stageSize.height>0?stageSize:compact?{width:400,height:500}:{width:1280,height:720};
-  const placement=(weapon:ProjectedWeapon):SimulatorPlacement=>layout[weapon.catalogName]??{x:50,y:50,rotation:0,mirrored:false};
+  const placement=(weapon:ProjectedWeapon):SimulatorPlacement=>layout[weapon.catalogName]??{x:50,y:50,rotation:0,mirrored:false,size:SIMULATOR_SIZE_DEFAULT};
   const geometry=(weapon:ProjectedWeapon)=>simulatorWeaponGeometry(placement(weapon),canvas,compact,families.length);
   const activeGeometry=active?geometry(active):null;
   const editedPlacement=edited?placement(edited):null;
@@ -107,13 +107,14 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
   function reset(){
     cancelDrag();setHovered(null);setLayouts(old=>({...old,[key]:defaultSimulatorLayout(compact,families)}));
   }
-  function orient(changes:Partial<Pick<SimulatorPlacement,"rotation"|"mirrored">>){
+  function orient(changes:Partial<Pick<SimulatorPlacement,"rotation"|"mirrored"|"size">>){
     if(!moving||!edited)return;
     const name=edited.catalogName;
     cancelDrag();
     setLayouts(old=>{
       const next={...old[key][name],...changes};
       next.rotation=normalizeSimulatorRotation(next.rotation);
+      next.size=normalizeSimulatorSize(next.size);
       const {center}=simulatorWeaponGeometry(next,canvas,compact,families.length);
       return {...old,[key]:{...old[key],[name]:{...next,...center}}};
     });
@@ -146,9 +147,15 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
         {moving&&<button type="button" className="vault-projection-reset" onClick={reset}>Reset layout</button>}
       </div>
     </div>
-    {moving&&<div className="vault-projection-transform" aria-label="Weapon orientation controls">
-      <div className="vault-projection-transform-name"><small>SELECTED WEAPON</small><strong>{edited?.catalogName??"Select a weapon"}</strong></div>
-      {editedPlacement&&<><div className="vault-projection-rotation"><button type="button" aria-label="Rotate left 15 degrees" onClick={()=>orient({rotation:editedPlacement.rotation-15})}>↶ 15°</button><label><span>Rotation</span><input aria-label="Weapon rotation" type="range" min={0} max={359} step={1} value={editedPlacement.rotation} onChange={event=>orient({rotation:Number(event.target.value)})}/></label><div className="vault-projection-angle"><input aria-label="Rotation angle in degrees" type="number" min={-359} max={359} value={editedPlacement.rotation} onChange={event=>orient({rotation:Number(event.target.value)})}/><span>°</span></div><button type="button" aria-label="Rotate right 15 degrees" onClick={()=>orient({rotation:editedPlacement.rotation+15})}>15° ↷</button></div><button type="button" aria-pressed={editedPlacement.mirrored} onClick={()=>orient({mirrored:!editedPlacement.mirrored})}>↔ Mirror</button><button type="button" disabled={!editedPlacement.rotation&&!editedPlacement.mirrored} onClick={()=>orient({rotation:0,mirrored:false})}>Reset orientation</button></>}
+    {moving&&<div className="vault-projection-transform" aria-label="Weapon layout controls">
+      <label className="vault-projection-transform-name"><small>SELECTED WEAPON</small><select aria-label="Select weapon to edit" value={edited?.catalogName??""} onChange={event=>{cancelDrag();setSelectedFamily(event.target.value);}}>{!edited&&<option value="">Select a weapon</option>}{visible.map(weapon=><option key={weapon.catalogName} value={weapon.catalogName}>{weapon.catalogName}</option>)}</select></label>
+      {editedPlacement&&<><div className="vault-projection-rotation"><button type="button" aria-label="Rotate left 15 degrees" onClick={()=>orient({rotation:editedPlacement.rotation-15})}>↶ 15°</button><label><span>Rotation</span><input aria-label="Weapon rotation" type="range" min={0} max={359} step={1} value={editedPlacement.rotation} onChange={event=>orient({rotation:Number(event.target.value)})}/></label><div className="vault-projection-angle"><input aria-label="Rotation angle in degrees" type="number" min={-359} max={359} value={editedPlacement.rotation} onChange={event=>orient({rotation:Number(event.target.value)})}/><span>°</span></div><button type="button" aria-label="Rotate right 15 degrees" onClick={()=>orient({rotation:editedPlacement.rotation+15})}>15° ↷</button></div><button type="button" aria-pressed={editedPlacement.mirrored} onClick={()=>orient({mirrored:!editedPlacement.mirrored})}>↔ Mirror</button><button type="button" disabled={!editedPlacement.rotation&&!editedPlacement.mirrored} onClick={()=>orient({rotation:0,mirrored:false})}>Reset orientation</button><div className="vault-projection-size">
+        <button type="button" aria-label="Decrease weapon size by 5%" disabled={editedPlacement.size<=SIMULATOR_SIZE_MIN} onClick={()=>orient({size:editedPlacement.size-5})}>−</button>
+        <label><span>Size</span><input aria-label="Weapon size percentage" type="range" min={SIMULATOR_SIZE_MIN} max={SIMULATOR_SIZE_MAX} step={1} value={editedPlacement.size} onChange={event=>orient({size:Number(event.target.value)})}/></label>
+        <output aria-label="Selected size" className="vault-projection-size-value">{editedPlacement.size}%</output>
+        <button type="button" aria-label="Increase weapon size by 5%" disabled={editedPlacement.size>=SIMULATOR_SIZE_MAX} onClick={()=>orient({size:editedPlacement.size+5})}>+</button>
+        <button type="button" disabled={editedPlacement.size===SIMULATOR_SIZE_DEFAULT} onClick={()=>orient({size:SIMULATOR_SIZE_DEFAULT})}>Reset size</button>
+      </div></>}
     </div>}
     <div ref={stage} className={"vault-projection-stage"+(moving?" editing":"")+(inspecting?" inspecting":"")+(complete?" collection-complete":"")+(compact?" compact":"")} aria-label={tier+" "+title+" weapon display"} onKeyDown={event=>{if(inspecting&&event.key==="Escape"){event.preventDefault();closeDetail();}}} style={{"--weapon-width":slots.width*100+"%","--weapon-height":slots.height*100+"%","--projection-rows":slots.rows,backgroundImage:banner?`linear-gradient(180deg,rgba(8,13,20,.17),rgba(8,13,20,.31) 62%,rgba(8,13,20,.6)),url("${banner}")`:undefined} as CSSProperties}>
       {visible.map(weapon=>{
@@ -180,6 +187,6 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
       </section>}
       {moving&&<div className="vault-projection-grid" aria-hidden="true"/>}
     </div>
-    <footer className="vault-projection-footer"><span>{moving?"Select or drag a weapon to move, rotate or mirror it. Both variants share the saved layout.":"Hover over a weapon to inspect it. Click to unlock or masterwork it."}</span><span>Preview only · free upgrades · no account changes</span></footer>
+    <footer className="vault-projection-footer"><span>{moving?"Select or drag a weapon to move, resize, rotate or mirror it. Both variants share the saved layout.":"Hover over a weapon to inspect it. Click to unlock or masterwork it."}</span><span>Preview only · free upgrades · no account changes</span></footer>
   </section>;
 }

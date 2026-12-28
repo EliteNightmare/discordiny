@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {Hono} from "hono";
 import {readFileSync} from "node:fs";
-import {COSMODROME_SIMULATOR_NAMES,COSMODROME_SVG_NAMES,simulatorSvgKey,defaultSimulatorLayout,readSimulatorLayout,clampSimulatorPoint,readSharedSimulatorLayouts,normalizeSimulatorRotation,simulatorWeaponGeometry,applySimulatorAction,SIMULATOR_MAX_MASTERWORK,simulatorSvgCandidates,simulatorLayoutKey,simulatorSlotSize,buildSimulatorWeapons,buildSimulatorOverview,simulatorDisplayWeapons,SIMULATOR_SOURCES} from "../src/shared/vault-simulator.ts";
+import {COSMODROME_SIMULATOR_NAMES,COSMODROME_SVG_NAMES,simulatorSvgKey,defaultSimulatorLayout,readSimulatorLayout,clampSimulatorPoint,readSharedSimulatorLayouts,normalizeSimulatorRotation,normalizeSimulatorSize,simulatorWeaponGeometry,applySimulatorAction,SIMULATOR_MAX_MASTERWORK,simulatorSvgCandidates,simulatorLayoutKey,simulatorSlotSize,buildSimulatorWeapons,buildSimulatorOverview,simulatorDisplayWeapons,SIMULATOR_SOURCES} from "../src/shared/vault-simulator.ts";
 import {removeSimulatorBackdrop,COSMODROME_BACKGROUND_PATH_HASHES} from "../src/worker/game/vault-simulator-art.ts";
 import {registerVaultSimulatorRoutes} from "../src/worker/vault-simulator.routes.ts";
 
@@ -67,7 +67,7 @@ test("both responsive layouts have six slots; saved positions validate and dragg
    const defaults=defaultSimulatorLayout(compact);assert.equal(Object.keys(defaults).length,6);
    const name=COSMODROME_SIMULATOR_NAMES[0],another=COSMODROME_SIMULATOR_NAMES[1];
    const restored=readSimulatorLayout({[name]:{x:140,y:-2},[another]:{x:Infinity,y:30},unknown:{x:1,y:1}},compact);
-   assert.deepEqual(restored[name],{x:100,y:0,rotation:0,mirrored:false});assert.deepEqual(restored[another],defaults[another]);assert.equal(restored.unknown,undefined);
+   assert.deepEqual(restored[name],{x:100,y:0,rotation:0,mirrored:false,size:100});assert.deepEqual(restored[another],defaults[another]);assert.equal(restored.unknown,undefined);
  }
  assert.deepEqual(clampSimulatorPoint({x:-5,y:200},{width:1000,height:500},{width:300,height:170}),{x:15,y:83});
 });
@@ -141,10 +141,10 @@ test("Normal and Adept share one layout per screen size and legacy Normal positi
  const legacy={normal:{[name]:{x:30,y:31}},adept:{[name]:{x:90,y:90}},"normal-mobile":{[name]:{x:22,y:45}}};
  const layout=readSharedSimulatorLayouts(null,legacy);
  assert.deepEqual(Object.keys(layout),["desktop","mobile"]);
- assert.deepEqual(layout.desktop[name],{x:30,y:31,rotation:0,mirrored:false});
- assert.deepEqual(layout.mobile[name],{x:22,y:45,rotation:0,mirrored:false});
+ assert.deepEqual(layout.desktop[name],{x:30,y:31,rotation:0,mirrored:false,size:100});
+ assert.deepEqual(layout.mobile[name],{x:22,y:45,rotation:0,mirrored:false,size:100});
  const saved={desktop:{...layout.desktop,[name]:{x:40,y:39,rotation:-15,mirrored:true}}};
- assert.deepEqual(readSharedSimulatorLayouts(saved,legacy).desktop[name],{x:40,y:39,rotation:345,mirrored:true});
+ assert.deepEqual(readSharedSimulatorLayouts(saved,legacy).desktop[name],{x:40,y:39,rotation:345,mirrored:true,size:100});
  assert.equal(normalizeSimulatorRotation(375),15);assert.equal(normalizeSimulatorRotation(NaN),0);
  const source=read("src/react-app/components/VaultProjection.tsx"),css=read("src/react-app/components/VaultProjection.css");
  assert.match(source,/const key=compact\?"mobile":"desktop"/);assert.match(source,/layout\[weapon.catalogName\]/);
@@ -216,4 +216,38 @@ test("collection stats, recent drops and favourites update from only the targete
  assert.equal(stats.favoriteWeapons[0].masterwork,77);assert.equal(stats.recent[0].masterwork,77);
  assert.equal(mastered.find(w=>w.source==="kf").variantSuffix,"Harrowed");
  assert.deepEqual(initial.find(w=>w.source==="vog").adept,{owned:false,masterwork:0});
+});
+
+test("weapon sizing preserves aspect ratio, fits the rotated stage, and survives shared layout storage",()=>{
+ const name=COSMODROME_SIMULATOR_NAMES[0];
+ const desktop=readSimulatorLayout({[name]:{x:25,y:50,rotation:45,mirrored:true,size:175}});
+ const mobile=readSimulatorLayout({[name]:{x:25,y:50,rotation:45,mirrored:false,size:45}},true);
+ const reloaded=readSharedSimulatorLayouts(JSON.parse(JSON.stringify({desktop,mobile})),null);
+ assert.deepEqual(reloaded.desktop[name],{x:25,y:50,rotation:45,mirrored:true,size:175});
+ assert.equal(reloaded.mobile[name].size,45);
+ assert.equal(normalizeSimulatorSize(undefined),100);
+ assert.equal(normalizeSimulatorSize(Infinity),100);
+ assert.equal(normalizeSimulatorSize(-10),25);
+ assert.equal(normalizeSimulatorSize(1000),300);
+ for(const compact of [false,true]){
+   const canvas={width:compact?400:1000,height:compact?600:600};
+   const point={x:50,y:50,rotation:0,mirrored:false,size:100};
+   const standard=simulatorWeaponGeometry(point,canvas,compact);
+   const small=simulatorWeaponGeometry({...point,size:50},canvas,compact);
+   assert.equal(small.scale,.5);
+   assert.equal(small.bounds.width,standard.bounds.width*.5);
+   assert.equal(small.bounds.height,standard.bounds.height*.5);
+   const large=simulatorWeaponGeometry({...point,size:150},canvas,compact);
+   assert.equal(large.scale,1.5);
+   assert.ok(Math.abs(large.bounds.width-standard.bounds.width*1.5)<.00001);
+   assert.ok(Math.abs(large.bounds.height-standard.bounds.height*1.5)<.00001);
+   const rotated=simulatorWeaponGeometry({...point,x:100,y:0,rotation:72,mirrored:true,size:300},canvas,compact);
+   assert.ok(rotated.bounds.width<=canvas.width+.00001&&rotated.bounds.height<=canvas.height+.00001);
+   assert.ok(rotated.center.x+rotated.halfWidth<=100.00001&&rotated.center.y>=rotated.halfHeight);
+ }
+ const projection=read("src/react-app/components/VaultProjection.tsx");
+ assert.match(projection,/aria-label="Weapon size percentage"/);
+ assert.match(projection,/orient\(\{size:SIMULATOR_SIZE_DEFAULT\}\)/);
+ assert.match(projection,/next.size=normalizeSimulatorSize\(next.size\)/);
+ assert.match(projection,/"--weapon-scale":shape.scale/);
 });

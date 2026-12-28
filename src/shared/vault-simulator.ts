@@ -8,7 +8,10 @@ export const COSMODROME_SIMULATOR_NAMES=[
 export type SimulatorTier="normal"|"adept";
 export type SimulatorSuffix="Adept"|"Timelost"|"Harrowed";
 export type SimulatorPoint={x:number;y:number};
-export type SimulatorPlacement=SimulatorPoint&{rotation:number;mirrored:boolean};
+export type SimulatorPlacement=SimulatorPoint&{rotation:number;mirrored:boolean;size:number};
+export const SIMULATOR_SIZE_MIN=25;
+export const SIMULATOR_SIZE_MAX=300;
+export const SIMULATOR_SIZE_DEFAULT=100;
 export type SimulatorLayout=Record<string,SimulatorPlacement>;
 export type SimulatorLayouts={desktop:SimulatorLayout;mobile:SimulatorLayout};
 export type SimulatorOwnership={owned:boolean;masterwork:number};
@@ -97,7 +100,7 @@ export function defaultSimulatorLayout(compact=false,names:readonly string[]=COS
     const row=Math.floor(i/columns),n=Math.min(columns,names.length-row*columns);
     // Keep the original six slots exactly for the saved Cosmodrome design.
     const point=names.length===6?compact?{x:25+50*(i%2),y:17+33*Math.floor(i/2)}:{x:18+32*(i%3),y:29+42*Math.floor(i/3)}:{x:((i%columns)+.5+(columns-n)/2)/columns*100,y:(row+.5)/rows*100};
-    return [name,{...point,rotation:0,mirrored:false}];
+    return [name,{...point,rotation:0,mirrored:false,size:SIMULATOR_SIZE_DEFAULT}];
   }));
 }
 export function readSimulatorLayout(raw:unknown,compact=false,names:readonly string[]=COSMODROME_SIMULATOR_NAMES):SimulatorLayout{
@@ -106,8 +109,8 @@ export function readSimulatorLayout(raw:unknown,compact=false,names:readonly str
   for(const name of names){
     const value=(raw as Record<string,unknown>)[name];
     if(!value||typeof value!=="object")continue;
-    const {x,y,rotation,mirrored}=value as Partial<SimulatorPlacement>;
-    if(typeof x==="number"&&typeof y==="number"&&Number.isFinite(x)&&Number.isFinite(y))fallback[name]={x:Math.max(0,Math.min(100,x)),y:Math.max(0,Math.min(100,y)),rotation:normalizeSimulatorRotation(rotation),mirrored:mirrored===true};
+    const {x,y,rotation,mirrored,size}=value as Partial<SimulatorPlacement>;
+    if(typeof x==="number"&&typeof y==="number"&&Number.isFinite(x)&&Number.isFinite(y))fallback[name]={x:Math.max(0,Math.min(100,x)),y:Math.max(0,Math.min(100,y)),rotation:normalizeSimulatorRotation(rotation),mirrored:mirrored===true,size:normalizeSimulatorSize(size)};
   }
   return fallback;
 }
@@ -117,6 +120,10 @@ export function clampSimulatorPoint(point:SimulatorPoint,canvas:{width:number;he
   return {x:Math.max(x,Math.min(100-x,point.x)),y:Math.max(y,Math.min(100-y,point.y))};
 }
 export function normalizeSimulatorRotation(raw:unknown):number{return typeof raw==="number"&&Number.isFinite(raw)?((Math.round(raw)%360)+360)%360:0;}
+/** Existing layouts without a size retain their original visual dimensions. */
+export function normalizeSimulatorSize(raw:unknown):number{
+  return typeof raw==="number"&&Number.isFinite(raw)?Math.min(SIMULATOR_SIZE_MAX,Math.max(SIMULATOR_SIZE_MIN,Math.round(raw))):SIMULATOR_SIZE_DEFAULT;
+}
 export function readSharedSimulatorLayouts(raw:unknown,legacy:unknown,names:readonly string[]=COSMODROME_SIMULATOR_NAMES):SimulatorLayouts{
   const current=raw&&typeof raw==="object"?raw as Record<string,unknown>:{};
   const old=legacy&&typeof legacy==="object"?legacy as Record<string,unknown>:{};
@@ -128,7 +135,10 @@ export function simulatorWeaponGeometry(placement:SimulatorPlacement,canvas:{wid
   // Preserve the original 6-weapon mobile dimensions.
   const size={width:canvas.width*slots.width,height:canvas.height*slots.height};
   const rotated={width:size.width*cos+size.height*sin,height:size.width*sin+size.height*cos};
-  const scale=Math.min(1,rotated.width>0?canvas.width/rotated.width:1,rotated.height>0?canvas.height/rotated.height:1);
+  // Use one uniform scale for the art and its rotated hitbox. Cap only at the
+  // banner boundaries; save the requested percentage for later layouts.
+  const requestedScale=normalizeSimulatorSize(placement.size)/100;
+  const scale=Math.min(requestedScale,rotated.width>0?canvas.width/rotated.width:requestedScale,rotated.height>0?canvas.height/rotated.height:requestedScale);
   const bounds={width:rotated.width*scale,height:rotated.height*scale};
   const center=clampSimulatorPoint(placement,canvas,bounds);
   return {center,scale,halfWidth:canvas.width>0?bounds.width/canvas.width*50:0,halfHeight:canvas.height>0?bounds.height/canvas.height*50:0,bounds};
