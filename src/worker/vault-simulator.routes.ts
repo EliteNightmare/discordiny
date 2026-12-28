@@ -14,10 +14,11 @@ function simulatorCatalog(db:D1Database){
     .bind(...SIMULATOR_SOURCES).all<CatalogRow>().then(result=>result.results).catch(error=>{cache.delete(db);throw error;});
   cache.set(db,{expires:Date.now()+300000,data});return data;
 }
-export function registerVaultSimulatorRoutes(app:Hono<{Bindings:Env}>,getPlayer:(request:Request)=>number|null,isOwner:(request:Request)=>boolean){
+export function registerVaultSimulatorRoutes(app:Hono<{Bindings:Env}>,getPlayer:(request:Request)=>number|null,_legacyOwnerCheck?:(request:Request)=>boolean){
   const gate:MiddlewareHandler<{Bindings:Env}>=async(c,next)=>{
     if(c.env.DISCORDINY_ENV!=="beta")return c.json({error:"Unavailable"},404);
-    if(!isOwner(c.req.raw)||getPlayer(c.req.raw)===null)return c.json({error:"Developer access required"},403);
+    // The global Beta middleware has already verified the session and invitation.
+    if(getPlayer(c.req.raw)===null)return c.json({error:"Beta access required"},403);
     c.header("Cache-Control","private, no-store");
     await next();
   };
@@ -48,10 +49,10 @@ export function registerVaultSimulatorRoutes(app:Hono<{Bindings:Env}>,getPlayer:
     for(const key of keys){
       const object=await c.env.ASSETS_BUCKET.get(key);
       if(!object)continue;
-      // Preserve the fingerprinted Cosmodrome export fix; other artwork is
-      // not modified blindly. SVGs cannot execute as active page documents.
+      // Apply backdrop detection to every collection. SVGs cannot execute
+      // as active page documents.
       const svg=await object.text();
-      const artwork=source==="cosmodrome"?await removeSimulatorBackdrop(name,svg):svg;
+      const artwork=await removeSimulatorBackdrop(name,svg);
       return new Response(artwork,{headers:{
         "Content-Type":"image/svg+xml",
         "Cache-Control":"private, no-store",

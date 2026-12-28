@@ -10,7 +10,7 @@ export default function VaultSimulator(){
   useEffect(()=>{
     const controller=new AbortController();
     fetch("/api/game/vault/simulator/preview",{credentials:"include",signal:controller.signal}).then(async response=>{
-      if(!response.ok)throw Error(response.status===403||response.status===401?"This preview is only available to the Discordiny owner.":"The Vault simulator is unavailable.");
+      if(!response.ok)throw Error(response.status===403||response.status===401?"Sign in with an account that has Beta access to use the Vault simulator.":"The Vault simulator is unavailable.");
       const data=await response.json() as VaultSimulatorSnapshot;
       if(!data.authenticated||!Array.isArray(data.weapons))throw Error("Unable to load Vault preview.");
       if(!controller.signal.aborted)setSnapshot(data);

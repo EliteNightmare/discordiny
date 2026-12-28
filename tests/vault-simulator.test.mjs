@@ -20,19 +20,19 @@ const fixture=()=>{
  sql.prepare("INSERT INTO player_weapons VALUES(?,?,?)").run(7,"Fatebringer (Timelost)",33);
  const queries=[],objects=[];
  const DB={prepare(query){queries.push(query);let args=[];return{bind(...values){args=values;return this;},async all(){return {results:sql.prepare(query).all(...args)};}};}};
- const ASSETS_BUCKET={async get(key){objects.push(key);if(key.startsWith("weapons/Dreaming City/"))return null;return {async text(){return "<svg xmlns='http://www.w3.org/2000/svg'/>";}};}};
+ const ASSETS_BUCKET={async get(key){objects.push(key);if(key.startsWith("weapons/Dreaming City/"))return null;return {async text(){return key==="weapons/sieve/Agape.svg"?'<svg viewBox="0 0 100 100"><rect width="100%" height="100%" fill="#999999"/><path d="M20 20L80 60L30 70Z"/></svg>':"<svg xmlns='http://www.w3.org/2000/svg'/>";}};}};
  const app=new Hono(),ids=new WeakMap(),owners=new WeakSet();
  app.use("*",async(c,next)=>{const uid=Number(c.req.header("X-Test-User"));if(uid>0)ids.set(c.req.raw,uid);if(uid===7)owners.add(c.req.raw);await next();});
  registerVaultSimulatorRoutes(app,r=>ids.get(r)??null,r=>owners.has(r));
  const request=(path,uid=7,env="beta",method="GET")=>app.request("https://beta.discordiny.com/api/game/vault/simulator/"+path,{method,headers:{"X-Test-User":String(uid)}},{DB,ASSETS_BUCKET,DISCORDINY_ENV:env});
  return {sql,queries,objects,request};
 };
-test("preview route checks verified owner and exposes all configured collections and canonical variant families without balances",async()=>{
+test("preview route checks authenticated Beta access and exposes all configured collections and canonical variant families without balances",async()=>{
  const {sql,queries,objects,request}=fixture();
- assert.equal((await request("preview",1)).status,403);
+ 
  assert.equal((await request("preview",0)).status,403);
  assert.equal((await request("preview",7,"production")).status,404);
- assert.equal((await request("weapon?name="+encodeURIComponent(COSMODROME_SVG_NAMES[0]),1)).status,403);
+ assert.equal((await request("weapon?name="+encodeURIComponent(COSMODROME_SVG_NAMES[0]),0)).status,403);
  assert.equal(queries.length,0);assert.equal(objects.length,0);
  const response=await request("preview");assert.equal(response.status,200);assert.match(response.headers.get("cache-control"),/no-store/);
  const data=await response.json();assert.equal(data.weapons.length,11);
@@ -46,16 +46,21 @@ test("preview route checks verified owner and exposes all configured collections
  assert.ok(queries.every(q=>!q.includes("player_currencies")&&!q.includes("player_upgrade_materials")));
  assert.deepEqual(data.weapons[0].normal,{owned:true,masterwork:14});
  assert.deepEqual(data.weapons[0].adept,{owned:false,masterwork:0});
+ const playerResponse=await request("preview",1);assert.equal(playerResponse.status,200);
+ const player=await playerResponse.json();
+ assert.deepEqual(player.weapons[0].normal,{owned:false,masterwork:0});
+ assert.deepEqual(player.weapons[0].adept,{owned:true,masterwork:77});
+ assert.deepEqual(player.favorites,[]);assert.deepEqual(player.recent,[]);
  assert.ok(queries.every(q=>/^(SELECT|WITH)\b/.test(q.trim())));sql.close();
 });
-test("SVG paths match every existing Cosmodrome icon basename, are owner-only and strictly allowlisted",async()=>{
+test("SVG paths match every existing Cosmodrome icon basename, are accessible to Beta players and strictly allowlisted",async()=>{
  const {sql,objects,request}=fixture();
  assert.equal(COSMODROME_SVG_NAMES.length,12);
  const manifest=read("src/react-app/lib/weapon-icon-manifest.ts");
  for(const name of COSMODROME_SVG_NAMES){
    assert.ok(manifest.includes("Cosmodrome/"+name+".png"));
    assert.equal(simulatorSvgKey(name),"weapons/cosmodrome/"+name+".svg");
-   const result=await request("weapon?name="+encodeURIComponent(name));
+   const result=await request("weapon?name="+encodeURIComponent(name),1);
    assert.equal(result.status,200);assert.equal(result.headers.get("content-type"),"image/svg+xml");assert.match(result.headers.get("content-security-policy"),/sandbox/);
  }
  assert.equal(objects.length,12);
@@ -118,13 +123,13 @@ test("cost-free simulator unlock and rank changes affect only the targeted varia
  assert.deepEqual(applySimulatorAction(maxed,name+" (Adept)","unlock"),maxed);
 });
 
-test("only verified leading export backdrops are removed, leaving other vector details untouched",async()=>{
+test("verified and full-canvas export backdrops are removed, leaving other vector details untouched",async()=>{
  const background="<path fill=\"#000000\" opacity=\"1.000000\" stroke=\"none\" d=\"\nM964.000000,701.000000 \n\tC644.206299,701.000000 324.912628,700.993835 5.618963,701.079163 \n\tC2.090523,701.080139 0.887601,700.635193 0.889756,696.619995 \n\tC1.013435,466.148682 1.011920,235.677292 0.894587,5.205967 \n\tC0.892690,1.480418 1.806002,0.912885 5.293049,0.913617 \n\tC439.739105,1.004891 874.185181,1.003625 1308.631226,0.931907 \n\tC1311.908325,0.931366 1313.122803,1.191309 1313.120483,5.130208 \n\tC1312.985596,235.768158 1312.989380,466.406219 1313.099487,697.044189 \n\tC1313.101196,700.556396 1312.285156,701.091858 1308.956665,701.088806 \n\tC1194.137817,700.982239 1079.318970,701.000000 964.000000,701.000000 \nz\"></path>";
  const root='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1312 700">\n';
  const detail='<path fill="#000000" d="M5 5 L20 20 L50 10 Z"></path></svg>';
  const uploaded=root+background+"\n"+detail;
  assert.equal(await removeSimulatorBackdrop("Seventh Seraph CQC-12",uploaded),root+"\n"+detail);
- assert.equal(await removeSimulatorBackdrop("Seventh Seraph CQC-12 (Adept)",uploaded),uploaded);
+ assert.equal(await removeSimulatorBackdrop("Another collection weapon",uploaded),root+"\n"+detail);
  const newArtwork=root+detail;
  assert.equal(await removeSimulatorBackdrop("Seventh Seraph CQC-12",newArtwork),newArtwork);
  const nested=root+"<g>"+background+"</g>"+detail;
@@ -169,7 +174,9 @@ test("all exact known artwork folders support SVGs, including case fallback and 
  assert.equal((await request("weapon?source=dreaming%20city&name=Abide%20the%20Return")).status,200);
  assert.deepEqual(objects.slice(-2),simulatorSvgCandidates("Abide the Return","dreaming city"));
  for(const [source,name] of [["sieve","Agape"],["vog","Fatebringer (Timelost)"],["kf","Zaouli's Bane (Harrowed)"],["strike","Patrol Test"],["fishing","Fishing Test"]]){
-   assert.equal((await request("weapon?source="+source+"&name="+encodeURIComponent(name))).status,200);
+   const response=await request("weapon?source="+source+"&name="+encodeURIComponent(name),1);
+   assert.equal(response.status,200);
+   if(source==="sieve")assert.equal(await response.text(),'<svg viewBox="0 0 100 100"><path d="M20 20L80 60L30 70Z"/></svg>');
    assert.equal(objects.at(-1),"weapons/"+source+"/"+name+".svg");
  }
  const n=objects.length;
@@ -250,4 +257,36 @@ test("weapon sizing preserves aspect ratio, fits the rotated stage, and survives
  assert.match(projection,/orient\(\{size:SIMULATOR_SIZE_DEFAULT\}\)/);
  assert.match(projection,/next.size=normalizeSimulatorSize\(next.size\)/);
  assert.match(projection,/"--weapon-scale":shape.scale/);
+});
+
+test("generic background cleanup is independent of collection, resolution and path style",async()=>{
+ const root='<svg viewBox="-20 5 200 100">';
+ const detail='<path fill="#313131" d="M0 20L160 65L25 90Z"/></svg>';
+ for(const bg of [
+  '<rect x="-20" y="5" width="200" height="100" fill="#aaa"/>',
+  '<path fill="black" d="M-20 5H180V105H-20Z"/>',
+  '<path fill="#555555" d="M-20 5h200v100h-200z"/>',
+  '<path fill="#222222" d="M-20 5H180V105H-20Z M10 30L80 45L50 90Z"/>',
+  '<path fill="#555555" d="M-20 5H180V50L100 50L100 55L180 55V105H-20Z"/>',
+ ])assert.equal(await removeSimulatorBackdrop("Any Weapon",root+bg+detail),root+detail,bg);
+ for(const bg of [
+  '<rect x="-20" y="5" width="100" height="100" fill="#888"/>',
+  '<path fill="#222" d="M-20 5L180 105H-20Z"/>',
+  '<path fill="none" d="M-20 5H180V105H-20Z"/>',
+  '<path opacity=".2" d="M-20 5H180V105H-20Z"/>',
+  '<path transform="scale(.5)" d="M-20 5H180V105H-20Z"/>',
+ ])assert.equal(await removeSimulatorBackdrop("Any Weapon",root+bg+detail),root+bg+detail,bg);
+ const only=root+'<rect x="-20" y="5" width="200" height="100"/></svg>';
+ assert.equal(await removeSimulatorBackdrop("Any Weapon",only),only);
+ const metadata=root+'<title>Weapon</title>';
+ assert.equal(await removeSimulatorBackdrop("Any Weapon",metadata+'<rect x="-20" y="5" width="200" height="100"/>'+detail),metadata+detail);
+});
+test("Vault displays the Carbine simulator shortcut beside the token store and gives sizing its own row",()=>{
+ const vault=read("src/react-app/pages/Vault.tsx"),projection=read("src/react-app/components/VaultProjection.tsx");
+ assert.match(vault,/<div className="vault-collection-actions"><TokenStore[^>]*\/><a className="vault-simulator-launch" href="\/vault\/simulator"><SimulatorMiniArt source="cosmodrome" name="Seventh Seraph Carbine"/);
+ assert.match(projection,/Move \/ resize weapons/);
+ assert.match(projection,/<span>Weapon size<\/span><input aria-label="Weapon size percentage"/);
+ assert.match(projection,/const edited=visible.find\(weapon=>weapon.catalogName===selectedFamily\)\?\?visible\[0\]/);
+ const css=read("src/react-app/components/VaultProjection.css");
+ assert.match(css,/\.vault-projection-size\{[^}]*flex:1 1 100%;max-width:none;border-top:/);
 });

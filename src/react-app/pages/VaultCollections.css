@@ -393,3 +393,13 @@
 .vault-token-balance strong{font-size:20px;line-height:1}
 .vault-token-balance small{font-size:9px;letter-spacing:.1em;color:#a8becd}
 @media(max-width:700px){.collections-topline{flex-wrap:wrap}.vault-token-balance{padding:5px 8px}.vault-token-balance img{width:30px;height:30px}}
+
+/* Keep both Vault shortcuts together, including on narrow screens. */
+.vault-collection-actions{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap;min-width:0;max-width:100%;flex:0 1 415px}
+.vault-collection-actions .token-store-preview{flex:1 1 190px}
+.vault-simulator-launch{position:relative;display:flex;align-items:center;gap:9px;min-width:184px;min-height:68px;flex:1 1 190px;padding:8px 26px 8px 10px;box-sizing:border-box;border:1px solid #839ca760;border-radius:4px;background:radial-gradient(ellipse at 18% 55%,#5a77833a,transparent 65%),linear-gradient(115deg,#273743,#111a24);color:#eff8ff;text-decoration:none;transition:border-color .15s,filter .15s}
+.vault-simulator-launch:hover,.vault-simulator-launch:focus-visible{border-color:#b3d5e8;filter:brightness(1.14)}
+.vault-simulator-launch img{width:78px;height:49px;object-fit:contain;filter:drop-shadow(0 3px 4px #000b);flex:none}
+.vault-simulator-launch>span:not(.vault-simulator-launch-arrow){font-size:11px;font-weight:800;letter-spacing:.08em;line-height:1.35}
+.vault-simulator-launch-arrow{position:absolute;right:9px;top:50%;transform:translateY(-50%);font-size:26px;line-height:1;color:#c6e1ef}
+@media(max-width:480px){.vault-collection-actions{width:100%;flex:1 0 100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.vault-collection-actions .token-store-preview,.vault-simulator-launch{min-width:0;min-height:64px}.vault-collection-actions .token-store-preview{padding:8px 18px 8px 9px}.vault-collection-actions .token-store-preview-title{font-size:11px;letter-spacing:.07em}.vault-collection-actions .token-store-preview-arrow{right:5px}.vault-simulator-launch{gap:4px;padding-left:6px;padding-right:17px}.vault-simulator-launch img{width:44px;height:37px}.vault-simulator-launch>span:not(.vault-simulator-launch-arrow){font-size:9px}.vault-simulator-launch-arrow{right:4px}}

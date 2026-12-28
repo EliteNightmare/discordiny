@@ -37,7 +37,7 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
   const inspecting=visible.some(weapon=>weapon.name===selectedName);
   const complete=visible.length>0&&visible.every(weapon=>weapon.owned);
   const active=inspecting?undefined:visible.find(weapon=>weapon.name===hovered);
-  const edited=visible.find(weapon=>weapon.catalogName===selectedFamily);
+  const edited=visible.find(weapon=>weapon.catalogName===selectedFamily)??visible[0];
   const canvas=stageSize.width>0&&stageSize.height>0?stageSize:compact?{width:400,height:500}:{width:1280,height:720};
   const placement=(weapon:ProjectedWeapon):SimulatorPlacement=>layout[weapon.catalogName]??{x:50,y:50,rotation:0,mirrored:false,size:SIMULATOR_SIZE_DEFAULT};
   const geometry=(weapon:ProjectedWeapon)=>simulatorWeaponGeometry(placement(weapon),canvas,compact,families.length);
@@ -143,7 +143,7 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
       <div className="vault-projection-title"><p>{visible.filter(w=>w.owned).length} / {visible.length} obtained · {visible.filter(w=>w.owned&&w.masterwork>=SIMULATOR_MAX_MASTERWORK).length} masterworked</p></div>
       <div className="vault-projection-settings">
         <div className="vault-projection-tier" role="group" aria-label="Weapon variant"><button type="button" aria-pressed={tier==="normal"} onClick={()=>switchTier("normal")}>Normal</button><button type="button" aria-pressed={tier==="adept"} onClick={()=>switchTier("adept")}>Adept</button></div>
-        <label className="vault-projection-move"><input type="checkbox" checked={moving} onChange={event=>{cancelDrag();setHovered(null);onClose();setMoving(event.target.checked);if(event.target.checked)setSelectedFamily(old=>old??visible[0]?.catalogName??null);}}/><span>Move weapons</span></label>
+        <label className="vault-projection-move"><input type="checkbox" checked={moving} onChange={event=>{cancelDrag();setHovered(null);onClose();setMoving(event.target.checked);if(event.target.checked)setSelectedFamily(old=>visible.some(weapon=>weapon.catalogName===old)?old:visible[0]?.catalogName??null);}}/><span>Move / resize weapons</span></label>
         {moving&&<button type="button" className="vault-projection-reset" onClick={reset}>Reset layout</button>}
       </div>
     </div>
@@ -151,7 +151,7 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
       <label className="vault-projection-transform-name"><small>SELECTED WEAPON</small><select aria-label="Select weapon to edit" value={edited?.catalogName??""} onChange={event=>{cancelDrag();setSelectedFamily(event.target.value);}}>{!edited&&<option value="">Select a weapon</option>}{visible.map(weapon=><option key={weapon.catalogName} value={weapon.catalogName}>{weapon.catalogName}</option>)}</select></label>
       {editedPlacement&&<><div className="vault-projection-rotation"><button type="button" aria-label="Rotate left 15 degrees" onClick={()=>orient({rotation:editedPlacement.rotation-15})}>↶ 15°</button><label><span>Rotation</span><input aria-label="Weapon rotation" type="range" min={0} max={359} step={1} value={editedPlacement.rotation} onChange={event=>orient({rotation:Number(event.target.value)})}/></label><div className="vault-projection-angle"><input aria-label="Rotation angle in degrees" type="number" min={-359} max={359} value={editedPlacement.rotation} onChange={event=>orient({rotation:Number(event.target.value)})}/><span>°</span></div><button type="button" aria-label="Rotate right 15 degrees" onClick={()=>orient({rotation:editedPlacement.rotation+15})}>15° ↷</button></div><button type="button" aria-pressed={editedPlacement.mirrored} onClick={()=>orient({mirrored:!editedPlacement.mirrored})}>↔ Mirror</button><button type="button" disabled={!editedPlacement.rotation&&!editedPlacement.mirrored} onClick={()=>orient({rotation:0,mirrored:false})}>Reset orientation</button><div className="vault-projection-size">
         <button type="button" aria-label="Decrease weapon size by 5%" disabled={editedPlacement.size<=SIMULATOR_SIZE_MIN} onClick={()=>orient({size:editedPlacement.size-5})}>−</button>
-        <label><span>Size</span><input aria-label="Weapon size percentage" type="range" min={SIMULATOR_SIZE_MIN} max={SIMULATOR_SIZE_MAX} step={1} value={editedPlacement.size} onChange={event=>orient({size:Number(event.target.value)})}/></label>
+        <label><span>Weapon size</span><input aria-label="Weapon size percentage" type="range" min={SIMULATOR_SIZE_MIN} max={SIMULATOR_SIZE_MAX} step={1} value={editedPlacement.size} onChange={event=>orient({size:Number(event.target.value)})}/></label>
         <output aria-label="Selected size" className="vault-projection-size-value">{editedPlacement.size}%</output>
         <button type="button" aria-label="Increase weapon size by 5%" disabled={editedPlacement.size>=SIMULATOR_SIZE_MAX} onClick={()=>orient({size:editedPlacement.size+5})}>+</button>
         <button type="button" disabled={editedPlacement.size===SIMULATOR_SIZE_DEFAULT} onClick={()=>orient({size:SIMULATOR_SIZE_DEFAULT})}>Reset size</button>
@@ -159,7 +159,7 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
     </div>}
     <div ref={stage} className={"vault-projection-stage"+(moving?" editing":"")+(inspecting?" inspecting":"")+(complete?" collection-complete":"")+(compact?" compact":"")} aria-label={tier+" "+title+" weapon display"} onKeyDown={event=>{if(inspecting&&event.key==="Escape"){event.preventDefault();closeDetail();}}} style={{"--weapon-width":slots.width*100+"%","--weapon-height":slots.height*100+"%","--projection-rows":slots.rows,backgroundImage:banner?`linear-gradient(180deg,rgba(8,13,20,.17),rgba(8,13,20,.31) 62%,rgba(8,13,20,.6)),url("${banner}")`:undefined} as CSSProperties}>
       {visible.map(weapon=>{
-        const point=placement(weapon),shape=geometry(weapon),missing=failed[weapon.name],selected=moving?selectedFamily===weapon.catalogName:hovered===weapon.name;
+        const point=placement(weapon),shape=geometry(weapon),missing=failed[weapon.name],selected=moving?edited?.catalogName===weapon.catalogName:hovered===weapon.name;
         const summary=weapon.owned?`Masterwork ${weapon.masterwork}/${SIMULATOR_MAX_MASTERWORK}`:"Not obtained";
         const focused=inspecting&&weapon.name===selectedName,mastered=weapon.owned&&weapon.masterwork>=SIMULATOR_MAX_MASTERWORK;
         return <button type="button" key={weapon.name} data-weapon-name={weapon.name} className={"vault-projection-weapon"+(selected?" selected":"")+(dragging===weapon.name?" dragging":"")+(!weapon.owned?" locked":"")+(missing?" missing":"")+(mastered?" mastered":"")+(focused?" inspected":"")}
