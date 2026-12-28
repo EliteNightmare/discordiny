@@ -1246,18 +1246,29 @@
   white-space: nowrap;
 }
 
+/* Purchase action occupies a dedicated left rail, not a badge in the name. */
 .weapon-vault-item-locked:has(.vault-token-cost){opacity:1;cursor:pointer}
-.weapon-vault-item-info .vault-token-cost{display:inline-flex;align-items:center;justify-content:center;gap:5px;width:max-content;max-width:100%;box-sizing:border-box;padding:3px 6px;margin-top:3px;background:#203d50;border:1px solid #79adc8a6;border-radius:4px;color:#f0f9ff;font-size:12px;font-weight:800;letter-spacing:0;line-height:1;white-space:nowrap;text-transform:none}
-.vault-token-cost img{width:23px;height:23px;object-fit:contain;flex:0 0 auto}
-.vault-token-cost b{font-size:inherit;font-weight:800}
-.weapon-vault-item[role="button"]:hover .vault-token-cost,.weapon-vault-item[role="button"]:focus-visible .vault-token-cost{background:#35617a;border-color:#bfebff}
-.vault-screen .collections-weapon-content .weapon-vault-item-info .vault-token-cost{font-size:12px!important;letter-spacing:0!important}
-@media(max-width:600px){.vault-screen .collections-weapon-content .weapon-vault-item-info .vault-token-cost{font-size:10px!important;padding:2px 4px;gap:3px}.vault-token-cost img{width:19px;height:19px}}
+.weapon-vault-item-locked:has(.vault-token-cost) .weapon-vault-item-info{opacity:1}
+.vault-token-cost{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;box-sizing:border-box;align-self:stretch;min-width:0;padding:5px 3px;border:0;border-right:1px solid #53647870;background:linear-gradient(155deg,#273846a8,#111b27b0);color:#e1edf6;cursor:pointer;font:inherit;transition:background .15s,color .15s}
+.vault-token-price{display:flex;align-items:center;justify-content:center;gap:2px;font-size:13px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+.vault-token-price img{width:20px;height:20px;object-fit:contain;flex:0 0 auto}
+.vault-token-cost small{font-size:9px;letter-spacing:.11em;font-weight:800;color:#b9c9d5}
+.vault-token-cost:hover,.vault-token-cost:focus-visible{background:linear-gradient(155deg,#3b5267,#1b2b3b);color:white;outline:1px solid #a9c5d5;outline-offset:-1px}
+.vault-token-cost.unaffordable{color:#c4a4a0}
 .vault-token-purchase{display:grid;gap:12px;padding:12px 0}
 .vault-token-purchase>div{display:flex;align-items:center;justify-content:center;gap:8px;color:#d9ecf8}
 .vault-token-purchase img{width:36px;height:36px;object-fit:contain}
-/* The favourite column is empty for locked weapons; give the price its
-   space instead, especially within the two-column mobile collection grid. */
-.weapon-vault-item-locked:has(.vault-token-cost) .weapon-vault-item-info{opacity:1}
-.vault-screen .collections-weapon-content .weapon-vault-item-locked:has(.vault-token-cost){grid-template-columns:52px minmax(0,1fr)!important}
-@media(max-width:800px){.vault-screen .collections-weapon-content .weapon-vault-item-locked:has(.vault-token-cost){grid-template-columns:42px minmax(0,1fr)!important}}
+.weapon-vault-item .weapon-vault-image-frame{border-radius:8px;border:1px solid #bacbd32b;box-sizing:border-box;overflow:hidden;padding:2px;background:#0b131e}
+.weapon-vault-image-frame .weapon-vault-image{border-radius:5px}
+.weapon-masterwork-modal .weapon-masterwork-image{box-sizing:border-box;border:1px solid #b5c5d441;border-radius:12px;background:linear-gradient(135deg,#25323f88,#0b111caa);padding:5px;object-fit:contain}
+.vault-screen .collections-weapon-content .weapon-vault-item .weapon-vault-image-frame{border-radius:7px!important;width:calc(100% - 6px)!important;height:auto!important;aspect-ratio:1/1!important;justify-self:center;max-width:62px;padding:2px!important}
+.vault-screen .collections-weapon-content .weapon-vault-item-locked:has(.vault-token-cost){grid-template-columns:46px 52px minmax(0,1fr)!important}
+.vault-screen .collections-weapon-content .weapon-vault-item-locked:has(.vault-token-cost) .vault-token-cost{grid-column:1!important;grid-row:1!important;align-self:stretch!important}
+.vault-screen .collections-weapon-content .weapon-vault-item-locked:has(.vault-token-cost) .weapon-vault-image-frame{grid-column:2!important}
+.vault-screen .collections-weapon-content .weapon-vault-item-locked:has(.vault-token-cost) .weapon-vault-item-info{grid-column:3!important}
+.vault-screen .collections-weapon-content .weapon-vault-item-info strong{white-space:normal!important;overflow-wrap:anywhere}
+@media(max-width:800px){.vault-screen .collections-weapon-content .weapon-vault-item-locked:has(.vault-token-cost){grid-template-columns:36px 42px minmax(0,1fr)!important}.vault-token-price{font-size:11px}.vault-token-price img{width:15px;height:15px}.vault-token-cost small{font-size:8px}.vault-screen .collections-weapon-content .weapon-vault-item .weapon-vault-image-frame{width:calc(100% - 4px)!important}.vault-screen .collections-weapon-content .weapon-vault-item-locked:has(.vault-token-cost) .weapon-vault-item-info{padding:3px!important}}
+/* Keep the standalone collection layout accessible as well. */
+.weapon-vault-item-locked:has(.vault-token-cost):not(.vault-embedded-collection *){display:grid;grid-template-columns:46px minmax(0,1fr);gap:4px}
+.weapon-vault-item-locked:has(.vault-token-cost):not(.vault-embedded-collection *) .vault-token-cost{grid-row:1 / 3}
+.weapon-vault-item-locked:has(.vault-token-cost):not(.vault-embedded-collection *) .weapon-vault-image-frame,.weapon-vault-item-locked:has(.vault-token-cost):not(.vault-embedded-collection *) .weapon-vault-item-info{grid-column:2}

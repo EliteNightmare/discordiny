@@ -1,4 +1,5 @@
 import {WEAPON_TOKEN,WEAPON_TOKEN_TOOLTIP,type TokenStoreReceipt} from "../../shared/weapon-tokens";
+import {showActivityLoot} from "../components/ActivityLootOverlay";
 import ArsenalIcon from "../components/arsenal/ArsenalIcon";
 import { getUiIcon } from "../lib/uiIcons";
 import { findWeaponIcon, fallbackWeaponIconOnError } from "../lib/weaponIcons";
@@ -528,7 +529,7 @@ function WeaponVault({
     setPurchasing(true);setPurchaseError("");
     try{
       const response=await fetch("/api/game/vault/weapon-tokens",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({source:weapon.source,weaponName:weapon.name})});
-      const result=await response.json() as {success?:boolean;error?:string;balance?:number};
+      const result=await response.json() as {success?:boolean;error?:string;balance?:number;weapon?:string};
       if(typeof result.balance==="number"){
         setLocalTokenBalance(result.balance);onTokenPurchase?.(result.balance);
         setProfile(old=>old?{...old,currencies:{...old.currencies,[WEAPON_TOKEN]:result.balance!}}:old);
@@ -537,6 +538,7 @@ function WeaponVault({
       const variant=/\((Adept|Timelost|Harrowed)\)$/i.test(weapon.name)?"adept":"normal";
       setWeapons(old=>old.map(w=>w.name===weapon.catalogName?{...w,[variant]:{...w[variant],owned:true,masterwork:0}}:w));
       setSelectedWeapon(old=>old?.name===weapon.name?{...old,owned:true,masterwork:0}:old);
+      showActivityLoot({weapons:[{dropped:true,name:result.weapon??weapon.name,adept:variant==="adept",rarity:weapon.rarity}],materials:{},xp:0,source:"Vault · Weapon Tokens",origin:"discordiny"},()=>{});
       invalidateProfileSnapshot();
       window.dispatchEvent(new Event("discordiny:weapon-masterworked"));
     }catch(error){setPurchaseError(error instanceof Error?error.message:"Purchase failed.");}
@@ -718,6 +720,7 @@ function WeaponVault({
                           }}
                           onKeyDown={(event) => {
                             if (
+                              event.target === event.currentTarget &&
                               (weapon.owned || canManageVault || !!weapon.tokenCost) &&
                               (event.key === "Enter" || event.key === " ")
                             ) {
@@ -731,6 +734,7 @@ function WeaponVault({
                             title={favorites.includes(weapon.name) ? 'Remove favorite' : favorites.filter(name => /\((Adept|Timelost|Harrowed)\)\s*$/i.test(name) === /\((Adept|Timelost|Harrowed)\)\s*$/i.test(weapon.name)).length >= 4 ? 'Maximum 4 favorites in this tier' : 'Favorite weapon'}
                             disabled={!favorites.includes(weapon.name) && favorites.filter(name => /\((Adept|Timelost|Harrowed)\)\s*$/i.test(name) === /\((Adept|Timelost|Harrowed)\)\s*$/i.test(weapon.name)).length >= 4}
                             onClick={event => { event.stopPropagation(); void onToggleFavorite(weapon.name); }}>{favorites.includes(weapon.name) ? "★" : "☆"}</button>}
+                          {!weapon.owned&&!!weapon.tokenCost&&<button type="button" className={"vault-token-cost"+(tokens<weapon.tokenCost?" unaffordable":"")} title={`Unlock for ${weapon.tokenCost} Weapon Tokens`} aria-label={`Buy ${weapon.name} for ${weapon.tokenCost} Tokens`} onClick={event=>{event.stopPropagation();void selectWeaponForMasterwork(weapon);}}><span className="vault-token-price"><img src={getUiIcon("currencies/weapon-token.png")} alt=""/><b>{weapon.tokenCost}</b></span><small>BUY</small></button>}
                           <div className="weapon-vault-image-frame">
                             {weapon.image ? (
                               <img
@@ -769,7 +773,7 @@ function WeaponVault({
                                 ? `MASTERWORK ${weapon.masterwork}/${MAX_MASTERWORK}`
                                 : /\((Adept|Timelost|Harrowed)\)$/i.test(weapon.name) ? "ADEPT · NOT OWNED" : "NORMAL · NOT OWNED"}
                             </span>
-                            {!weapon.owned&&!!weapon.tokenCost&&<span className="vault-token-cost" title={`Unlock for ${weapon.tokenCost} Weapon Tokens`}><img src={getUiIcon("currencies/weapon-token.png")} alt=""/><b>{weapon.tokenCost} Tokens</b></span>}
+
                           </div>
                         </div>
                       );
