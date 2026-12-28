@@ -1,3 +1,4 @@
+.vault-projection-filter{position:absolute;width:0;height:0;pointer-events:none;overflow:hidden}
 .vault-projection{width:min(1480px,100%);margin:0 auto;min-width:0;color:#e3eaf1}
 .vault-projection-controls{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;padding:4px 0 15px;flex-wrap:wrap}
 .vault-projection-title small{font-size:10px;font-weight:800;letter-spacing:.18em;color:#a6bace}
@@ -17,14 +18,15 @@
 .vault-projection-settings button:hover,.vault-projection-move:hover{border-color:#c5d8e6;color:#fff}
 .vault-projection-stage{position:relative;isolation:isolate;width:100%;aspect-ratio:16/9;min-height:320px;max-height:70dvh;border:1px solid #677b8a80;border-radius:9px;overflow:hidden;background-color:#111a24;background-size:cover;background-position:center;box-sizing:border-box;box-shadow:0 12px 40px #0007;--weapon-width:30%;--weapon-height:34%}
 .vault-projection-stage.editing{outline:1px solid #85b4cd;outline-offset:3px}
-.vault-projection-weapon{position:absolute;box-sizing:border-box;left:clamp(calc(var(--weapon-width) / 2),var(--weapon-x),calc(100% - var(--weapon-width) / 2));top:clamp(calc(var(--weapon-height) / 2),var(--weapon-y),calc(100% - var(--weapon-height) / 2));width:var(--weapon-width);height:var(--weapon-height);transform:translate(-50%,-50%);display:flex;justify-content:center;align-items:center;background:transparent;border:1px solid transparent;border-radius:6px;padding:5px;cursor:pointer;z-index:2;user-select:none;-webkit-user-select:none;outline:0}
+.vault-projection-weapon{position:absolute;box-sizing:border-box;left:clamp(calc(var(--weapon-width) / 2),var(--weapon-x),calc(100% - var(--weapon-width) / 2));top:clamp(calc(var(--weapon-height) / 2),var(--weapon-y),calc(100% - var(--weapon-height) / 2));width:var(--weapon-width);height:var(--weapon-height);transform:translate(-50%,-50%);display:flex;justify-content:center;align-items:center;appearance:none;-webkit-appearance:none;background:none;border:0;border-radius:0;box-shadow:none;padding:5px;cursor:pointer;z-index:2;user-select:none;-webkit-user-select:none;outline:0}
 .vault-projection-weapon img{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;display:block;pointer-events:none;filter:drop-shadow(0 6px 7px #0008);transition:filter .15s,opacity .15s,transform .15s}
 .vault-projection-weapon.locked img{opacity:.74}
 .vault-projection-weapon.selected,.vault-projection-weapon:focus-visible{z-index:4}
-.vault-projection-weapon.selected img,.vault-projection-weapon:focus-visible img{opacity:1;filter:drop-shadow(1px 0 0 white) drop-shadow(-1px 0 0 white) drop-shadow(0 1px 0 white) drop-shadow(0 -1px 0 white) drop-shadow(0 0 8px #fff8)}
-.vault-projection-stage.editing .vault-projection-weapon{cursor:grab;touch-action:none;border-color:#a6cde966;border-style:dashed;background:#101b2720}
-.vault-projection-stage.editing .vault-projection-weapon:focus-visible{border-color:#e5f7ff;outline:2px solid #9cc9df}
-.vault-projection-stage.editing .vault-projection-weapon.dragging{z-index:6;cursor:grabbing;border:1px solid #b5d8ed;background:#a5cdeb19}
+.vault-projection-weapon.selected img,.vault-projection-weapon:focus-visible img{opacity:1;filter:url("#vault-projection-silhouette")}
+.vault-projection-stage.editing .vault-projection-weapon{cursor:grab;touch-action:none;background:none;border:0;box-shadow:none}
+.vault-projection-stage.editing .vault-projection-weapon:focus-visible{outline:0}
+.vault-projection-stage.editing .vault-projection-weapon.dragging{z-index:6;cursor:grabbing;background:none;border:0}
+.vault-projection-stage.editing .vault-projection-weapon.dragging img{opacity:1;filter:url("#vault-projection-silhouette")}
 .vault-projection-grid{position:absolute;inset:0;pointer-events:none;z-index:1;opacity:.28;background-image:linear-gradient(to right,#c0def033 1px,transparent 1px),linear-gradient(to bottom,#c0def033 1px,transparent 1px);background-size:10% 10%}
 .vault-projection-move-label,.vault-projection-missing{position:absolute;bottom:2px;left:50%;transform:translateX(-50%);padding:3px 6px;border-radius:3px;background:#0b1524dd;color:#cbdce8;white-space:nowrap;font-size:10px;pointer-events:none}
 .vault-projection-missing{bottom:auto;top:3px;color:#f0cb8e}

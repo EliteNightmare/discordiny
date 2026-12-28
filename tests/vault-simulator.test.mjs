@@ -4,6 +4,7 @@ import {DatabaseSync} from "node:sqlite";
 import {Hono} from "hono";
 import {readFileSync} from "node:fs";
 import {COSMODROME_SIMULATOR_NAMES,COSMODROME_SVG_NAMES,simulatorSvgKey,defaultSimulatorLayout,readSimulatorLayout,clampSimulatorPoint} from "../src/shared/vault-simulator.ts";
+import {removeSimulatorBackdrop,COSMODROME_BACKGROUND_PATH_HASHES} from "../src/worker/game/vault-simulator-art.ts";
 import {registerVaultSimulatorRoutes} from "../src/worker/vault-simulator.routes.ts";
 import {WEAPON_TOKEN,WEAPON_TOKEN_COST} from "../src/shared/weapon-tokens.ts";
 
@@ -17,7 +18,7 @@ const fixture=()=>{
  sql.prepare("INSERT INTO player_upgrade_materials VALUES(?,?,?)").run(7,"Enhancement Core",500);
  const queries=[],objects=[];
  const DB={prepare(query){queries.push(query);let args=[];return{bind(...values){args=values;return this;},async all(){return {results:sql.prepare(query).all(...args)};}};}};
- const ASSETS_BUCKET={async get(key){objects.push(key);return {body:"<svg xmlns='http://www.w3.org/2000/svg'/>"};}};
+ const ASSETS_BUCKET={async get(key){objects.push(key);return {async text(){return "<svg xmlns='http://www.w3.org/2000/svg'/>";}};}};
  const app=new Hono(),ids=new WeakMap(),owners=new WeakSet();
  app.use("*",async(c,next)=>{const uid=Number(c.req.header("X-Test-User"));if(uid>0)ids.set(c.req.raw,uid);if(uid===7)owners.add(c.req.raw);await next();});
  registerVaultSimulatorRoutes(app,r=>ids.get(r)??null,r=>owners.has(r));
@@ -73,4 +74,22 @@ test("simulator shares the current modal, uses side-by-side hover text, and rout
  assert.match(css,/\.vault-projection-weapon.selected img/);assert.match(css,/\.vault-projection-tooltip.left/);assert.doesNotMatch(css,/\.vault-projection-tooltip\{[^}]*background:/);
  assert.match(read("src/worker/index.ts"),/registerVaultSimulatorRoutes\(app,request=>betaPlayerRequests.get\(request\)\?\?null,request=>betaOwnerRequests.has\(request\)\)/);
  assert.match(read("src/react-app/App.tsx"),/path === "\/vault\/simulator"/);
+});
+
+test("only verified leading export backdrops are removed, leaving other vector details untouched",async()=>{
+ const background="<path fill=\"#000000\" opacity=\"1.000000\" stroke=\"none\" d=\"\nM964.000000,701.000000 \n\tC644.206299,701.000000 324.912628,700.993835 5.618963,701.079163 \n\tC2.090523,701.080139 0.887601,700.635193 0.889756,696.619995 \n\tC1.013435,466.148682 1.011920,235.677292 0.894587,5.205967 \n\tC0.892690,1.480418 1.806002,0.912885 5.293049,0.913617 \n\tC439.739105,1.004891 874.185181,1.003625 1308.631226,0.931907 \n\tC1311.908325,0.931366 1313.122803,1.191309 1313.120483,5.130208 \n\tC1312.985596,235.768158 1312.989380,466.406219 1313.099487,697.044189 \n\tC1313.101196,700.556396 1312.285156,701.091858 1308.956665,701.088806 \n\tC1194.137817,700.982239 1079.318970,701.000000 964.000000,701.000000 \nz\"></path>";
+ const root='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1312 700">\n';
+ const detail='<path fill="#000000" d="M5 5 L20 20 L50 10 Z"></path></svg>';
+ const uploaded=root+background+"\n"+detail;
+ assert.equal(await removeSimulatorBackdrop("Seventh Seraph CQC-12",uploaded),root+"\n"+detail);
+ assert.equal(await removeSimulatorBackdrop("Seventh Seraph CQC-12 (Adept)",uploaded),uploaded);
+ const newArtwork=root+detail;
+ assert.equal(await removeSimulatorBackdrop("Seventh Seraph CQC-12",newArtwork),newArtwork);
+ const nested=root+"<g>"+background+"</g>"+detail;
+ assert.equal(await removeSimulatorBackdrop("Seventh Seraph CQC-12",nested),nested);
+ assert.deepEqual(Object.keys(COSMODROME_BACKGROUND_PATH_HASHES).sort(),[...COSMODROME_SVG_NAMES].sort());
+ const css=read("src/react-app/components/VaultProjection.css"),projection=read("src/react-app/components/VaultProjection.tsx");
+ assert.match(projection,/<feMorphology in="SourceAlpha" operator="dilate"/);
+ assert.match(css,/filter:url\("#vault-projection-silhouette"\)/);
+ assert.match(css,/\.vault-projection-stage\.editing \.vault-projection-weapon\{[^}]*background:none;border:0;box-shadow:none/);
 });

@@ -69,6 +69,17 @@ export default function VaultProjection<T extends ProjectedWeapon>({weapons,toke
   }
   const position=(weapon:ProjectedWeapon)=>layout[weapon.catalogName]??{x:50,y:50};
   return <section className="vault-projection">
+    <svg className="vault-projection-filter" width="0" height="0" aria-hidden="true" focusable="false">
+      <defs>
+        <filter id="vault-projection-silhouette" x="-10%" y="-10%" width="120%" height="120%" colorInterpolationFilters="sRGB">
+          <feMorphology in="SourceAlpha" operator="dilate" radius="1.4" result="expanded"/>
+          <feComposite in="expanded" in2="SourceAlpha" operator="out" result="edge"/>
+          <feFlood floodColor="white" result="white"/>
+          <feComposite in="white" in2="edge" operator="in" result="outline"/>
+          <feMerge><feMergeNode in="outline"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      </defs>
+    </svg>
     <div className="vault-projection-controls">
       <div className="vault-projection-title"><small>VAULT / LAYOUT SIMULATOR</small><h1>Cosmodrome</h1><p>{visible.filter(w=>w.owned).length} / {visible.length} obtained · {visible.filter(w=>w.masterwork>=77).length} masterworked</p></div>
       <div className="vault-projection-settings">

@@ -3,6 +3,7 @@ import {COSMODROME_SIMULATOR_NAMES,COSMODROME_SVG_NAMES,simulatorSvgKey,type Vau
 import {WEAPON_TOKEN} from "../shared/weapon-tokens.ts";
 import {cacheWeaponPool} from "./game/cache-weapons.ts";
 import {tokenWeaponPrices} from "./game/weapon-tokens.ts";
+import {removeSimulatorBackdrop} from "./game/vault-simulator-art.ts";
 import {readPoolOwnership} from "./game/weapon-ownership.ts";
 
 // Deliberately separate from the gameplay Vault endpoint: that endpoint can
@@ -44,13 +45,15 @@ export function registerVaultSimulatorRoutes(app:Hono<{Bindings:Env}>,getPlayer:
     return c.json(snapshot);
   });
   app.get(PREFIX+"/weapon",async c=>{
-    const key=simulatorSvgKey(c.req.query("name")??"");
+    const name=c.req.query("name")??"";
+    const key=simulatorSvgKey(name);
     if(!key)return c.json({error:"Unknown simulator weapon"},404);
     const object=await c.env.ASSETS_BUCKET.get(key);
     if(!object)return c.json({error:"SVG not found"},404);
     // SVGs are displayed only as img resources, and directly opening the
     // asset must not execute active content under the authenticated origin.
-    return new Response(object.body,{headers:{
+    const artwork=await removeSimulatorBackdrop(name,await object.text());
+    return new Response(artwork,{headers:{
       "Content-Type":"image/svg+xml",
       "Cache-Control":"private, no-store",
       "X-Content-Type-Options":"nosniff",
