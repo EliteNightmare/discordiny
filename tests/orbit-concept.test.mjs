@@ -538,3 +538,15 @@ test("mobile objective toggle spans the card instead of inheriting the unlock ac
   assert.match(css,/\.orbit-objective-mobile-title>b\{[^}]*overflow-wrap:break-word;word-break:normal/);
   assert.match(ui,/"Unlock to begin"\}<\/span><button[^>]*className="orbit-tracker-toggle"/);
 });
+
+test("exploration explains that both patrol objectives require verified Destiny 2 playtime",()=>{
+  const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
+  const ui=read("src/react-app/components/OrbitExploration.tsx"),css=read("src/react-app/components/OrbitExploration.css");
+  assert.match(ui,/<\/button>\s*<span className="orbit-objective-patrol-hint"><InfoHint label="Patrol objective information">Both patrol objectives must be completed in Destiny 2, not in Discordiny\. Progress is based on verified in-game patrol time\.<\/InfoHint>/);
+  assert.match(css,/\.orbit-objective-patrol-hint\{[^}]*position:absolute/);
+  assert.match(css,/\.orbit-objective-chevron\{grid-column:2;grid-row:1;/);
+  assert.match(css,/\.orbit-objective-patrol-hint\{top:auto;bottom:2px/);
+  const tooltip=read("src/react-app/components/DirectorTooltip.tsx");
+  assert.match(tooltip,/onPointerUp=\{e=>\{if\(e\.pointerType==="touch"\)show\(\);\}\}/);
+  assert.match(tooltip,/document\.addEventListener\("pointerdown",dismiss\)/);
+});

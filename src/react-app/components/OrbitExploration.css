@@ -215,8 +215,11 @@
 /* Keep cargo and the one next objective in a single card. On wider cards,
    the right-side objective uses the destination banner and aligns to the
    cargo panel. Container queries adapt to the actual card width. */
-.orbit-destination-upgrade{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:9px}
+.orbit-destination-upgrade{position:relative;display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:9px}
 .orbit-destination-upgrade .orbit-objective-info{display:grid;min-width:0;gap:5px}
+.orbit-objective-patrol-hint{position:absolute;z-index:2;top:7px;right:7px;display:inline-flex;align-items:center;justify-content:center}
+.orbit-objective-patrol-hint .director-info-symbol{--director-info-size:14px}
+.orbit-objective-info>small{padding-right:20px}
 .orbit-objective-info>span{line-height:1.35;color:#c5ccd3;font-size:.68rem}
 .orbit-objective-info>span.met{color:#a5e5bb}
 .orbit-objective-task{display:grid;min-width:0;gap:3px}
@@ -296,7 +299,9 @@
   .orbit-objective-mobile-counts{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;font-size:.63rem;color:#c5ccd3;font-variant-numeric:tabular-nums}
   .orbit-objective-mobile-counts>span{white-space:nowrap}
   .orbit-objective-mobile-toggle .met{color:#a5e5bb}
-  .orbit-objective-chevron{grid-column:2;grid-row:1/3;align-self:center;text-align:center;font-size:.98rem;line-height:1;color:#c2d1dd}
+  .orbit-objective-chevron{grid-column:2;grid-row:1;align-self:center;text-align:center;font-size:.98rem;line-height:1;color:#c2d1dd}
+  .orbit-objective-patrol-hint{top:auto;bottom:2px;right:5px;width:18px;height:16px}
+  .orbit-objective-patrol-hint .director-info-symbol{--director-info-size:13px}
   .orbit-destination-upgrade>.orbit-objective-details{display:none}
   .orbit-destination-upgrade[data-expanded="true"] .orbit-objective-details{display:grid;gap:7px;padding:7px;border-top:1px solid #71869b55}
   .orbit-objective-details .orbit-objective-info>small,.orbit-objective-details .orbit-objective-info>b{display:none}

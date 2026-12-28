@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useId,useRef,useState,type CSSProperties,type SyntheticEvent} from "react";
 import {createPortal} from "react-dom";
 import {showActivityLoot} from "./ActivityLootOverlay";
+import {InfoHint} from "./DirectorTooltip";
 import {invalidateProfileSnapshot} from "../lib/profileRequest";
 import {invalidateGlobalActivityFeed} from "../lib/globalFeedRequest";
 import type {LiveOrbitSnapshot,LiveOrbitMutation} from "../../shared/live-orbit";
@@ -61,6 +62,7 @@ function NextObjective({data,state,onComplete,busy}:{data:OrbitConceptData;state
       <span className="orbit-objective-mobile-counts"><span className={objective.anyPatrolReady?"met":""}>Any {Math.min(objective.anyPatrolMinutes,Math.floor(objective.anyPatrolSeconds/60))}/{objective.anyPatrolMinutes}m</span><span className={objective.patrolReady?"met":""}>Here {Math.min(objective.destinationMinutes,Math.floor(objective.patrolSeconds/60))}/{objective.destinationMinutes}m</span></span>
       <span className="orbit-objective-chevron" aria-hidden="true">{expanded?"⌃":"⌄"}</span>
     </button>
+    <span className="orbit-objective-patrol-hint"><InfoHint label="Patrol objective information">Both patrol objectives must be completed in Destiny 2, not in Discordiny. Progress is based on verified in-game patrol time.</InfoHint></span>
     <div className="orbit-objective-details" id={detailsId}>
     <div className="orbit-objective-info"><small>NEXT DESTINATION</small><b>{objective.name}</b>
       <span className={objective.levelReady?"met":""}>{objective.levelReady?"✓":"○"} Level {objective.level}</span>
