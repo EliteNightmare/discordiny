@@ -39,6 +39,12 @@ test("store header uses a compact unlabeled wallet before close and offers have 
   assert.match(source,/getMaterialIcon\(offer.material\)/);
   assert.match(source,/\+\{offer.amount.toLocaleString\(\)\}/);
   assert.match(source,/token-store-exchange-price.*\{offer.cost\}/);
+  const rows=source.slice(source.indexOf("TOKEN_STORE_OFFERS.map"),source.indexOf('className="token-store-feedback"'));
+  assert.match(rows,/<button key=\{offer.id\} type="button" className="token-store-offer token-store-exchange"/);
+  assert.match(rows,/disabled=\{!!busy\|\|balance<offer.cost\} onClick=\{\(\)=>void exchange\(offer\)\}/);
+  assert.ok(rows.indexOf("token-store-exchange-price")<rows.indexOf("token-store-exchange-arrow"));
+  assert.ok(rows.indexOf("token-store-exchange-arrow")<rows.indexOf("token-store-ware"));
+  assert.match(css,/\.token-store-offers\{display:grid;grid-template-columns:minmax\(0,1fr\)/);
   for(const offer of TOKEN_STORE_OFFERS)assert.ok(css.includes('data-material="'+offer.id+'"'));
   assert.match(css,/body:has\(\.token-store-dialog\[open\]\) #discordiny-loot-hud-root \.activity-loot-batch-rail\{top:auto;bottom:/);
   assert.match(css,/prefers-reduced-motion:reduce/);

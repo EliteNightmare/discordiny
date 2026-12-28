@@ -66,27 +66,27 @@ export default function TokenStore({balance,onBalance,onExchange}:Props){
       onClick={e=>{if(e.target===e.currentTarget)close();}}>
       <div className="token-store-panel" style={{backgroundImage:`linear-gradient(155deg,rgba(9,15,22,.55),rgba(9,15,22,.94) 56%),url("${STORE_BANNER}")`}}>
         <header className="token-store-header">
-          <div><h2 id="token-store-title">Token Store</h2><p>Exchange Weapon Tokens for upgrade materials.</p></div>
+          <div><h2 id="token-store-title">Token Store</h2><p>Select an exchange to trade Weapon Tokens for materials.</p></div>
           <div className="token-store-header-actions">
             <span className="token-store-balance" title="Weapon Tokens available"><img src={TOKEN_ICON} alt="Weapon Tokens"/><strong>{balance.toLocaleString()}</strong></span>
             <button type="button" className="token-store-close" aria-label="Close Token Store" disabled={!!busy} onClick={close}>×</button>
           </div>
         </header>
         <div className="token-store-offers">
-          {TOKEN_STORE_OFFERS.map(offer=><article key={offer.id} className="token-store-offer" data-material={offer.id} data-affordable={balance>=offer.cost}>
-            <div className="token-store-ware">
-              <div className="token-store-art"><img className="token-store-material" src={getMaterialIcon(offer.material)} alt=""/></div>
-              <div className="token-store-offer-text"><span>{offer.label}</span><strong>+{offer.amount.toLocaleString()}</strong></div>
-            </div>
-            <button type="button" className="token-store-exchange" disabled={!!busy||balance<offer.cost}
-              onClick={()=>void exchange(offer)} aria-label={`Exchange ${offer.cost} Weapon Tokens for ${offer.amount} ${offer.label}`}>
-              <span className="token-store-exchange-label">{busy===offer.id?"Exchanging…":"Exchange"}</span>
-              <span className="token-store-exchange-price"><img src={TOKEN_ICON} alt=""/><b>{offer.cost}</b></span>
-            </button>
-          </article>)}
+          {TOKEN_STORE_OFFERS.map(offer=><button key={offer.id} type="button" className="token-store-offer token-store-exchange"
+            data-material={offer.id} data-affordable={balance>=offer.cost} aria-busy={busy===offer.id}
+            disabled={!!busy||balance<offer.cost} onClick={()=>void exchange(offer)}
+            aria-label={`Exchange ${offer.cost} Weapon Tokens for ${offer.amount} ${offer.label}`}>
+            <span className="token-store-exchange-price"><img src={TOKEN_ICON} alt=""/><span><b>{offer.cost}</b><small>{offer.cost===1?"Token":"Tokens"}</small></span></span>
+            <span className="token-store-exchange-arrow" aria-hidden="true"><i/></span>
+            <span className="token-store-ware">
+              <span className="token-store-art"><img className="token-store-material" src={getMaterialIcon(offer.material)} alt=""/></span>
+              <span className="token-store-offer-text"><strong>+{offer.amount.toLocaleString()}</strong><span>{offer.label}</span></span>
+            </span>
+          </button>)}
         </div>
         <div className="token-store-feedback" aria-live="polite">
-          {error?<p role="alert" className="token-store-error">{error}</p>:message?<p className="token-store-success">{message}</p>:balance<1?<p>Earn Weapon Tokens from daily and weekly caches or exploration.</p>:null}
+          {error?<p role="alert" className="token-store-error">{error}</p>:busy?<p>Exchanging…</p>:message?<p className="token-store-success">{message}</p>:balance<1?<p>Earn Weapon Tokens from daily and weekly caches or exploration.</p>:null}
         </div>
       </div>
     </dialog>,document.body)}
