@@ -32,6 +32,7 @@ import { registerArticleRoutes } from "./articles.routes";
 import { registerAdminAssetRoutes } from "./admin-assets.routes";
 import { registerBetaRoutes } from "./beta.routes";
 import { startBetaHandoff, issueBetaHandoff, finishBetaHandoff } from "./beta-handoff";
+import { registerVaultSimulatorRoutes } from "./vault-simulator.routes";
 import { registerArmoryObjectiveRoutes } from "./armory-objectives.routes";
 import { registerBetaPatchnoteRoutes } from "./beta-patchnotes.routes";
 import { registerAdminManagementRoutes } from "./admin-management.routes";
@@ -166,6 +167,7 @@ registerOrbitExplorationRoutes(app,request=>betaPlayerRequests.get(request)??nul
 
 registerBetaPatchnoteRoutes(app,request=>betaPlayerRequests.has(request),request=>betaOwnerRequests.has(request));
 registerArmoryObjectiveRoutes(app,request=>betaPlayerRequests.get(request)??null,request=>betaOwnerRequests.has(request));
+registerVaultSimulatorRoutes(app,request=>betaPlayerRequests.get(request)??null,request=>betaOwnerRequests.has(request));
 registerTrackerRoutes(app);
 registerTrackerOwnerRoutes(app,request=>betaOwnerRequests.has(request));
 registerTrackerLootRoutes(app,async c=>betaPlayerRequests.get(c.req.raw)??null);

@@ -1,5 +1,7 @@
 import {WEAPON_TOKEN,WEAPON_TOKEN_TOOLTIP,type TokenStoreReceipt} from "../../shared/weapon-tokens";
 import {showActivityLoot} from "../components/ActivityLootOverlay";
+import VaultProjection from "../components/VaultProjection";
+import type {VaultSimulatorSnapshot} from "../../shared/vault-simulator";
 import ArsenalIcon from "../components/arsenal/ArsenalIcon";
 import { getUiIcon } from "../lib/uiIcons";
 import { findWeaponIcon, fallbackWeaponIconOnError } from "../lib/weaponIcons";
@@ -42,6 +44,7 @@ export type WeaponTier =
   | "adept";
 
 type WeaponVaultProps = {
+  simulator?: VaultSimulatorSnapshot;
   categorySlug: string;
   activitySlug?: string;
   embedded?: boolean;
@@ -121,6 +124,9 @@ function getMasterworkMaterialIcon(material: string): string | undefined {
 }
 
 const MAX_MASTERWORK = 77;
+function showSimulatorPurchaseLoot(weapon:VisibleWeapon){
+  showActivityLoot({weapons:[{dropped:true,name:weapon.name,adept:weapon.name!==weapon.catalogName,rarity:weapon.rarity}],materials:{},xp:0,source:"Vault Simulator · Preview",origin:"discordiny"},()=>{});
+}
 
 type MasterworkCostPreview = { cost: Record<string, number>; ranks: number; affordable: boolean };
 
@@ -182,6 +188,7 @@ export function WeaponTierControl({ tier, onChange }: { tier: WeaponTier; onChan
 }
 
 function WeaponVault({
+  simulator,
   categorySlug,
   activitySlug,
   embedded = false,
@@ -217,16 +224,16 @@ function WeaponVault({
 
   const [weapons, setWeapons] =
     useState<WeaponData[]>(
-      [],
+      simulator?.weapons??[],
     );
 
   const [profile, setProfile] =
     useState<ProfileResponse | null>(
-      null,
+      simulator?.profile??null,
     );
 
   const [loading, setLoading] =
-    useState(true);
+    useState(!simulator);
 
   const [error, setError] =
     useState("");
@@ -234,7 +241,7 @@ function WeaponVault({
 
   const materialExchangeRevision=useRef(0);
   const latestMaterialExchanges=useRef(new Map<string,{revision:number;receipt:TokenStoreReceipt}>());
-  const [localTokenBalance,setLocalTokenBalance]=useState<number|undefined>();
+  const [localTokenBalance,setLocalTokenBalance]=useState<number|undefined>(simulator?.weaponTokens);
   const [purchasing,setPurchasing]=useState(false);
   const [purchaseError,setPurchaseError]=useState("");
   const tokens=tokenBalance??localTokenBalance??profile?.currencies?.[WEAPON_TOKEN]??0;
@@ -264,6 +271,7 @@ function WeaponVault({
   const maxAffordableRanks = affordablePreview?.ranks ?? 0;
 
   useEffect(()=>{
+    if(simulator)return;
     function onExchange(event:Event){
       const receipt=(event as CustomEvent<TokenStoreReceipt>).detail;
       if(!receipt?.success)return;
@@ -275,9 +283,10 @@ function WeaponVault({
     }
     window.addEventListener("discordiny:token-material-exchanged",onExchange);
     return()=>window.removeEventListener("discordiny:token-material-exchanged",onExchange);
-  },[]);
+  },[simulator]);
 
   useEffect(() => {
+    if(simulator)return;
     if (!weaponSource) {
       setLoading(false);
       return;
@@ -362,7 +371,7 @@ function WeaponVault({
     }
 
     void loadWeaponVault();
-  }, [weaponSource]);
+  }, [weaponSource,simulator]);
 
   useEffect(() => { setSelectedWeapon(null); }, [weaponSource]);
 
@@ -444,6 +453,26 @@ function WeaponVault({
       return;
     }
 
+    if(simulator){
+      if(!profile)return;
+      const preview=getMasterworkPreview(selectedWeapon,amount,profile.currencies,profile.upgradeMaterials);
+      if(!preview.affordable)return;
+      const rank=selectedWeapon.masterwork+preview.ranks;
+      const variant=selectedWeapon.name===selectedWeapon.catalogName?"normal":"adept";
+      setWeapons(old=>old.map(w=>w.name===selectedWeapon.catalogName?{...w,[variant]:{...w[variant],masterwork:rank}}:w));
+      setSelectedWeapon(old=>old?{...old,masterwork:rank}:old);
+      setProfile(old=>{
+        if(!old)return old;
+        const currencies={...old.currencies},upgradeMaterials={...old.upgradeMaterials};
+        for(const [name,cost] of Object.entries(preview.cost)){
+          const balances=name in upgradeMaterials?upgradeMaterials:currencies;
+          balances[name]=Math.max(0,(balances[name]??0)-cost);
+        }
+        return {...old,currencies,upgradeMaterials};
+      });
+      setRequestedRanks(1);
+      return;
+    }
     try {
       setMasterworking(true);
       setMasterworkError("");
@@ -511,7 +540,7 @@ function WeaponVault({
   }
 
   async function selectWeaponForMasterwork(weapon: VisibleWeapon) {
-    if (!weapon.owned && !canManageVault && !weapon.tokenCost) return;
+    if (!simulator && !weapon.owned && !canManageVault && !weapon.tokenCost) return;
     setPurchaseError("");
 
     setAdminRank(weapon.masterwork);
@@ -526,6 +555,16 @@ function WeaponVault({
 
   async function buyWeapon(weapon:VisibleWeapon) {
     if(purchasing||weapon.owned||!weapon.tokenCost||!weapon.source)return;
+    if(simulator){
+      if(tokens<weapon.tokenCost)return;
+      const balance=tokens-weapon.tokenCost,variant=weapon.name===weapon.catalogName?"normal":"adept";
+      setLocalTokenBalance(balance);
+      setProfile(old=>old?{...old,currencies:{...old.currencies,[WEAPON_TOKEN]:balance}}:old);
+      setWeapons(old=>old.map(w=>w.name===weapon.catalogName?{...w,[variant]:{...w[variant],owned:true,masterwork:0}}:w));
+      setSelectedWeapon(old=>old?.name===weapon.name?{...old,owned:true,masterwork:0}:old);
+      showSimulatorPurchaseLoot(weapon);
+      return;
+    }
     setPurchasing(true);setPurchaseError("");
     try{
       const response=await fetch("/api/game/vault/weapon-tokens",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({source:weapon.source,weaponName:weapon.name})});
@@ -546,7 +585,7 @@ function WeaponVault({
   }
 
   async function adminSetWeapon(weapon: VisibleWeapon, rank: number) {
-    if (!canManageVault || adminBusy) return;
+    if (simulator || !canManageVault || adminBusy) return;
     setAdminBusy(true); setAdminError("");
     try {
       const response = await fetch("/api/game/vault/admin-weapon", {
@@ -629,6 +668,135 @@ function WeaponVault({
       </div>
     );
   }
+
+  const masterworkModal = selectedWeapon && createPortal(
+                <div
+                  className="weapon-masterwork-backdrop"
+                  onMouseDown={(event) => {
+                    if (event.target === event.currentTarget) {
+                      setSelectedWeapon(null);
+                    }
+                  }}
+                >
+                  <section
+                    className={
+                      selectedWeapon.masterwork >= MAX_MASTERWORK
+                        ? "weapon-masterwork-modal weapon-masterwork-modal-maxed"
+                        : "weapon-masterwork-modal"
+                    }
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={`${selectedWeapon.name} masterwork`}
+                  >
+                    <button
+                      type="button"
+                      className="weapon-masterwork-close"
+                      onClick={() => setSelectedWeapon(null)}
+                    >
+                      ×
+                    </button>
+
+                    {selectedWeapon.image && (
+                      <img
+                        src={selectedWeapon.image}
+                        alt=""
+                        className="weapon-masterwork-image"
+                        onError={fallbackWeaponIconOnError}
+                      />
+                    )}
+
+                    <span className="weapon-masterwork-eyebrow">
+                      {selectedWeapon.owned?"WEAPON MASTERWORK":"WEAPON UNLOCK"}
+                    </span>
+                    <h2>{selectedWeapon.name}</h2>
+                    {simulator&&<p className="vault-simulator-modal-note">SIMULATION · No real materials or tokens will be spent.</p>}
+                    {selectedWeapon.owned&&<><strong className="weapon-masterwork-rank">
+                      {selectedWeapon.masterwork} / {MAX_MASTERWORK}
+                    </strong>
+
+                    <div className="weapon-masterwork-track">
+                      <i
+                        style={{
+                          width: `${Math.min(100, selectedWeapon.masterwork / MAX_MASTERWORK * 100)}%`,
+                        }}
+                      />
+                    </div>
+
+                    </>}
+                    {!selectedWeapon.owned&&!!selectedWeapon.tokenCost&&<div className="vault-token-purchase"><div title={WEAPON_TOKEN_TOOLTIP}><img src={getUiIcon("currencies/weapon-token.png")} alt="Weapon Tokens"/><strong>{tokens.toLocaleString()} / {selectedWeapon.tokenCost}</strong></div><button type="button" className="weapon-masterwork-upgrade" disabled={purchasing||tokens<selectedWeapon.tokenCost} onClick={()=>void buyWeapon(selectedWeapon)}>{purchasing?"PURCHASING…":tokens<selectedWeapon.tokenCost?"NOT ENOUGH WEAPON TOKENS":`UNLOCK FOR ${selectedWeapon.tokenCost} WEAPON TOKENS`}</button>{purchaseError&&<p role="alert" className="weapon-masterwork-error">{purchaseError}</p>}</div>}
+                    {canManageVault && (
+                      <div className="weapon-masterwork-admin">
+                        <strong>ACCOUNT 1 · VAULT CONTROLS</strong>
+                        {!selectedWeapon.owned && <button type="button" disabled={adminBusy}
+                          onClick={() => void adminSetWeapon(selectedWeapon, 0)}>GIVE MYSELF WEAPON</button>}
+                        <label htmlFor="vault-admin-rank">Set masterwork rank (0–77)</label>
+                        <div className="weapon-masterwork-admin-row">
+                          <input id="vault-admin-rank" type="number" min={0} max={77} value={adminRank}
+                            onChange={event => setAdminRank(Math.min(77, Math.max(0, Number(event.target.value) || 0)))} />
+                          <button type="button" disabled={adminBusy}
+                            onClick={() => void adminSetWeapon(selectedWeapon, adminRank)}>
+                            {adminBusy ? "SAVING..." : "SET MASTERWORK"}
+                          </button>
+                        </div>
+                        {adminError && <p role="alert">{adminError}</p>}
+                      </div>
+                    )}
+                    {!selectedWeapon.owned?null:selectedWeapon.masterwork >= MAX_MASTERWORK ? (
+                      <div className="weapon-masterwork-complete">
+                        MAXIMUM MASTERWORK ACHIEVED
+                      </div>
+                    ) : (
+                      <>
+                        <div className="vault-rank-picker">
+                          <label htmlFor="vault-rank-input">Ranks to masterwork</label>
+                          <div className="vault-rank-picker-row">
+                            <input aria-label="Masterwork ranks slider" type="range" min={1} max={remainingRanks}
+                              value={safeRanks} disabled={masterworking}
+                              onChange={event => setRequestedRanks(Number(event.target.value))} />
+                            <input id="vault-rank-input" aria-label="Masterwork ranks amount" type="number" inputMode="numeric"
+                              min={1} max={remainingRanks} value={safeRanks}
+                              disabled={masterworking}
+                              onChange={event => setRequestedRanks(Math.min(Math.max(1, Number(event.target.value) || 1), remainingRanks))} />
+                          </div>
+                          <p>Maximum affordable: <strong>{maxAffordableRanks}</strong> ranks · Target: <strong>{Math.min(MAX_MASTERWORK, selectedWeapon.masterwork + safeRanks)}/{MAX_MASTERWORK}</strong></p>
+                        </div>
+                        <div className="weapon-masterwork-next-cost">
+                          <div className="weapon-masterwork-next-heading">
+                            <span>MASTERWORK COSTS</span>
+                            <strong>+{safeRanks} RANK{safeRanks === 1 ? "" : "S"}</strong>
+                          </div>
+                          <div className="weapon-masterwork-next-materials" role="list" aria-label="Masterwork material costs">
+                            {["Glimmer", "Enhancement Core", "Enhancement Prism", "Ascendant Shard", "Ascendant Alloy"].map(name => {
+                              const amount = selectedPreview?.cost[name] ?? 0;
+                              const available = profile?.currencies?.[name] ?? profile?.upgradeMaterials?.[name] ?? 0;
+                              return <div className="vault-rank-cost-row" role="listitem" key={name}>
+                                {getMasterworkMaterialIcon(name) && <img src={getMasterworkMaterialIcon(name)} alt="" />}
+                                <span>{name}</span>
+                                <strong className={available < amount ? "weapon-masterwork-insufficient" : ""}>
+                                  {available.toLocaleString()} / {amount.toLocaleString()}
+                                </strong>
+                              </div>;
+                            })}
+                          </div>
+                          {!selectedPreview?.affordable && <p className="weapon-masterwork-unaffordable">Not enough materials for the selected ranks.</p>}
+                        </div>
+                        <button type="button" className="weapon-masterwork-upgrade vault-rank-confirm"
+                          disabled={masterworking || !selectedPreview?.affordable}
+                          onClick={() => void masterworkWeapon(safeRanks)}>
+                          {masterworking ? "UPGRADING..." : `MASTERWORK +${safeRanks}`}
+                        </button>
+                        {masterworkError && (
+                          <div className="weapon-masterwork-error">
+                            {masterworkError}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </section>
+                </div>, document.body
+              );
+
+  if(simulator)return <div className="weapon-vault-screen"><TopBar/><main className="weapon-vault-page vault-projection-page"><a className="weapon-vault-back" href="/vault">‹ Vault</a><VaultProjection weapons={visibleWeapons} tokens={tokens} onSelect={weapon=>void selectWeaponForMasterwork(weapon)}/>{masterworkModal}</main></div>;
 
   const collection = (
             <section
@@ -787,131 +955,7 @@ function WeaponVault({
                 )}
               </div>
 
-              {selectedWeapon && createPortal(
-                <div
-                  className="weapon-masterwork-backdrop"
-                  onMouseDown={(event) => {
-                    if (event.target === event.currentTarget) {
-                      setSelectedWeapon(null);
-                    }
-                  }}
-                >
-                  <section
-                    className={
-                      selectedWeapon.masterwork >= MAX_MASTERWORK
-                        ? "weapon-masterwork-modal weapon-masterwork-modal-maxed"
-                        : "weapon-masterwork-modal"
-                    }
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label={`${selectedWeapon.name} masterwork`}
-                  >
-                    <button
-                      type="button"
-                      className="weapon-masterwork-close"
-                      onClick={() => setSelectedWeapon(null)}
-                    >
-                      ×
-                    </button>
-
-                    {selectedWeapon.image && (
-                      <img
-                        src={selectedWeapon.image}
-                        alt=""
-                        className="weapon-masterwork-image"
-                        onError={fallbackWeaponIconOnError}
-                      />
-                    )}
-
-                    <span className="weapon-masterwork-eyebrow">
-                      {selectedWeapon.owned?"WEAPON MASTERWORK":"WEAPON UNLOCK"}
-                    </span>
-                    <h2>{selectedWeapon.name}</h2>
-                    {selectedWeapon.owned&&<><strong className="weapon-masterwork-rank">
-                      {selectedWeapon.masterwork} / {MAX_MASTERWORK}
-                    </strong>
-
-                    <div className="weapon-masterwork-track">
-                      <i
-                        style={{
-                          width: `${Math.min(100, selectedWeapon.masterwork / MAX_MASTERWORK * 100)}%`,
-                        }}
-                      />
-                    </div>
-
-                    </>}
-                    {!selectedWeapon.owned&&!!selectedWeapon.tokenCost&&<div className="vault-token-purchase"><div title={WEAPON_TOKEN_TOOLTIP}><img src={getUiIcon("currencies/weapon-token.png")} alt="Weapon Tokens"/><strong>{tokens.toLocaleString()} / {selectedWeapon.tokenCost}</strong></div><button type="button" className="weapon-masterwork-upgrade" disabled={purchasing||tokens<selectedWeapon.tokenCost} onClick={()=>void buyWeapon(selectedWeapon)}>{purchasing?"PURCHASING…":tokens<selectedWeapon.tokenCost?"NOT ENOUGH WEAPON TOKENS":`UNLOCK FOR ${selectedWeapon.tokenCost} WEAPON TOKENS`}</button>{purchaseError&&<p role="alert" className="weapon-masterwork-error">{purchaseError}</p>}</div>}
-                    {canManageVault && (
-                      <div className="weapon-masterwork-admin">
-                        <strong>ACCOUNT 1 · VAULT CONTROLS</strong>
-                        {!selectedWeapon.owned && <button type="button" disabled={adminBusy}
-                          onClick={() => void adminSetWeapon(selectedWeapon, 0)}>GIVE MYSELF WEAPON</button>}
-                        <label htmlFor="vault-admin-rank">Set masterwork rank (0–77)</label>
-                        <div className="weapon-masterwork-admin-row">
-                          <input id="vault-admin-rank" type="number" min={0} max={77} value={adminRank}
-                            onChange={event => setAdminRank(Math.min(77, Math.max(0, Number(event.target.value) || 0)))} />
-                          <button type="button" disabled={adminBusy}
-                            onClick={() => void adminSetWeapon(selectedWeapon, adminRank)}>
-                            {adminBusy ? "SAVING..." : "SET MASTERWORK"}
-                          </button>
-                        </div>
-                        {adminError && <p role="alert">{adminError}</p>}
-                      </div>
-                    )}
-                    {!selectedWeapon.owned?null:selectedWeapon.masterwork >= MAX_MASTERWORK ? (
-                      <div className="weapon-masterwork-complete">
-                        MAXIMUM MASTERWORK ACHIEVED
-                      </div>
-                    ) : (
-                      <>
-                        <div className="vault-rank-picker">
-                          <label htmlFor="vault-rank-input">Ranks to masterwork</label>
-                          <div className="vault-rank-picker-row">
-                            <input aria-label="Masterwork ranks slider" type="range" min={1} max={remainingRanks}
-                              value={safeRanks} disabled={masterworking}
-                              onChange={event => setRequestedRanks(Number(event.target.value))} />
-                            <input id="vault-rank-input" aria-label="Masterwork ranks amount" type="number" inputMode="numeric"
-                              min={1} max={remainingRanks} value={safeRanks}
-                              disabled={masterworking}
-                              onChange={event => setRequestedRanks(Math.min(Math.max(1, Number(event.target.value) || 1), remainingRanks))} />
-                          </div>
-                          <p>Maximum affordable: <strong>{maxAffordableRanks}</strong> ranks · Target: <strong>{Math.min(MAX_MASTERWORK, selectedWeapon.masterwork + safeRanks)}/{MAX_MASTERWORK}</strong></p>
-                        </div>
-                        <div className="weapon-masterwork-next-cost">
-                          <div className="weapon-masterwork-next-heading">
-                            <span>MASTERWORK COSTS</span>
-                            <strong>+{safeRanks} RANK{safeRanks === 1 ? "" : "S"}</strong>
-                          </div>
-                          <div className="weapon-masterwork-next-materials" role="list" aria-label="Masterwork material costs">
-                            {["Glimmer", "Enhancement Core", "Enhancement Prism", "Ascendant Shard", "Ascendant Alloy"].map(name => {
-                              const amount = selectedPreview?.cost[name] ?? 0;
-                              const available = profile?.currencies?.[name] ?? profile?.upgradeMaterials?.[name] ?? 0;
-                              return <div className="vault-rank-cost-row" role="listitem" key={name}>
-                                {getMasterworkMaterialIcon(name) && <img src={getMasterworkMaterialIcon(name)} alt="" />}
-                                <span>{name}</span>
-                                <strong className={available < amount ? "weapon-masterwork-insufficient" : ""}>
-                                  {available.toLocaleString()} / {amount.toLocaleString()}
-                                </strong>
-                              </div>;
-                            })}
-                          </div>
-                          {!selectedPreview?.affordable && <p className="weapon-masterwork-unaffordable">Not enough materials for the selected ranks.</p>}
-                        </div>
-                        <button type="button" className="weapon-masterwork-upgrade vault-rank-confirm"
-                          disabled={masterworking || !selectedPreview?.affordable}
-                          onClick={() => void masterworkWeapon(safeRanks)}>
-                          {masterworking ? "UPGRADING..." : `MASTERWORK +${safeRanks}`}
-                        </button>
-                        {masterworkError && (
-                          <div className="weapon-masterwork-error">
-                            {masterworkError}
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </section>
-                </div>, document.body
-              )}
+              {masterworkModal}
             </section>
   );
 

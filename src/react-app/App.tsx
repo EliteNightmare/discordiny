@@ -16,6 +16,7 @@ import Armory from "./pages/Armory";
 import Artifacts from "./pages/Artifacts";
 import VaultCategory from "./pages/VaultCategory";
 import WeaponVault from "./pages/WeaponVault";
+import VaultSimulator from "./pages/VaultSimulator";
 import Terminal from "./pages/Terminal";
 import Root from "./pages/Root";
 import Articles from "./pages/Articles";
@@ -332,6 +333,8 @@ function DiscordinyRoutes() {
   if (path === "/vault" || path === "/vault/" || path === "/vault/daily" || path === "/vault/daily/") {
     return <Vault />;
   }
+
+  if (path === "/vault/simulator" || path === "/vault/simulator/") return <VaultSimulator />;
 
   const weaponVaultMatch =
     path.match(
