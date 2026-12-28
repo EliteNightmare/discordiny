@@ -228,11 +228,16 @@
 .orbit-objective-progress>b{flex:0 0 auto;font-variant-numeric:tabular-nums;font-size:.67rem;white-space:nowrap;color:#c5ccd3}
 .orbit-objective-progress>.met{color:#a5e5bb}
 .orbit-destination-upgrade .orbit-upgrade-action{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
-.orbit-destination-upgrade .orbit-upgrade-cost{display:flex;align-items:center;gap:3px;color:#e3c88a;min-width:0;flex-wrap:wrap}
-.orbit-destination-upgrade .orbit-upgrade-cost.met{color:#a5e5bb}
-.orbit-upgrade-cost img{width:22px;height:22px;object-fit:contain;flex:0 0 auto}
-.orbit-upgrade-cost>strong{font-variant-numeric:tabular-nums;font-size:.82rem}
-.orbit-upgrade-cost>small{font-size:.64rem;letter-spacing:0;color:#aab9c8;overflow-wrap:anywhere}
+.orbit-destination-upgrade .orbit-upgrade-cost{display:grid;grid-template-columns:26px minmax(0,1fr);align-items:center;gap:5px;color:#ffdc91;min-width:0;flex:1;padding:5px 6px;border:1px solid #e6bd6877;background:linear-gradient(115deg,#c9943429,#111923);border-radius:5px}
+.orbit-destination-upgrade .orbit-upgrade-cost.met{color:#b4efca;border-color:#82c7a466;background:linear-gradient(115deg,#70bd9224,#111923)}
+.orbit-upgrade-cost img{width:26px;height:26px;object-fit:contain;filter:drop-shadow(0 0 4px #dbae5770)}
+.orbit-upgrade-price{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 4px;line-height:1.15;min-width:0}
+.orbit-upgrade-price>strong{font-variant-numeric:tabular-nums;font-size:1.08rem;font-weight:800}
+.orbit-upgrade-price>small{color:inherit;font-size:.62rem;font-weight:700;letter-spacing:0;overflow-wrap:anywhere}
+.orbit-upgrade-balance{flex-basis:100%;font-size:.64rem;color:#c0cbd5;font-variant-numeric:tabular-nums}
+.orbit-mobile-token-cost{display:inline-flex;align-items:center;justify-content:center;gap:2px;flex-shrink:0;padding:1px 3px;border:1px solid #d6b36c88;border-radius:3px;background:#b4873126;color:#ffdc91;font-weight:800;font-size:.68rem}
+.orbit-mobile-token-cost img{width:15px;height:15px;object-fit:contain;flex-shrink:0}
+.orbit-objective-mobile-toggle .orbit-mobile-token-cost.met{border-color:#82c7a466;background:#70bd9220;color:#b4efca}
 .orbit-exploration-shell .orbit-destination-upgrade .orbit-upgrade-action button{max-width:none;min-width:70px;font-weight:750;letter-spacing:.06em}
 .orbit-patrol-boost{padding:5px 0 0;gap:5px}
 .orbit-patrol-boost>div{flex:1 1 124px;min-width:0;gap:2px}
@@ -296,7 +301,7 @@
   .orbit-objective-mobile-title{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0}
   .orbit-objective-mobile-title>b{font-size:.74rem;min-width:0;overflow-wrap:break-word;word-break:normal}
   .orbit-objective-mobile-title>small{font-size:.6rem;letter-spacing:0;flex-shrink:0}
-  .orbit-objective-mobile-counts{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;font-size:.63rem;color:#c5ccd3;font-variant-numeric:tabular-nums}
+  .orbit-objective-mobile-counts{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:2px 4px;min-width:0;font-size:.63rem;color:#c5ccd3;font-variant-numeric:tabular-nums}
   .orbit-objective-mobile-counts>span{white-space:nowrap}
   .orbit-objective-mobile-toggle .met{color:#a5e5bb}
   .orbit-objective-chevron{grid-column:2;grid-row:1;align-self:center;text-align:center;font-size:.98rem;line-height:1;color:#c2d1dd}

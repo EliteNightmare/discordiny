@@ -140,52 +140,43 @@
 
 .armory-piece{position:relative;grid-template-columns:64px minmax(0,1fr) auto;min-height:80px}.armory-forge-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border:1px solid var(--rarity);border-radius:5px;background:rgba(15,21,31,.96);color:inherit;opacity:0;cursor:pointer;transition:opacity .16s ease;z-index:1}.armory-piece:hover .armory-forge-overlay,.armory-forge-overlay:focus-visible{opacity:1}.armory-hover-costs{display:flex;flex:1;justify-content:space-around;gap:5px;min-width:0}.armory-hover-costs .armory-cost{flex-direction:column;justify-content:center;text-align:center}.armory-hover-costs .armory-cost img{width:23px;height:23px}.armory-hover-action{font-size:10px;font-weight:800;letter-spacing:.1em;color:var(--rarity)}.armory-forged-mark{color:#8eddb0;font-size:18px;padding:0 8px}.armory-forge-overlay:focus-visible{outline:2px solid var(--rarity);outline-offset:-3px}@media(hover:none){.armory-forge-overlay{opacity:1;position:relative;grid-column:1/-1;background:#0002;border-color:#ffffff20;padding:5px 8px}.armory-hover-costs .armory-cost{flex-direction:row}.armory-hover-costs .armory-cost img{width:15px;height:15px}}
 
-/* Armory evolution presentation */
+/* Armory evolution presentation: small forge pulses, synchronized rank
+   bursts, and the same rising light effect across all five cinematics. */
 .armory-piece.is-forged{overflow:hidden}
-.armory-piece.is-forged::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(110deg,transparent 25%,#baffd8a0 50%,transparent 75%);animation:armory-forge-sweep .6s both}
-.armory-piece.is-forged .armory-icon{animation:armory-forge-pulse .6s both}
-.armory-forged-mark,.armory-forge-track .complete{animation:armory-forge-confirm .6s both}
-@keyframes armory-forge-sweep{from{transform:translateX(-110%)}to{transform:translateX(110%)}}
-@keyframes armory-forge-pulse{0%,100%{filter:brightness(1)}45%{filter:brightness(1.9);box-shadow:0 0 16px #8eddb0}}
-@keyframes armory-forge-confirm{0%,45%{opacity:0}100%{opacity:1}}
+.armory-piece.is-forged::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 32px 50%,#e0ffecbb 0%,#8eddb059 23%,transparent 62%);transform-origin:32px 50%;animation:armory-forge-burst .85s ease-out both}
+.armory-piece.is-forged .armory-icon{animation:armory-forge-pulse .85s both}
+.armory-forged-mark,.armory-forge-track .complete{animation:armory-forge-confirm .65s both}
+@keyframes armory-forge-burst{0%{opacity:0;transform:scale(.3)}35%{opacity:.9;transform:scale(.8)}100%{opacity:0;transform:scale(1.55)}}
+@keyframes armory-forge-pulse{0%,100%{filter:brightness(1)}35%{filter:brightness(1.55);box-shadow:0 0 16px #8eddb0}}
+@keyframes armory-forge-confirm{0%,35%{opacity:0}100%{opacity:1}}
 .armory-class{position:relative}
 .armory-evolving .armory-evolution-preview label{pointer-events:none;opacity:.5}
-.armory-charge .armory-piece{animation:armory-charge .8s both}
-.armory-reveal .armory-piece{animation:armory-reveal 1.2s both}
+.armory-charge .armory-piece{animation:armory-rank-charge .8s both}
+.armory-reveal .armory-piece{animation:armory-rank-reveal 1.2s both}
 .armory-reveal .armory-class-heading{animation:armory-heading .6s both}
-.armory-reveal .armory-evolution-preview{animation:armory-heading .6s .6s both}
+.armory-reveal .armory-evolution-preview{animation:armory-heading .6s .35s both}
 .armory-power-float{position:absolute;z-index:3;top:40%;left:0;right:0;text-align:center;pointer-events:none;font-size:24px;font-weight:800;color:#a6f5bf;text-shadow:0 2px 8px #000,0 0 18px #65c48a;animation:armory-power-rise 1.2s both}
-@keyframes armory-charge{0%{filter:brightness(1)}50%{filter:brightness(1.5);box-shadow:0 0 15px var(--rarity)}100%{filter:brightness(2.6);background:#dce7f1}}
-@keyframes armory-reveal{0%{filter:brightness(2.6);background:#dce7f1}100%{filter:brightness(1)}}
+@keyframes armory-rank-charge{0%{filter:brightness(1)}60%{filter:brightness(1.15)}100%{filter:brightness(1.5);box-shadow:0 0 14px var(--rarity)}}
+@keyframes armory-rank-reveal{0%{filter:brightness(1.5);box-shadow:0 0 16px var(--rarity)}100%{filter:brightness(1);box-shadow:none}}
 @keyframes armory-heading{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
 @keyframes armory-power-rise{0%,20%{opacity:0;transform:translateY(10px)}45%{opacity:1}85%{opacity:1}100%{opacity:0;transform:translateY(-35px)}}
 .armory-cinematic-previews{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:12px 0}
 .armory-cinematic-previews small{font-size:10px;color:#aab5c5;letter-spacing:.08em}
-.armory-cinematic-previews button,.armory-cinematic-title button{background:#202b39;border:1px solid #ffffff35;color:#e3e7ed;border-radius:4px;padding:7px 10px;cursor:pointer;font-size:11px}
-.armory-cinematic{--rarity:#65c48a;position:fixed;inset:0;z-index:100000;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;background:radial-gradient(ellipse,color-mix(in srgb,var(--rarity) 18%,#151923),#090d15 75%);color:#e3e7ed;animation:armory-cinematic-fade 4s both}
-.armory-cinematic[data-rarity="2"]{--rarity:#69aaff}.armory-cinematic[data-rarity="3"]{--rarity:#b88aee}.armory-cinematic[data-rarity="4"]{--rarity:#e9c55c}.armory-cinematic[data-rarity="5"]{--rarity:#e8a4ed}
-.armory-cinematic-rays{position:absolute;inset:-50%;background:repeating-conic-gradient(from 0deg,transparent 0deg 24deg,color-mix(in srgb,var(--rarity) 18%,transparent) 25deg 28deg,transparent 29deg 45deg);mask-image:radial-gradient(ellipse,#000,transparent 60%);animation:armory-rays 4s linear both;pointer-events:none}
-.armory-cinematic-symbol{width:100px;height:100px;border:2px solid var(--rarity);box-shadow:0 0 35px var(--rarity),inset 0 0 20px var(--rarity);display:grid;place-items:center;animation:armory-symbol 2s both;transform:rotate(45deg)}
-.armory-cinematic-symbol span{width:60%;height:60%;border:1px solid var(--rarity)}
-.armory-cinematic-title{position:relative;text-align:center;margin-top:45px;animation:armory-heading .8s 1.5s both}
-.armory-cinematic-title h2{color:var(--rarity);font-size:clamp(28px,6vw,56px);letter-spacing:.15em;text-transform:uppercase;margin:10px 0}
-.armory-cinematic-title small,.armory-cinematic-title p{letter-spacing:.2em}
-.armory-cinematic[data-rarity="5"] .armory-cinematic-rays{background:conic-gradient(#e8a4ed44,#70d8ed44,#e9c55c44,#65c48a44,#b88aee44,#e8a4ed44);animation-duration:6s}
-.armory-cinematic[data-rarity="5"] .armory-cinematic-symbol{animation:armory-symbol 2s both,armory-prismatic 3s linear infinite}
-@keyframes armory-cinematic-fade{0%,100%{opacity:0}10%,90%{opacity:1}}
-@keyframes armory-rays{from{transform:rotate(0deg) scale(.5);opacity:0}40%{opacity:1}to{transform:rotate(90deg) scale(1.2);opacity:.5}}
-@keyframes armory-symbol{0%{transform:rotate(45deg) scale(.3);opacity:0}65%{transform:rotate(405deg) scale(1.3);opacity:1}100%{transform:rotate(405deg) scale(1);opacity:1}}
-@media(prefers-reduced-motion:reduce){.armory-piece.is-forged::after,.armory-piece.is-forged .armory-icon,.armory-forged-mark,.armory-forge-track .complete,.armory-charge .armory-piece,.armory-reveal .armory-piece,.armory-reveal .armory-class-heading,.armory-reveal .armory-evolution-preview,.armory-power-float,.armory-cinematic,.armory-cinematic *{animation:none!important;transition:none!important}.armory-piece.is-forged::after{display:none}}
-
-/* Distinct rarity cinematic effects */
-.armory-cinematic[data-rarity="1"] .armory-cinematic-rays{inset:0;background:repeating-radial-gradient(ellipse at center,transparent 0 45px,#65c48a88 48px,transparent 65px);mask-image:none;animation:armory-green-wave 4s ease-out both}
-@keyframes armory-green-wave{0%{transform:scale(.1);opacity:0}25%{opacity:1}85%,100%{transform:scale(3);opacity:0}}
-.armory-cinematic[data-rarity="2"] .armory-cinematic-rays{inset:-20%;background-image:radial-gradient(circle,#a9dcff 0 2px,transparent 4px),radial-gradient(circle,#69aaff 0 3px,transparent 6px);background-size:73px 91px,137px 113px;mask-image:radial-gradient(ellipse,#000,transparent 75%);animation:armory-blue-particles 4s ease-out both}
-@keyframes armory-blue-particles{0%{transform:translateY(25%) scale(.6);opacity:0}35%{opacity:1}100%{transform:translateY(-25%) scale(1.4);opacity:0}}
-.armory-cinematic[data-rarity="3"] .armory-cinematic-rays{inset:0;background:radial-gradient(ellipse,#f2d5ff 0%,#b88aeeaa 12%,transparent 55%),repeating-conic-gradient(#b88aee99 0deg 3deg,transparent 4deg 25deg);mask-image:radial-gradient(ellipse,#000,transparent 70%);animation:armory-purple-eruption 4s ease-out both}
-@keyframes armory-purple-eruption{0%,20%{transform:scale(.05);opacity:0}40%{transform:scale(.5);opacity:.7}52%{transform:scale(1.5);opacity:1}100%{transform:scale(2.5);opacity:0}}
-.armory-cinematic[data-rarity="4"] .armory-cinematic-rays{background:repeating-conic-gradient(from 10deg,#ffe6a399 0deg 2deg,transparent 5deg 30deg);animation:armory-rays 4s linear both}
-.armory-cinematic[data-rarity="4"]::after{content:"";position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(circle,#fff0b5 0 2px,transparent 4px),radial-gradient(circle,#e9c55c 0 1px,transparent 3px);background-size:83px 127px,151px 67px;animation:armory-blue-particles 4s ease-out both}
-.armory-cinematic[data-rarity="5"]::after{content:"";position:absolute;inset:-30%;pointer-events:none;background-image:conic-gradient(from 45deg at 50% 50%,transparent 0 25%,#a7f5ff99 25% 50%,#f9b9ff99 50% 75%,transparent 75%);background-size:87px 113px;mask-image:radial-gradient(ellipse,transparent 15%,#000 45%,transparent 70%);animation:armory-crystals 6s ease-out both}
-@keyframes armory-crystals{0%{transform:rotate(-25deg) scale(.3);opacity:0}35%{opacity:.8}100%{transform:rotate(35deg) scale(1.7);opacity:0}}
-@media(prefers-reduced-motion:reduce){.armory-cinematic::after{display:none}.armory-cinematic .armory-cinematic-rays{animation:none!important}}
+.armory-cinematic-previews button,.armory-cinematic-title button{background:#202b39;border:1px solid #ffffff35;color:#e3e7ed;border-radius:4px;padding:8px 11px;cursor:pointer;font-size:11px}
+.armory-cinematic-previews button:disabled{opacity:.45;cursor:default}
+.armory-cinematic{--rarity:#65d892;position:fixed;inset:0;z-index:100000;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:auto;isolation:isolate;padding:12px;background:radial-gradient(ellipse at 50% 43%,color-mix(in srgb,var(--rarity) 11%,#141925),#080a10 76%);color:#e3e7ed;animation:armory-cinematic-fade 4s both}
+.armory-cinematic[data-rarity="2"]{--rarity:#62baff}.armory-cinematic[data-rarity="3"]{--rarity:#b986ff}.armory-cinematic[data-rarity="4"]{--rarity:#ffc45b}.armory-cinematic[data-rarity="5"]{--rarity:#f6a0ef;animation-duration:6s}
+.armory-cinematic-title{position:relative;z-index:1;text-align:center;max-width:100%;margin-top:0;animation:armory-heading .65s .82s both}
+.armory-cinematic-title h2{color:var(--rarity);text-shadow:0 0 18px color-mix(in srgb,var(--rarity) 58%,transparent);font-size:clamp(28px,6vw,56px);letter-spacing:.12em;text-transform:uppercase;margin:8px 0;overflow-wrap:anywhere;line-height:1.15}
+.armory-cinematic-title small,.armory-cinematic-title p{letter-spacing:.16em}
+.armory-cinematic-title small{font-size:clamp(9px,2.4vw,12px);color:#c6ccd8}
+.armory-cinematic-title p{font-size:clamp(11px,3vw,15px);margin:7px 0 18px}
+.armory-cinematic-title button{min-height:40px;padding:9px 16px;border-color:color-mix(in srgb,var(--rarity) 55%,#ffffff35)}
+.armory-cinematic-title button:focus-visible{outline:2px solid var(--rarity);outline-offset:3px}
+.armory-cinematic[data-rarity="5"] .armory-cinematic-title h2{background:linear-gradient(100deg,#a4efff,#fff,#ffb5f0,#ffe9a8);color:transparent;background-clip:text}
+@keyframes armory-cinematic-fade{0%,100%{opacity:0}6%,91%{opacity:1}}
+@media(max-height:500px){.armory-cinematic-title h2{font-size:clamp(21px,5vw,36px)}.armory-cinematic-title p{margin:4px 0 8px}}
+@media(prefers-reduced-motion:reduce){
+  .armory-piece.is-forged::after,.armory-piece.is-forged .armory-icon,.armory-forged-mark,.armory-forge-track .complete,.armory-charge .armory-piece,.armory-reveal .armory-piece,.armory-reveal .armory-class-heading,.armory-reveal .armory-evolution-preview,.armory-power-float,.armory-cinematic,.armory-cinematic *{animation:none!important;transition:none!important}
+  .armory-piece.is-forged::after,.armory-level-burst-compact{display:none}
+}
