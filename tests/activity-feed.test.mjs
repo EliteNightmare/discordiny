@@ -68,3 +68,19 @@ test("exploration announcements bundle every weapon of one genuine claim across 
     assert.ok(src.includes("DESTINATION DROPS"));
   }
 });
+
+test("identical announcement names never merge drops from different player IDs, including exploration bundles",()=>{
+  const base={player:"Guardian",avatarUrl:"same",createdAt:"2026-12-23 09:00:00",activity:"Exploration",activityType:"exploration",weapon:{name:"A",adept:false}};
+  for(const bundleId of [undefined,"same-claim"]){
+    const events=[{...base,id:1,playerId:20,bundleId},{...base,id:2,playerId:21,bundleId},{...base,id:3,playerId:21,bundleId,player:"Renamed",weapon:{name:"B",adept:false}}];
+    assert.deepEqual(groupFeedEvents(events).map(e=>[e.playerId,e.drops.length]),[[20,1],[21,2]]);
+  }
+  for(const page of ["Activities","Profile"]){
+    const source=readFileSync(new URL("../src/react-app/pages/"+page+".tsx",import.meta.url),"utf8");
+    assert.equal((source.match(/<FeedPlayerLink playerId=\{event.playerId\}/g)||[]).length,2);
+    assert.ok(source.includes("<PlayerProfileViewer initialPlayerId={profileViewer.playerId}"));
+  }
+  const worker=readFileSync(new URL("../src/worker/index.ts",import.meta.url),"utf8");
+  assert.ok(worker.includes("playerId: event.user_id"));
+  assert.ok(worker.includes("global_weapon_feed_v10"));
+});

@@ -1,3 +1,4 @@
+import PlayerProfileViewer,{FeedPlayerLink} from "../components/PlayerProfileViewer";
 import OrbitExploration from "../components/OrbitExploration";
 import {EXPLORATION_DESTINATIONS as DESTINATIONS} from "../../shared/exploration-rewards";
 import ExplorationTokenReward from "../components/ExplorationTokenReward";
@@ -169,6 +170,7 @@ type ActivitiesResponse = {
 
 type GlobalActivityFeedEvent = {
   id: number;
+  playerId?:number;
   player: string;
   avatarUrl?: string;
   activity: string;
@@ -838,6 +840,7 @@ function EndgameProgressBar({ activity, onFinished, onProgress }: {
 }
 
 export default function Activities() {
+  const [profileViewer,setProfileViewer]=useState<{playerId?:number}|null>(null);
   const [destinyManagerOpen,setDestinyManagerOpen]=useState(false);
   const [data, setData] =
     useState<ActivitiesResponse | null>(
@@ -2508,10 +2511,7 @@ export default function Activities() {
                           {event.weapon && !["masterwork", "legendary_achievement", "exotic_achievement"].includes(event.activityType) ? (
                 <div className="global-drop-line">
                   <div className="global-activity-event-top">
-                    <div className="global-activity-event-player-row">
-                      {event.avatarUrl && <img className="global-activity-event-avatar" src={event.avatarUrl} alt="" />}
-                      <strong className="global-activity-event-player">{event.player}</strong>
-                    </div>
+                    <FeedPlayerLink playerId={event.playerId} player={event.player} avatarUrl={event.avatarUrl} onOpen={id=>setProfileViewer({playerId:id})}/>
                     <span className="global-activity-event-time">{formatFeedTime(event.createdAt, feedClock)}</span>
                   </div>
                   <div className="global-drop-message">
@@ -2521,24 +2521,7 @@ export default function Activities() {
                 </div>
               ) : (<>
 <div className="global-activity-event-top">
-                            <div className="global-activity-event-player-row">
-                              {event.avatarUrl && (
-                                <img
-                                  className="global-activity-event-avatar"
-                                  src={
-                                    event.avatarUrl
-                                  }
-                                  alt=""
-                                  aria-hidden="true"
-                                />
-                              )}
-
-                              <strong className="global-activity-event-player">
-                                {
-                                  event.player
-                                }
-                              </strong>
-                            </div>
+                            <FeedPlayerLink playerId={event.playerId} player={event.player} avatarUrl={event.avatarUrl} onOpen={id=>setProfileViewer({playerId:id})}/>
 
                             <span className="global-activity-event-time">
                               {formatFeedTime(
@@ -2713,6 +2696,7 @@ export default function Activities() {
           </div>
         </dialog>
       )}
+      {profileViewer&&<PlayerProfileViewer initialPlayerId={profileViewer.playerId} onClose={()=>setProfileViewer(null)}/>}
     </div>
   );
 }

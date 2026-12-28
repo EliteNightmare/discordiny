@@ -1,3 +1,4 @@
+import PlayerProfileViewer,{FeedPlayerLink,playerViewerEnabled} from "../components/PlayerProfileViewer";
 import type {OrbitProfileProgress} from "../../shared/live-orbit";
 import {getExplorationEngramIcon} from "../lib/explorationIcons";
 import {EXPLORATION_DESTINATIONS} from "../../shared/exploration-rewards";
@@ -26,7 +27,7 @@ type ProfileResponse = {
   currencies: Record<string,number>;
   upgradeMaterials: Record<string,number>;
 };
-type FeedEvent = { id:number; player:string; avatarUrl:string|null; activity:string; activityType:string; bundleId?:string; origin?:"destiny2"|"discordiny"; result:string; weapon:{name:string;adept:boolean}|null; createdAt:string };
+type FeedEvent = { id:number; playerId?:number; player:string; avatarUrl:string|null; activity:string; activityType:string; bundleId?:string; origin?:"destiny2"|"discordiny"; result:string; weapon:{name:string;adept:boolean}|null; createdAt:string };
 const DESTINATIONS = EXPLORATION_DESTINATIONS.map(name=>[name,name.toLowerCase().replace(/ /g,"_")] as const);
 function formatFeedTime(createdAt:string, now:number):string {
   const parsed=Date.parse(createdAt.includes("T")?createdAt:`${createdAt.replace(" ","T")}Z`);
@@ -59,6 +60,7 @@ function ProfileOrbitProgress({progress}:{progress:OrbitProfileProgress|undefine
   </section>;
 }
 function Profile(){
+  const [profileViewer,setProfileViewer]=useState<{playerId?:number}|null>(null);
   const [data,setData]=useState<ProfileResponse|null>(null);
   const [feed,setFeed]=useState<FeedEvent[]>([]);
   const [loading,setLoading]=useState(true);
@@ -142,7 +144,7 @@ function Profile(){
     <div className="profile-main-and-feed"><div className="profile-main-stack" ref={profileMainRef}>
     <header className="guardian-hero">
       <div className="guardian-identity">{avatar?<img className="profile-avatar" src={avatar} alt=""/>:<div className="profile-avatar profile-avatar-placeholder">{name.slice(0,1)}</div>}
-        <div><div className="profile-eyebrow">GUARDIAN DOSSIER</div><h1>{name}</h1><div className="profile-title">NO TITLE EQUIPPED</div><div className="guardian-subtitle">LEVEL {fmt(data.level.current)}</div><div className="profile-collection-stats"><span>{fmt(data.weapons.owned)} / {fmt(data.weapons.total)} Unlocked</span><span>{data.weapons.masterworked===undefined?"—":fmt(data.weapons.masterworked)} / {fmt(data.weapons.total)} Masterworked</span></div><div className="profile-hero-actions"><button type="button" onClick={()=>setTitleOpen(true)}>Change Title</button><button type="button" onClick={()=>setSettingsOpen(true)}>⚙ Settings</button></div></div></div>
+        <div><div className="profile-eyebrow">GUARDIAN DOSSIER</div><h1>{name}</h1><div className="profile-title">NO TITLE EQUIPPED</div><div className="guardian-subtitle">LEVEL {fmt(data.level.current)}</div><div className="profile-collection-stats"><span>{fmt(data.weapons.owned)} / {fmt(data.weapons.total)} Unlocked</span><span>{data.weapons.masterworked===undefined?"—":fmt(data.weapons.masterworked)} / {fmt(data.weapons.total)} Masterworked</span></div><div className="profile-hero-actions">{playerViewerEnabled()&&<button type="button" onClick={()=>setProfileViewer({})}>Find player</button>}<button type="button" onClick={()=>setTitleOpen(true)}>Change Title</button><button type="button" onClick={()=>setSettingsOpen(true)}>⚙ Settings</button></div></div></div>
       <div className="guardian-power"><span className="profile-power-label"><img className="profile-power-icon" src={getUiIcon("progression/power.png")} alt=""/>TOTAL POWER</span><strong>{fmt(data.power.total)}</strong></div>
     </header>
     {error&&<div className="travel-error" role="alert">{error}</div>}
@@ -188,10 +190,7 @@ function Profile(){
               {event.weapon && !["masterwork", "legendary_achievement", "exotic_achievement"].includes(event.activityType) ? (
                 <div className="global-drop-line">
                   <div className="global-activity-event-top">
-                    <div className="global-activity-event-player-row">
-                      {event.avatarUrl && <img className="global-activity-event-avatar" src={event.avatarUrl} alt="" />}
-                      <strong className="global-activity-event-player">{event.player}</strong>
-                    </div>
+                    <FeedPlayerLink playerId={event.playerId} player={event.player} avatarUrl={event.avatarUrl} onOpen={id=>setProfileViewer({playerId:id})}/>
                     <span className="global-activity-event-time">{formatFeedTime(event.createdAt, feedClock)}</span>
                   </div>
                   <div className="global-drop-message">
@@ -201,10 +200,7 @@ function Profile(){
                 </div>
               ) : (<>
 <div className="global-activity-event-top">
-                <div className="global-activity-event-player-row">
-                  {event.avatarUrl&&<img className="global-activity-event-avatar" src={event.avatarUrl} alt="" aria-hidden="true"/>}
-                  <strong className="global-activity-event-player">{event.player}</strong>
-                </div>
+                <FeedPlayerLink playerId={event.playerId} player={event.player} avatarUrl={event.avatarUrl} onOpen={id=>setProfileViewer({playerId:id})}/>
                 <span className="global-activity-event-time">{formatFeedTime(event.createdAt,feedClock)}</span>
               </div>
               <span className="global-activity-event-activity">{event.activityType === "masterwork" ? "✦ ACHIEVEMENT ✦" : event.activityType === "legendary_achievement" ? "✦ LEGENDARY ACHIEVEMENT ✦" : event.activityType === "exotic_achievement" ? "✦ EXOTIC ACHIEVEMENT ✦" : event.activity}</span>
@@ -219,6 +215,7 @@ function Profile(){
     </aside></div>
     {titleOpen&&<div className="profile-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setTitleOpen(false);}}><section className="profile-modal" role="dialog" aria-modal="true" aria-labelledby="profile-title-dialog"><div className="profile-modal-heading"><h2 id="profile-title-dialog">Change Title</h2><button type="button" aria-label="Close" onClick={()=>setTitleOpen(false)}>×</button></div><p>No titles are available yet.</p><div className="profile-coming-soon"><strong>Coming Soon</strong><p>Titles will appear here once they are added to Discordiny.</p></div></section></div>}
     {settingsOpen&&<div className="profile-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setSettingsOpen(false);}}><section className="profile-modal" role="dialog" aria-modal="true" aria-labelledby="profile-settings-dialog"><div className="profile-modal-heading"><h2 id="profile-settings-dialog">Settings</h2><button type="button" aria-label="Close" onClick={()=>setSettingsOpen(false)}>×</button></div><label className="profile-setting-row"><span><strong>Homepage SIVA animation</strong><small>Show the animated SIVA effects on the homepage.</small></span><input type="checkbox" checked={sivaEnabled} onChange={e=>changeSivaEnabled(e.target.checked)}/></label><p className="profile-help">Your preference is saved on this device.</p></section></div>}
+    {profileViewer&&<PlayerProfileViewer initialPlayerId={profileViewer.playerId} onClose={()=>setProfileViewer(null)}/>}
   </div></main></div>;
 }
 export default Profile;

@@ -17,7 +17,7 @@ declare global {
   }
 }
 
-import { Hono, type MiddlewareHandler } from "hono";
+import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { registerOrbitExplorationRoutes } from "./orbit-exploration.routes";
 import { readOrbitProfileProgress } from "./game/orbit-exploration";
 import { registerTrackerRoutes, registerTrackerOwnerRoutes, registerTrackerLootRoutes } from "./tracker.routes";
@@ -35,6 +35,8 @@ import { startBetaHandoff, issueBetaHandoff, finishBetaHandoff } from "./beta-ha
 import { registerBetaPatchnoteRoutes } from "./beta-patchnotes.routes";
 import { registerAdminManagementRoutes } from "./admin-management.routes";
 import { registerAccountInspectorRoutes } from "./account-inspector.routes";
+import { registerPlayerProfileRoutes } from "./player-profile.routes";
+import { readProfileActivityStats } from "./game/profile-activity-stats";
 import {
   deleteCookie,
   getCookie,
@@ -3998,6 +4000,24 @@ app.get("/api/game/weapons", async (c) => {
 ========================================================= */
 
 
+// Own and public profiles share the catalog-only count cache. Never cache player data here.
+async function profileWeaponCount(c:Context<{Bindings:Env}>):Promise<number>{
+  const countKey = new Request(new URL("/__discordiny_cache/weapon_count_v1", c.req.url).toString());
+  const cachedCount = await caches.default.match(countKey).catch(() => undefined);
+  let totalWeaponCount: number;
+  if (cachedCount) {
+    totalWeaponCount = Number(await cachedCount.json());
+  } else {
+    const total = await c.env.DB.prepare("SELECT COUNT(*) AS count FROM weapons").first<{count:number}>();
+    totalWeaponCount = Number(total?.count ?? 0);
+    c.executionCtx.waitUntil(caches.default.put(countKey, new Response(JSON.stringify(totalWeaponCount), {
+      headers: {"Content-Type":"application/json","Cache-Control":"public, max-age=300"},
+    })).catch(() => {}));
+  }
+
+  return totalWeaponCount;
+}
+
 app.get("/api/game/profile", async (c) => {
   const sessionId = getCookie(
     c,
@@ -4264,19 +4284,7 @@ app.get("/api/game/profile", async (c) => {
     artifactPower +
     levelPower;
 
-  // Only public catalog metadata is cached; never cache player data in the shared edge cache.
-  const countKey = new Request(new URL("/__discordiny_cache/weapon_count_v1", c.req.url).toString());
-  const cachedCount = await caches.default.match(countKey).catch(() => undefined);
-  let totalWeaponCount: number;
-  if (cachedCount) {
-    totalWeaponCount = Number(await cachedCount.json());
-  } else {
-    const total = await c.env.DB.prepare("SELECT COUNT(*) AS count FROM weapons").first<{count:number}>();
-    totalWeaponCount = Number(total?.count ?? 0);
-    c.executionCtx.waitUntil(caches.default.put(countKey, new Response(JSON.stringify(totalWeaponCount), {
-      headers: {"Content-Type":"application/json","Cache-Control":"public, max-age=300"},
-    })).catch(() => {}));
-  }
+  const totalWeaponCount=await profileWeaponCount(c);
 
   if (view === "overview") return c.json({
     authenticated: true,
@@ -4318,18 +4326,7 @@ app.get("/api/game/profile", async (c) => {
      RESPONSE
   ======================================================= */
 
-  // Migration 011 maintains daily aggregates of distinct run keys. Until the
-  // migration is applied, keep the exact historical calculation on full profile only.
-  let activityStats: {runs:number;activeDays:number;activitySeconds:number}|null;
-  try {
-    activityStats = await c.env.DB.prepare(`SELECT COALESCE(SUM(runs),0) AS runs,
-      COUNT(CASE WHEN day <> '' AND runs > 0 THEN 1 END) AS activeDays,
-      COALESCE(SUM(activity_seconds),0) AS activitySeconds
-      FROM player_activity_daily_stats WHERE user_id = ?`).bind(session.user_id).first<{runs:number;activeDays:number;activitySeconds:number}>();
-  } catch (error) {
-    if (!String(error).includes("no such table: player_activity_daily_stats")) throw error;
-    activityStats = await c.env.DB.prepare(`SELECT COUNT(*) AS runs, COUNT(DISTINCT date(created_at)) AS activeDays, COALESCE(SUM(CASE WHEN activity_type='raid' THEN 60 WHEN activity_type='dungeon' THEN 30 ELSE 0 END),0) AS activitySeconds FROM (SELECT DISTINCT activity_type,activity_name,result,created_at FROM global_activity_feed WHERE user_id=? AND activity_type IN ('raid','dungeon','strike','nightfall','gm','solo_ops','fireteam_ops','arena_ops','infiltration','showdown','crawl','pinnacle') AND UPPER(result) IN ('CLEAR','WIPE'))`).bind(session.user_id).first<{runs:number;activeDays:number;activitySeconds:number}>();
-  }
+  const activityStats=await readProfileActivityStats(c.env.DB,session.user_id);
   const orbitProgress = c.env.DISCORDINY_ENV==="beta"
     ? await readOrbitProfileProgress(c.env.DB,session.user_id,levelProgress.level)
     : undefined;
@@ -10248,7 +10245,7 @@ app.get("/api/game/activity/feed", async (c) => {
   // Workers Cache API is per data center; it prevents repeated D1 reads within
   // a colo without sharing private profile/session information.
   const feedCache = caches.default;
-  const feedCacheKey = new Request(new URL("/__discordiny_cache/global_weapon_feed_v9", c.req.url).toString());
+  const feedCacheKey = new Request(new URL("/__discordiny_cache/global_weapon_feed_v10", c.req.url).toString());
   const cachedFeed = await feedCache.match(feedCacheKey);
   if (cachedFeed) {
     return c.json(await cachedFeed.json());
@@ -10329,6 +10326,7 @@ app.get("/api/game/activity/feed", async (c) => {
       }).map(
         (event) => ({
           id: event.id,
+          playerId: event.user_id,
 
           player:
             event.global_name ||
@@ -10401,6 +10399,8 @@ registerAccountInspectorRoutes(app, async c => {
   const user=await getTerminalUser(c);
   return user?{discord_id:user.discord_id}:null;
 }, VAULT_MAX_MASTERWORK);
+
+registerPlayerProfileRoutes(app,request=>betaPlayerRequests.has(request),VAULT_MAX_MASTERWORK,getDiscordAvatarUrl,profileWeaponCount);
 
 export default {
  fetch: app.fetch,
