@@ -9,7 +9,9 @@ export const COSMODROME_SIMULATOR_NAMES=[
 ] as const;
 export type SimulatorTier="normal"|"adept";
 export type SimulatorPoint={x:number;y:number};
-export type SimulatorLayout=Record<string,SimulatorPoint>;
+export type SimulatorPlacement=SimulatorPoint&{rotation:number;mirrored:boolean};
+export type SimulatorLayout=Record<string,SimulatorPlacement>;
+export type SimulatorLayouts={desktop:SimulatorLayout;mobile:SimulatorLayout};
 export type SimulatorOwnership={tokenCost?:number;owned:boolean;masterwork:number};
 export type SimulatorWeapon={name:string;rarity:string|null;source:string;activityType:string|null;variantSuffix:"Adept";normal:SimulatorOwnership;adept:SimulatorOwnership};
 export type VaultSimulatorSnapshot={
@@ -24,7 +26,7 @@ export function simulatorSvgKey(name:string):string|null{
   return allowed.has(name)?"weapons/cosmodrome/"+name+".svg":null;
 }
 export function defaultSimulatorLayout(compact=false):SimulatorLayout{
-  return Object.fromEntries(COSMODROME_SIMULATOR_NAMES.map((name,i)=>[name,compact?{x:25+50*(i%2),y:17+33*Math.floor(i/2)}:{x:18+32*(i%3),y:29+42*Math.floor(i/3)}]));
+  return Object.fromEntries(COSMODROME_SIMULATOR_NAMES.map((name,i)=>[name,{...(compact?{x:25+50*(i%2),y:17+33*Math.floor(i/2)}:{x:18+32*(i%3),y:29+42*Math.floor(i/3)}),rotation:0,mirrored:false}]));
 }
 /** Stored positions are untrusted; only known weapons and finite percentages are accepted. */
 export function readSimulatorLayout(raw:unknown,compact=false):SimulatorLayout{
@@ -33,8 +35,8 @@ export function readSimulatorLayout(raw:unknown,compact=false):SimulatorLayout{
   for(const name of COSMODROME_SIMULATOR_NAMES){
     const value=(raw as Record<string,unknown>)[name];
     if(!value||typeof value!=="object")continue;
-    const {x,y}=value as Partial<SimulatorPoint>;
-    if(typeof x==="number"&&typeof y==="number"&&Number.isFinite(x)&&Number.isFinite(y))fallback[name]={x:Math.max(0,Math.min(100,x)),y:Math.max(0,Math.min(100,y))};
+    const {x,y,rotation,mirrored}=value as Partial<SimulatorPlacement>;
+    if(typeof x==="number"&&typeof y==="number"&&Number.isFinite(x)&&Number.isFinite(y))fallback[name]={x:Math.max(0,Math.min(100,x)),y:Math.max(0,Math.min(100,y)),rotation:normalizeSimulatorRotation(rotation),mirrored:mirrored===true};
   }
   return fallback;
 }
@@ -43,4 +45,29 @@ export function clampSimulatorPoint(point:SimulatorPoint,canvas:{width:number;he
   const inset=(dimension:number,size:number)=>dimension>0?Math.min(50,size/dimension*50):50;
   const x=inset(canvas.width,item.width),y=inset(canvas.height,item.height);
   return {x:Math.max(x,Math.min(100-x,point.x)),y:Math.max(y,Math.min(100-y,point.y))};
+}
+
+export function normalizeSimulatorRotation(raw:unknown):number{
+  return typeof raw==="number"&&Number.isFinite(raw)?((Math.round(raw)%360)+360)%360:0;
+}
+/** Normal layout is authoritative when migrating the previously separate tiers. */
+export function readSharedSimulatorLayouts(raw:unknown,legacy:unknown):SimulatorLayouts{
+  const current=raw&&typeof raw==="object"?raw as Record<string,unknown>:{};
+  const old=legacy&&typeof legacy==="object"?legacy as Record<string,unknown>:{};
+  return {
+    desktop:readSimulatorLayout(current.desktop??old.normal??old.adept),
+    mobile:readSimulatorLayout(current.mobile??old["normal-mobile"]??old["adept-mobile"],true),
+  };
+}
+/** A rotated position uses its actual axis-aligned bounding extent, not the
+ * unrotated width. Scale down only if rotation would exceed the whole stage. */
+export function simulatorWeaponGeometry(placement:SimulatorPlacement,canvas:{width:number;height:number},compact=false){
+  const radians=placement.rotation*Math.PI/180;
+  const cos=Math.abs(Math.cos(radians)),sin=Math.abs(Math.sin(radians));
+  const size={width:canvas.width*(compact?.46:.30),height:canvas.height*(compact?.27:.34)};
+  const rotated={width:size.width*cos+size.height*sin,height:size.width*sin+size.height*cos};
+  const scale=Math.min(1,rotated.width>0?canvas.width/rotated.width:1,rotated.height>0?canvas.height/rotated.height:1);
+  const bounds={width:rotated.width*scale,height:rotated.height*scale};
+  const center=clampSimulatorPoint(placement,canvas,bounds);
+  return {center,scale,halfWidth:canvas.width>0?bounds.width/canvas.width*50:0,halfHeight:canvas.height>0?bounds.height/canvas.height*50:0,bounds};
 }

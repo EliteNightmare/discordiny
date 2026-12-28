@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {Hono} from "hono";
 import {readFileSync} from "node:fs";
-import {COSMODROME_SIMULATOR_NAMES,COSMODROME_SVG_NAMES,simulatorSvgKey,defaultSimulatorLayout,readSimulatorLayout,clampSimulatorPoint} from "../src/shared/vault-simulator.ts";
+import {COSMODROME_SIMULATOR_NAMES,COSMODROME_SVG_NAMES,simulatorSvgKey,defaultSimulatorLayout,readSimulatorLayout,clampSimulatorPoint,readSharedSimulatorLayouts,normalizeSimulatorRotation,simulatorWeaponGeometry} from "../src/shared/vault-simulator.ts";
 import {removeSimulatorBackdrop,COSMODROME_BACKGROUND_PATH_HASHES} from "../src/worker/game/vault-simulator-art.ts";
 import {registerVaultSimulatorRoutes} from "../src/worker/vault-simulator.routes.ts";
 import {WEAPON_TOKEN,WEAPON_TOKEN_COST} from "../src/shared/weapon-tokens.ts";
@@ -58,7 +58,7 @@ test("both responsive layouts have six slots; saved positions validate and dragg
    const defaults=defaultSimulatorLayout(compact);assert.equal(Object.keys(defaults).length,6);
    const name=COSMODROME_SIMULATOR_NAMES[0],another=COSMODROME_SIMULATOR_NAMES[1];
    const restored=readSimulatorLayout({[name]:{x:140,y:-2},[another]:{x:Infinity,y:30},unknown:{x:1,y:1}},compact);
-   assert.deepEqual(restored[name],{x:100,y:0});assert.deepEqual(restored[another],defaults[another]);assert.equal(restored.unknown,undefined);
+   assert.deepEqual(restored[name],{x:100,y:0,rotation:0,mirrored:false});assert.deepEqual(restored[another],defaults[another]);assert.equal(restored.unknown,undefined);
  }
  assert.deepEqual(clampSimulatorPoint({x:-5,y:200},{width:1000,height:500},{width:300,height:170}),{x:15,y:83});
 });
@@ -92,4 +92,28 @@ test("only verified leading export backdrops are removed, leaving other vector d
  assert.match(projection,/<feMorphology in="SourceAlpha" operator="dilate"/);
  assert.match(css,/filter:url\("#vault-projection-silhouette"\)/);
  assert.match(css,/\.vault-projection-stage\.editing \.vault-projection-weapon\{[^}]*background:none;border:0;box-shadow:none/);
+});
+
+test("Normal and Adept share one layout per screen size and legacy Normal positions are retained",()=>{
+ const name=COSMODROME_SIMULATOR_NAMES[0];
+ const legacy={normal:{[name]:{x:30,y:31}},adept:{[name]:{x:90,y:90}},"normal-mobile":{[name]:{x:22,y:45}}};
+ const layout=readSharedSimulatorLayouts(null,legacy);
+ assert.deepEqual(Object.keys(layout),["desktop","mobile"]);
+ assert.deepEqual(layout.desktop[name],{x:30,y:31,rotation:0,mirrored:false});
+ assert.deepEqual(layout.mobile[name],{x:22,y:45,rotation:0,mirrored:false});
+ const saved={desktop:{...layout.desktop,[name]:{x:40,y:39,rotation:-15,mirrored:true}}};
+ assert.deepEqual(readSharedSimulatorLayouts(saved,legacy).desktop[name],{x:40,y:39,rotation:345,mirrored:true});
+ assert.equal(normalizeSimulatorRotation(375),15);assert.equal(normalizeSimulatorRotation(NaN),0);
+ const source=read("src/react-app/components/VaultProjection.tsx"),css=read("src/react-app/components/VaultProjection.css");
+ assert.match(source,/const key=compact\?"mobile":"desktop"/);assert.match(source,/layout\[weapon.catalogName\]/);
+ assert.match(css,/rotate\(var\(--weapon-rotation\)\)/);assert.match(css,/scaleX\(var\(--weapon-mirror\)\)/);
+});
+test("rotated geometry keeps even a 90 degree weapon within a shallow stage",()=>{
+ const p={x:100,y:0,rotation:90,mirrored:true};
+ const canvas={width:1400,height:300};const result=simulatorWeaponGeometry(p,canvas,false);
+ assert.ok(result.scale<1);assert.ok(result.bounds.height<=300.00001);
+ assert.ok(result.center.x<=100-result.halfWidth);assert.ok(result.center.y>=result.halfHeight);
+ assert.ok(Math.abs(result.center.y-50)<.00001);
+ const normal=simulatorWeaponGeometry({...p,rotation:0},canvas,false);
+ assert.equal(normal.scale,1);assert.equal(normal.center.x,85);assert.equal(normal.center.y,17);
 });

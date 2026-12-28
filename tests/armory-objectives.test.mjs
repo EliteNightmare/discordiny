@@ -8,7 +8,7 @@ import {registerArmoryObjectiveRoutes} from "../src/worker/armory-objectives.rou
 const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
 const fixture=()=>{
  const sql=new DatabaseSync(":memory:");sql.exec("CREATE TABLE users(id INTEGER PRIMARY KEY,username TEXT,global_name TEXT); INSERT INTO users VALUES (1,'member','Member'),(2,'owner','Owner'),(3,'other','Other')");
- const DB={prepare(query){let args=[];return{bind(...values){args=values;return this;},async run(){return sql.prepare(query).run(...args);},async all(){return {results:sql.prepare(query).all(...args)};},async first(){return sql.prepare(query).get(...args)??null;}};}};
+ const DB={async batch(statements){sql.exec("BEGIN");try{const results=[];for(const statement of statements)results.push(await statement.run());sql.exec("COMMIT");return results;}catch(error){sql.exec("ROLLBACK");throw error;}},prepare(query){let args=[];return{bind(...values){args=values;return this;},async run(){return sql.prepare(query).run(...args);},async all(){return {results:sql.prepare(query).all(...args)};},async first(){return sql.prepare(query).get(...args)??null;}};}};
  const app=new Hono();const uids=new WeakMap(),admins=new WeakSet();
  app.use("*",async(c,next)=>{const uid=Number(c.req.header("X-Test-User"));if(uid>0)uids.set(c.req.raw,uid);if(uid===2)admins.add(c.req.raw);await next();});
  registerArmoryObjectiveRoutes(app,request=>uids.get(request)??null,request=>admins.has(request));
@@ -73,4 +73,24 @@ test("Vault purchase rail is a keyboard accessible button, with loot emitted onl
  assert.match(css,/\.weapon-vault-image-frame\{border-radius:8px/);
  assert.match(css,/\.weapon-masterwork-modal \.weapon-masterwork-image\{[^}]*border-radius:12px/);
  assert.match(css,/\.vault-token-cost\{grid-column:1!important/);
+});
+
+test("suggestion directory counts backfill existing messages once and stay in sync without scanning threads",async()=>{
+ const {sql,request}=fixture();
+ sql.exec("CREATE TABLE armory_objective_suggestions_v1(id INTEGER PRIMARY KEY AUTOINCREMENT,set_id TEXT NOT NULL,user_id INTEGER NOT NULL,message TEXT NOT NULL,created_at TEXT NOT NULL)");
+ const insert=sql.prepare("INSERT INTO armory_objective_suggestions_v1(set_id,user_id,message,created_at) VALUES(?,?,?,?)");
+ for(let i=0;i<27;i++)insert.run("sieve",1,"Existing "+i,new Date().toISOString());
+ insert.run("cosmodrome",3,"Other",new Date().toISOString());
+ const initial=await (await request()).json();assert.equal(Object.keys(initial.suggestionCounts).length,50);assert.equal(initial.suggestionCounts.sieve,27);assert.equal(initial.suggestionCounts.cosmodrome,1);assert.equal(initial.suggestionCounts.prismatic,0);
+ assert.deepEqual((await (await request("?counts=0")).json()).suggestionCounts,{});
+ const thread=await (await request("/sieve/suggestions")).json();assert.equal(thread.messages.length,20);assert.equal(thread.total,27);
+ const posted=await (await request("/sieve/suggestions",1,"POST",{message:"New idea"})).json();assert.equal(posted.total,28);
+ assert.equal((await request("/sieve/suggestions/"+posted.message.id,3,"DELETE")).status,404);
+ assert.equal((await (await request()).json()).suggestionCounts.sieve,28);
+ const removed=await (await request("/sieve/suggestions/"+posted.message.id,2,"DELETE")).json();assert.equal(removed.total,27);
+ sql.prepare("UPDATE armory_objective_suggestions_v1 SET set_id='prismatic' WHERE id=?").run(1);
+ const final=await (await request()).json();assert.equal(final.suggestionCounts.sieve,26);assert.equal(final.suggestionCounts.prismatic,1);
+ assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM armory_suggestion_count_state_v1").get().n,1);
+ assert.match(read("src/react-app/components/ArmoryObjectivePlanner.tsx"),/armory-suggestion-count/);
+ sql.close();
 });

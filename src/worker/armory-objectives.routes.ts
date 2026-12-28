@@ -14,10 +14,35 @@ function ensureSchema(db:D1Database){
       await db.prepare("CREATE TABLE IF NOT EXISTS armory_planned_objectives_v1(set_id TEXT PRIMARY KEY, objective TEXT NOT NULL, updated_at TEXT NOT NULL)").run();
       await db.prepare("CREATE TABLE IF NOT EXISTS armory_objective_suggestions_v1(id INTEGER PRIMARY KEY AUTOINCREMENT, set_id TEXT NOT NULL, user_id INTEGER NOT NULL, message TEXT NOT NULL, created_at TEXT NOT NULL)").run();
       await db.prepare("CREATE INDEX IF NOT EXISTS idx_armory_objective_suggestions_set_v1 ON armory_objective_suggestions_v1(set_id,id DESC)").run();
+      // Keep directory reads bounded by the number of sets. Backfill existing
+      // messages once, then maintain counts atomically alongside each write.
+      await db.prepare("CREATE TABLE IF NOT EXISTS armory_suggestion_count_state_v1(id INTEGER PRIMARY KEY CHECK(id=1))").run();
+      if(!await db.prepare("SELECT id FROM armory_suggestion_count_state_v1 WHERE id=1").first()){
+        await db.batch([
+          db.prepare("CREATE TABLE IF NOT EXISTS armory_suggestion_counts_v1(set_id TEXT PRIMARY KEY,total INTEGER NOT NULL CHECK(total>=0))"),
+          db.prepare(`CREATE TRIGGER IF NOT EXISTS armory_suggestion_count_insert_v1 AFTER INSERT ON armory_objective_suggestions_v1 BEGIN
+            INSERT INTO armory_suggestion_counts_v1(set_id,total) VALUES(NEW.set_id,1) ON CONFLICT(set_id) DO UPDATE SET total=total+1;
+          END`),
+          db.prepare(`CREATE TRIGGER IF NOT EXISTS armory_suggestion_count_delete_v1 AFTER DELETE ON armory_objective_suggestions_v1 BEGIN
+            UPDATE armory_suggestion_counts_v1 SET total=MAX(0,total-1) WHERE set_id=OLD.set_id;
+          END`),
+          db.prepare(`CREATE TRIGGER IF NOT EXISTS armory_suggestion_count_move_v1 AFTER UPDATE OF set_id ON armory_objective_suggestions_v1 WHEN OLD.set_id<>NEW.set_id BEGIN
+            UPDATE armory_suggestion_counts_v1 SET total=MAX(0,total-1) WHERE set_id=OLD.set_id;
+            INSERT INTO armory_suggestion_counts_v1(set_id,total) VALUES(NEW.set_id,1) ON CONFLICT(set_id) DO UPDATE SET total=total+1;
+          END`),
+          db.prepare(`INSERT INTO armory_suggestion_counts_v1(set_id,total)
+            SELECT set_id,COUNT(*) FROM armory_objective_suggestions_v1 WHERE NOT EXISTS(SELECT 1 FROM armory_suggestion_count_state_v1 WHERE id=1) GROUP BY set_id
+            ON CONFLICT(set_id) DO UPDATE SET total=excluded.total`),
+          db.prepare("INSERT OR IGNORE INTO armory_suggestion_count_state_v1(id) VALUES(1)"),
+        ]);
+      }
     })().catch(error=>{schema.delete(db);throw error;});
     schema.set(db,pending);
   }
   return pending;
+}
+async function suggestionCount(db:D1Database,setId:string):Promise<number>{
+  return (await db.prepare("SELECT total FROM armory_suggestion_counts_v1 WHERE set_id=?").bind(setId).first<{total:number}>())?.total??0;
 }
 type Row={id:number;user_id:number;message:string;created_at:string;author:string|null};
 const messageFromRow=(r:Row,uid:number,admin:boolean):ArmorySuggestion=>({id:r.id,author:r.author||"Guardian",message:r.message,createdAt:r.created_at,canDelete:admin||r.user_id===uid});
@@ -46,7 +71,13 @@ export function registerArmoryObjectiveRoutes(app:Hono<{Bindings:Env}>,getPlayer
     const rows=(await c.env.DB.prepare("SELECT set_id,objective FROM armory_planned_objectives_v1").all<{set_id:string;objective:string}>()).results;
     const objectives:Record<string,string>=Object.fromEntries(ARMORY_SET_FOLDERS.map(id=>[id,ARMORY_UNDETERMINED]));
     for(const row of rows)if(knownSets.has(row.set_id))objectives[row.set_id]=row.objective;
-    return c.json({canEdit:authenticated.get(c)!.owner,objectives});
+    const suggestionCounts:Record<string,number>={};
+    if(c.req.query("counts")!=="0"){
+      for(const id of ARMORY_SET_FOLDERS)suggestionCounts[id]=0;
+      const counts=(await c.env.DB.prepare("SELECT set_id,total FROM armory_suggestion_counts_v1").all<{set_id:string;total:number}>()).results;
+      for(const row of counts)if(knownSets.has(row.set_id))suggestionCounts[row.set_id]=row.total;
+    }
+    return c.json({canEdit:authenticated.get(c)!.owner,objectives,suggestionCounts});
   });
   app.put(BASE+"/:setId",limit,async c=>{
     if(!authenticated.get(c)!.owner)return c.json({error:"Owner access required"},403);
@@ -72,7 +103,7 @@ export function registerArmoryObjectiveRoutes(app:Hono<{Bindings:Env}>,getPlayer
     const query=c.env.DB.prepare(`SELECT s.id,s.user_id,s.message,s.created_at,COALESCE(NULLIF(u.global_name,''),u.username) AS author FROM (SELECT id,user_id,message,created_at FROM armory_objective_suggestions_v1 WHERE set_id=? ${before!==undefined?"AND id<?":""} ORDER BY id DESC LIMIT ${PAGE_SIZE+1}) s LEFT JOIN users u ON u.id=s.user_id ORDER BY s.id DESC`);
     const rows=(await (before===undefined?query.bind(id):query.bind(id,Number(before))).all<Row>()).results;
     const visible=rows.slice(0,PAGE_SIZE);
-    return c.json({messages:visible.map(row=>messageFromRow(row,authenticated.get(c)!.uid,authenticated.get(c)!.owner)),nextBefore:rows.length>PAGE_SIZE?visible.at(-1)!.id:null});
+    return c.json({messages:visible.map(row=>messageFromRow(row,authenticated.get(c)!.uid,authenticated.get(c)!.owner)),nextBefore:rows.length>PAGE_SIZE?visible.at(-1)!.id:null,total:await suggestionCount(c.env.DB,id)});
   });
   app.post(BASE+"/:setId/suggestions",limit,async c=>{
     const id=(c.req.param("setId")??""),uid=authenticated.get(c)!.uid;
@@ -85,7 +116,7 @@ export function registerArmoryObjectiveRoutes(app:Hono<{Bindings:Env}>,getPlayer
     if(!author)return c.json({error:"Account not found"},403);
     const row=await c.env.DB.prepare("INSERT INTO armory_objective_suggestions_v1(set_id,user_id,message,created_at) VALUES(?,?,?,?) RETURNING id,user_id,message,created_at").bind(id,uid,message,new Date().toISOString()).first<Omit<Row,"author">>();
     if(!row)return c.json({error:"Could not save suggestion"},500);
-    return c.json({message:messageFromRow({...row,author:author.author},uid,authenticated.get(c)!.owner)},201);
+    return c.json({message:messageFromRow({...row,author:author.author},uid,authenticated.get(c)!.owner),total:await suggestionCount(c.env.DB,id)},201);
   });
   app.delete(BASE+"/:setId/suggestions/:id",async c=>{
     const setId=(c.req.param("setId")??""),id=Number(c.req.param("id")),uid=authenticated.get(c)!.uid;
@@ -95,6 +126,6 @@ export function registerArmoryObjectiveRoutes(app:Hono<{Bindings:Env}>,getPlayer
     const query=c.env.DB.prepare("DELETE FROM armory_objective_suggestions_v1 WHERE set_id=? AND id=?"+(owner?"":" AND user_id=?")+" RETURNING id");
     const row=await (owner?query.bind(setId,id):query.bind(setId,id,uid)).first();
     if(!row)return c.json({error:"Suggestion not found"},404);
-    return c.json({ok:true});
+    return c.json({ok:true,total:await suggestionCount(c.env.DB,setId)});
   });
 }

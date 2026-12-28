@@ -36,3 +36,8 @@
 .armory-planner-error{font-size:12px;color:#f5b0a7;margin:4px 0;padding:8px;background:#472326;border-radius:4px}
 .armory-planner .armory-planner-back{display:none}
 @media(max-width:700px){.armory-planner{width:calc(100vw - 20px)}.armory-planner-header{padding:14px}.armory-planner-header h2{font-size:21px}.armory-planner-header p{font-size:11px}.armory-planner-layout{display:block;height:min(70dvh,600px)}.armory-planner-directory,.armory-planner-thread{height:100%;box-sizing:border-box}.armory-planner-thread{display:none;padding:12px}.armory-planner-layout.thread-open .armory-planner-directory{display:none}.armory-planner-layout.thread-open .armory-planner-thread{display:flex}.armory-planner .armory-planner-back{display:block;align-self:flex-start}.armory-header-actions{gap:6px}.armory-objective-open{padding:7px;font-size:10px}.armory-planner-list button{min-height:54px}}
+
+.armory-planner-list-meta{display:grid;justify-items:end;gap:4px;text-align:right}
+.armory-suggestion-count{color:#8190a0;font-size:10px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.2}
+.armory-suggestion-count.has-suggestions{color:#b6def2;background:#304b60;border:1px solid #6f9cb57a;border-radius:4px;padding:2px 5px}
+.armory-suggestion-heading-count{color:#a7d1e8;font-variant-numeric:tabular-nums}

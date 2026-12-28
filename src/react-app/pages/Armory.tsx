@@ -49,7 +49,7 @@ export default function Armory() {
   const [planned,setPlanned]=useState<ArmoryObjectiveOverview|null>(null);
   useEffect(()=>{
     const controller=new AbortController();
-    fetch("/api/game/armory/objectives",{credentials:"include",signal:controller.signal}).then(r=>r.ok?r.json():null).then((data:ArmoryObjectiveOverview|null)=>{if(data&&!controller.signal.aborted)setPlanned(data);}).catch(()=>{});
+    fetch("/api/game/armory/objectives?counts=0",{credentials:"include",signal:controller.signal}).then(r=>r.ok?r.json():null).then((data:ArmoryObjectiveOverview|null)=>{if(data&&!controller.signal.aborted)setPlanned(data);}).catch(()=>{});
     return()=>controller.abort();
   },[]);
   const [active,setActive] = useState(0);
