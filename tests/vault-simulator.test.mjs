@@ -290,3 +290,19 @@ test("Vault displays the Carbine simulator shortcut beside the token store and g
  const css=read("src/react-app/components/VaultProjection.css");
  assert.match(css,/\.vault-projection-size\{[^}]*flex:1 1 100%;max-width:none;border-top:/);
 });
+
+test("Last Foray-style compound export closes the background implicitly at the next moveto",async()=>{
+ const root='<svg viewBox="0 0 1847 697">';
+ // Match the exact shape of the first contour in the normal weapon export:
+ // five cubic edge segments return to M, then a cutout begins without Z.
+ const bg='<path fill="#000000" opacity="1.000000" stroke="none" d="M1291,698 C860.666687,698 430.833344,698 1,698 C1,465.666656 1,233.333328 1,1 C616.666687,1 1232.333374,1 1848,1 C1848,233.333328 1848,465.666656 1848,698 C1662.5,698 1477,698 1291,698 M293,490 L1840,260 L1790,515 L293,490z"></path>';
+ const detail='<path fill="#131416" d="M293 490 L1790 260 L1700 515 Z"/></svg>';
+ assert.equal(await removeSimulatorBackdrop("Last Foray",root+bg+detail),root+detail);
+ assert.equal(await removeSimulatorBackdrop("Any other weapon",root+bg+detail),root+detail);
+ // A filled rectangle can also omit Z altogether. An open triangular path
+ // that cannot cover the full canvas still must not be deleted.
+ const implicit='<path fill="#333" d="M0 0 H1847 V697 H0"/>';
+ assert.equal(await removeSimulatorBackdrop("Other export",root+implicit+detail),root+detail);
+ const partial='<path fill="#333" d="M0 0 L1847 697 H0 M100 200 L150 300 L100 400Z"/>';
+ assert.equal(await removeSimulatorBackdrop("Other export",root+partial+detail),root+partial+detail);
+});

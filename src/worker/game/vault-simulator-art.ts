@@ -57,7 +57,7 @@ function rectCovers(tag:string,box:Box):boolean{
   return Math.abs(x-box.x)<=tx&&Math.abs(y-box.y)<=ty&&Math.abs(x+w-box.x-box.width)<=tx&&Math.abs(y+h-box.y-box.height)<=ty;
 }
 
-// Sample closed SVG paths, without evaluating SVG or altering its other
+// Sample filled SVG contours, without evaluating SVG or altering its other
 // elements. Unknown commands are left untouched. Sampling curved segments
 // also handles the slightly rounded frame from raster-to-vector exports.
 function firstContour(d:string):Point[]|null{
@@ -67,12 +67,16 @@ function firstContour(d:string):Point[]|null{
   let i=0,command="",current:Point={x:0,y:0},start:Point|null=null;
   let cubic:Point|null=null,quadratic:Point|null=null;
   const points:Point[]=[];
+  // SVG fill implicitly closes a contour at the next moveto or end of the
+  // path. Last Foray's export returns to its first coordinate and starts
+  // the weapon-shaped cutout without an explicit Z.
+  const closeContour=()=>{if(!start||points.length<4)return null;points.push(start);return points;};
   const point=(x:number,y:number,relative:boolean):Point=>({x:x+(relative?current.x:0),y:y+(relative?current.y:0)});
   while(i<tokens.length){
     if(/^[a-z]$/i.test(tokens[i]))command=tokens[i++];
     if(!command)return null;
     const relative=command===command.toLowerCase(),op=command.toUpperCase();
-    if(op==="Z"){if(!start||points.length<4)return null;points.push(start);return points;}
+    if(op==="Z")return closeContour();
     const arity:Record<string,number>={M:2,L:2,H:1,V:1,C:6,S:4,Q:4,T:2};
     const count=arity[op];
     if(!count||i+count>tokens.length)return null;
@@ -80,7 +84,7 @@ function firstContour(d:string):Point[]|null{
     if(v.some(n=>!Number.isFinite(n)))return null;
     i+=count;
     if(op==="M"){
-      if(start)return null;
+      if(start)return closeContour();
       current=point(v[0],v[1],relative);start=current;points.push(current);command=relative?"l":"L";continue;
     }
     if(!start)return null;
@@ -103,7 +107,7 @@ function firstContour(d:string):Point[]|null{
     if(op!=="Q"&&op!=="T")quadratic=null;
     points.push(end);current=end;
   }
-  return null;
+  return closeContour();
 }
 function pathCovers(tag:string,box:Box):boolean{
   const contour=firstContour(attribute(tag,"d")??"");
