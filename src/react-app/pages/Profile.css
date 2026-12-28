@@ -1496,9 +1496,22 @@
 .profile-redesign .travel-trigger-copy em{color:#f1b5b9}
 .profile-redesign .profile-title{font-size:clamp(16px,2vw,23px)!important;font-weight:800;letter-spacing:.08em;margin-top:8px!important;opacity:1}
 .profile-collection-stats{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:12px;font-size:12px;color:#bcbec7}
-.profile-hero-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-.profile-hero-actions button{background:#24262c;border:1px solid rgba(255,255,255,.22);border-radius:7px;padding:9px 13px;color:#f2f2f4;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.profile-hero-actions{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+.profile-hero-actions button{background:#24262c;border:1px solid rgba(255,255,255,.22);border-radius:7px;min-height:44px;padding:10px 14px;color:#f2f2f4;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
 .profile-hero-actions button:hover{background:#363039;border-color:#c45863}
+.profile-hero-actions button:focus-visible{outline:2px solid #e7a0a7;outline-offset:2px}
+.profile-hero-actions .profile-find-player{background:#383039;border-color:#a96b75;color:#fff}
+.profile-hero-actions .profile-find-player:hover{background:#4b343d;border-color:#e4a0aa}
+@media(min-width:721px){
+  .profile-redesign .guardian-hero{display:grid;grid-template-columns:minmax(0,1fr) max-content clamp(144px,14vw,184px);gap:clamp(12px,1.6vw,22px)}
+  .guardian-identity>div:last-child{min-width:0}
+  .profile-hero-actions{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;padding-left:14px;border-left:1px solid rgba(255,255,255,.12)}
+  .profile-hero-actions button{width:100%;text-align:center}
+}
+@media(max-width:720px){
+  .profile-hero-actions{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .profile-hero-actions .profile-find-player{grid-column:1/-1}
+}
 .profile-coming-soon{padding:22px;text-align:center;border:1px dashed rgba(255,255,255,.19);border-radius:8px;background:rgba(255,255,255,.025)}
 .profile-coming-soon strong{font-size:18px;letter-spacing:.05em}
 .profile-coming-soon p{font-size:12px;color:#a7a9b2}

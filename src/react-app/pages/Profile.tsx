@@ -144,8 +144,13 @@ function Profile(){
     <div className="profile-main-and-feed"><div className="profile-main-stack" ref={profileMainRef}>
     <header className="guardian-hero">
       <div className="guardian-identity">{avatar?<img className="profile-avatar" src={avatar} alt=""/>:<div className="profile-avatar profile-avatar-placeholder">{name.slice(0,1)}</div>}
-        <div><div className="profile-eyebrow">GUARDIAN DOSSIER</div><h1>{name}</h1><div className="profile-title">NO TITLE EQUIPPED</div><div className="guardian-subtitle">LEVEL {fmt(data.level.current)}</div><div className="profile-collection-stats"><span>{fmt(data.weapons.owned)} / {fmt(data.weapons.total)} Unlocked</span><span>{data.weapons.masterworked===undefined?"—":fmt(data.weapons.masterworked)} / {fmt(data.weapons.total)} Masterworked</span></div><div className="profile-hero-actions">{playerViewerEnabled()&&<button type="button" onClick={()=>setProfileViewer({})}>Find player</button>}<button type="button" onClick={()=>setTitleOpen(true)}>Change Title</button><button type="button" onClick={()=>setSettingsOpen(true)}>⚙ Settings</button></div></div></div>
+        <div><div className="profile-eyebrow">GUARDIAN DOSSIER</div><h1>{name}</h1><div className="profile-title">NO TITLE EQUIPPED</div><div className="guardian-subtitle">LEVEL {fmt(data.level.current)}</div><div className="profile-collection-stats"><span>{fmt(data.weapons.owned)} / {fmt(data.weapons.total)} Unlocked</span><span>{data.weapons.masterworked===undefined?"—":fmt(data.weapons.masterworked)} / {fmt(data.weapons.total)} Masterworked</span></div></div></div>
       <div className="guardian-power"><span className="profile-power-label"><img className="profile-power-icon" src={getUiIcon("progression/power.png")} alt=""/>TOTAL POWER</span><strong>{fmt(data.power.total)}</strong></div>
+      <div className="profile-hero-actions" role="group" aria-label="Profile actions">
+        {playerViewerEnabled()&&<button className="profile-find-player" type="button" onClick={()=>setProfileViewer({})}>Find Player</button>}
+        <button type="button" onClick={()=>setTitleOpen(true)}>Change Title</button>
+        <button type="button" onClick={()=>setSettingsOpen(true)}>⚙ Settings</button>
+      </div>
     </header>
     {error&&<div className="travel-error" role="alert">{error}</div>}
     <div className="profile-duo">
