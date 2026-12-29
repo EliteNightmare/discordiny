@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {Hono} from "hono";
 import {readFileSync} from "node:fs";
-import {COSMODROME_SIMULATOR_NAMES,COSMODROME_SVG_NAMES,simulatorSvgKey,defaultSimulatorLayout,readSimulatorLayout,clampSimulatorPoint,readSharedSimulatorLayouts,normalizeSimulatorRotation,normalizeSimulatorSize,simulatorWeaponGeometry,simulatorCombinedWeaponGeometry,simulatorVariantPane,toggleSimulatorFavorite,applySimulatorAction,SIMULATOR_MAX_MASTERWORK,simulatorSvgCandidates,simulatorLayoutKey,simulatorSlotSize,buildSimulatorWeapons,buildSimulatorOverview,simulatorDisplayWeapons,SIMULATOR_SOURCES} from "../src/shared/vault-simulator.ts";
+import {COSMODROME_SIMULATOR_NAMES,COSMODROME_SVG_NAMES,simulatorSvgKey,defaultSimulatorLayout,readSimulatorLayout,clampSimulatorPoint,readSharedSimulatorLayouts,normalizeSimulatorRotation,normalizeSimulatorSize,simulatorWeaponGeometry,simulatorCombinedWeaponGeometry,simulatorVariantPane,toggleSimulatorFavorite,simulatorInspectionKey,readSimulatorInspections,simulatorUninspectedWeapons,applySimulatorAction,SIMULATOR_MAX_MASTERWORK,simulatorSvgCandidates,simulatorLayoutKey,simulatorSlotSize,buildSimulatorWeapons,buildSimulatorOverview,simulatorDisplayWeapons,SIMULATOR_SOURCES} from "../src/shared/vault-simulator.ts";
 import {removeSimulatorBackdrop,COSMODROME_BACKGROUND_PATH_HASHES} from "../src/worker/game/vault-simulator-art.ts";
 import {hitShapeFromAlpha,iconHitShape} from "../src/react-app/lib/weapon-hit-shape.ts";
 import {registerVaultSimulatorRoutes} from "../src/worker/vault-simulator.routes.ts";
@@ -42,7 +42,7 @@ test("preview route checks authenticated Beta access and exposes all configured 
  assert.deepEqual(data.weapons.find(w=>w.source==="vog").adept,{owned:true,masterwork:33});
  assert.equal(data.weapons.find(w=>w.source==="kf").variantSuffix,"Harrowed");
  assert.ok(data.weapons.some(w=>w.source==="strike"));assert.ok(data.weapons.some(w=>w.source==="fishing"));assert.ok(!data.weapons.some(w=>w.source==="elivagar"));
- assert.deepEqual(data.favorites,[COSMODROME_SVG_NAMES[0]]);assert.equal(data.recent[0].name,COSMODROME_SVG_NAMES[0]);
+ assert.deepEqual(data.favorites,[COSMODROME_SVG_NAMES[0]]);assert.equal(data.playerId,7);assert.equal(data.recent,undefined);
  assert.equal(data.weaponTokens,undefined);assert.equal(data.profile,undefined);
  assert.ok(queries.every(q=>!q.includes("player_currencies")&&!q.includes("player_upgrade_materials")));
  assert.deepEqual(data.weapons[0].normal,{owned:true,masterwork:14});
@@ -51,7 +51,8 @@ test("preview route checks authenticated Beta access and exposes all configured 
  const player=await playerResponse.json();assert.equal(player.canEditLayout,false);
  assert.deepEqual(player.weapons[0].normal,{owned:false,masterwork:0});
  assert.deepEqual(player.weapons[0].adept,{owned:true,masterwork:77});
- assert.deepEqual(player.favorites,[]);assert.deepEqual(player.recent,[]);
+ assert.deepEqual(player.favorites,[]);assert.equal(player.playerId,1);assert.equal(player.recent,undefined);
+ assert.ok(queries.every(q=>!q.includes("global_activity_feed")));
  assert.ok(queries.every(q=>/^(SELECT|WITH)\b/.test(q.trim())));sql.close();
 });
 test("SVG paths match every existing Cosmodrome icon basename, are accessible to Beta players and strictly allowlisted",async()=>{
@@ -425,19 +426,54 @@ test("simulated favorites keep their exact loot pool and variant even for unowne
  assert.ok(favorites.some(f=>f.name===name&&f.source==="cosmodrome"));
  assert.ok(weapons.every(w=>!w.normal.owned&&!w.adept.owned));
 });
-test("desktop simulator recent rail lists up to 15 weapons with no marquee and favorites jump into their exact detail",()=>{
- const vault=read("src/react-app/pages/Vault.tsx"),collection=read("src/react-app/components/SimulatorCollection.tsx"),css=read("src/react-app/components/VaultProjection.css");
- assert.match(vault,/const recentOnRight=Boolean\(simulator\)&&desktopRecent/);
- assert.match(vault,/recentOnRight\?renderRecentStrip\(true\):null/);
- assert.match(vault,/!recentOnRight&&renderRecentStrip\(\)/);
- assert.match(vault,/recent\.slice\(0, 15\)/);
- assert.match(vault,/!vertical&&recentLoop \? \[\.\.\.recentWeapons, \.\.\.recentWeapons\] : recentWeapons/);
- assert.match(vault,/if \(recentOnRight \|\| !viewport \|\| !recentLoop/);
+test("simulator removes recent drops and keeps the normal Vault's existing strip",()=>{
+ const vault=read("src/react-app/pages/Vault.tsx"),route=read("src/worker/vault-simulator.routes.ts"),css=read("src/react-app/components/VaultProjection.css");
+ assert.match(vault,/!simulator&&renderRecentStrip\(\)/);
+ assert.match(vault,/if \(simulator \|\| !viewport \|\| !recentLoop/);
+ assert.doesNotMatch(vault,/recentOnRight|simulatorRecent|with-recent-rail/);
+ assert.doesNotMatch(route,/readVaultRecentHistory|recentVaultWeapons/);
+ assert.doesNotMatch(css,/collections-recent-rail|with-recent-rail/);
+});
+
+test("only acquired weapons blink until their exact source and variant is inspected",()=>{
+ const catalog=[{name:"Example",source:"cosmodrome"},{name:"Example",source:"strike"},{name:"Other",source:"cosmodrome"}].map(w=>({...w,rarity:null,activity_type:null}));
+ let weapons=buildSimulatorWeapons(catalog,[{weapon_name:"Example",masterwork:0}]);
+ const key=simulatorInspectionKey("cosmodrome","Example");
+ let inspected=readSimulatorInspections(["invalid",42,null,key]);
+ assert.deepEqual(simulatorUninspectedWeapons(weapons,inspected).map(w=>[w.source,w.name]),[["strike","Example"]]);
+ assert.notEqual(key,simulatorInspectionKey("cosmodrome","Example (Adept)"));
+ weapons=applySimulatorAction(weapons,"Example (Adept)","unlock","cosmodrome");
+ assert.deepEqual(simulatorUninspectedWeapons(weapons,inspected).map(w=>[w.source,w.name]),[["cosmodrome","Example (Adept)"],["strike","Example"]]);
+ inspected.add(simulatorInspectionKey("cosmodrome","Example (Adept)"));
+ inspected.add(simulatorInspectionKey("strike","Example"));
+ assert.equal(simulatorUninspectedWeapons(weapons,inspected).length,0);
+ assert.equal(readSimulatorInspections(null).size,0);
+});
+
+test("inspection indicators reach categories, groups, pools and silhouettes until opening the weapon",()=>{
+ const vault=read("src/react-app/pages/Vault.tsx"),collection=read("src/react-app/components/SimulatorCollection.tsx"),projection=read("src/react-app/components/VaultProjection.tsx"),css=read("src/react-app/components/VaultProjection.css");
+ assert.match(vault,/discordiny-vault-inspected-v1-"\+simulator.playerId/);
+ assert.match(vault,/if\(realOwnedKeys.has\(key\)\)saved.add\(key\)/);
+ assert.match(vault,/sources.some\(source=>uninspectedSources.has/);
+ assert.match(vault,/activity.group===group&&uninspectedSources.has/);
+ assert.match(vault,/const hasUninspected=uninspectedSources.has\(activity.weaponSource.toLowerCase\(\)\)/);
+ assert.equal((vault.match(/hasUninspected&&<UninspectedMarker\/>/g)??[]).length,3);
+ assert.match(collection,/onInspect\(name,source\);setSelectedName/);
+ assert.match(collection,/if\(focusWeapon\)onInspect\(focusWeapon,source\)/);
+ assert.match(vault,/if\(!uninspectedKeys.has\(key\)\)return/);
+ assert.match(projection,/weapon.uninspected\?" uninspected":""/);
+ assert.match(css,/simulator-uninspected-pulse 1.65s ease-in-out infinite alternate/);
+ assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\s*\.vault-projection-stage:not\(.inspecting\) \.vault-projection-weapon.uninspected/);
+});
+
+test("favorite navigation opens the exact weapon and the inspection star sits at the banner corner",()=>{
+ const vault=read("src/react-app/pages/Vault.tsx"),collection=read("src/react-app/components/SimulatorCollection.tsx"),projection=read("src/react-app/components/VaultProjection.tsx"),css=read("src/react-app/components/VaultProjection.css");
  assert.match(vault,/onClick=\{\(\) => weapon && jumpToWeapon\(weapon\)\}/);
  assert.match(vault,/function jumpToWeapon[\s\S]*?sourceLocation\(weapon.source\)[\s\S]*?setActivitySlug\(location.activity\)[\s\S]*?setFocusWeapon\(weapon.name\)[\s\S]*?setAnimationKey\(value => value \+ 1\)/);
  assert.match(collection,/useState<string\|null>\(focusWeapon\?\?null\)/);
- assert.match(collection,/onToggleFavorite\(selected.name,source\)/);
+ assert.match(collection,/detailAction=\{favoriteControl\}/);
  assert.match(collection,/aria-pressed=\{favorited\}/);
- assert.match(css,/\.collections-recent-rail \.collections-recent-viewport\{overflow:visible;mask-image:none/);
- assert.match(css,/\.collections-recent-rail \.collections-recent-slots\{[^}]*flex-direction:column[^}]*animation:none!important/);
+ assert.match(collection,/onToggleFavorite\(selected.name,source\)\}\>\{favorited\?"★":"☆"\}/);
+ assert.match(projection,/\{detailAction\}<div className="vault-projection-detail-content"/);
+ assert.match(css,/\.vault-projection-favourite\{position:absolute;[^}]*top:[^;]+;right:/);
 });

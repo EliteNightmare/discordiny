@@ -148,8 +148,6 @@
 .vault-projection-stage.compact .vault-projection-masterwork h2{font-size:18px;margin:6px 0 10px}
 .vault-projection-stage.compact .vault-projection-rank strong{font-size:30px}
 .vault-projection-stage.compact .vault-projection-detail-track{margin:8px 0 12px}
-.vault-projection-favourite{font:inherit;font-size:11px;color:#e7ca83;border:1px solid #d6bd785c;border-radius:4px;background:#1a222d;margin:0 0 12px;padding:5px 9px;cursor:pointer}
-.vault-projection-favourite[aria-pressed=true]{color:#ffdc84;border-color:#e9bb60}.vault-projection-favourite:disabled{opacity:.5;cursor:default}
 .vault-simulator-screen .collections-grid-panel{max-height:none!important;overflow:visible!important}
 .vault-simulator-screen .collections-weapon-content{min-width:0}
 .vault-simulator-screen .collections-recent-tile img,.vault-simulator-screen .collections-favorite-slot img{object-fit:contain}
@@ -157,8 +155,8 @@
 .vault-simulator-exit{font-size:11px;color:#dfc58b;text-decoration:none;padding:7px 10px;border:1px solid #d5bd7255;border-radius:4px;white-space:nowrap;margin-left:auto}
 .vault-simulator-exit:hover,.vault-simulator-exit:focus-visible{color:#fff;border-color:#f6d279}
 /* The real Vault's empty right rail is unnecessary for the projected banner. */
-.vault-simulator-screen .arsenal-layout{grid-template-columns:minmax(0,1fr)!important}
-.vault-simulator-screen .arsenal-layout-right{display:none!important}
+.vault-screen.vault-simulator-screen .arsenal-layout{grid-template-columns:minmax(0,1fr)!important}
+.vault-screen.vault-simulator-screen .arsenal-layout-right{display:none!important}
 .vault-projection-stage{scroll-margin-top:90px}
 
 /* Independent, uniform image scale; the value stays readable on narrow panels. */
@@ -186,24 +184,30 @@
 .vault-projection-variant-zone.adept .vault-projection-variant-heading{color:#f3d695;background:linear-gradient(90deg,#2c2319eb,#2d25166b);border-color:#d5bd7255}
 .vault-projection-variant-zone.adept .vault-projection-variant-heading small{color:#edd3a1}
 
-/* The desktop preview's recent weapons sit outside the whole collection menu. */
-@media(min-width:1100px){
-  .vault-screen.vault-simulator-screen.with-recent-rail .arsenal-layout{
-    grid-template-columns:minmax(0,1fr) minmax(190px,230px)!important;
-  }
-  .vault-screen.vault-simulator-screen.with-recent-rail .arsenal-layout-right{
-    display:block!important;grid-column:2!important;grid-row:1!important;align-self:start;
-  }
-  .vault-simulator-screen .collections-recent-strip.collections-recent-rail{
-    margin:0;padding:12px;box-sizing:border-box;border:1px solid #53627470;border-top:3px solid #a79875;border-radius:6px;background:linear-gradient(145deg,#222a33,#111720);width:100%;
-  }
-  .vault-simulator-screen .collections-recent-rail .collections-recent-viewport{overflow:visible;mask-image:none;touch-action:auto}
-  .vault-simulator-screen .collections-recent-rail .collections-recent-slots{display:flex!important;flex-direction:column;gap:6px;width:100%;animation:none!important;transform:none}
-  .vault-simulator-screen .collections-recent-rail .collections-recent-tile{flex:0 0 auto;width:100%;min-width:0;min-height:44px;box-sizing:border-box}
-  .vault-simulator-screen .collections-recent-rail .collections-recent-open img{width:53px;height:34px}
-  .vault-simulator-screen .collections-recent-rail .collections-recent-name{font-size:11px;line-height:1.2}
-  .vault-simulator-screen .collections-recent-rail .collections-recent-fav{min-width:24px;padding:2px}
+/* A new weapon pulses on its silhouette, without changing its hit area or gold masterwork outline. */
+.vault-projection-stage:not(.inspecting) .vault-projection-weapon.uninspected .vault-projection-art,
+.vault-projection-stage:not(.inspecting) .vault-projection-weapon.uninspected .vault-projection-placeholder{
+  animation:simulator-uninspected-pulse 1.65s ease-in-out infinite alternate;
 }
-.vault-projection-favourite{font-size:12px;font-weight:750;padding:8px 11px;min-height:34px}
+@keyframes simulator-uninspected-pulse{
+  from{opacity:.55;filter:drop-shadow(0 0 1px #e7f2ff24)}
+  to{opacity:1;filter:drop-shadow(0 0 9px #e7f2ffcc)}
+}
+@media(prefers-reduced-motion:reduce){
+  .vault-projection-stage:not(.inspecting) .vault-projection-weapon.uninspected .vault-projection-art,
+  .vault-projection-stage:not(.inspecting) .vault-projection-weapon.uninspected .vault-projection-placeholder{
+    animation:none;filter:drop-shadow(0 0 7px #e7f2ffdd)
+  }
+}
+.vault-simulator-screen .has-uninspected{position:relative;padding-right:25px!important}
+.simulator-uninspected-marker{position:absolute;z-index:1;top:5px;right:5px;width:16px;height:16px;display:grid;place-items:center;box-sizing:border-box;border:1px solid #a9d8ee80;border-radius:50%;background:#213b4d;color:#d9f5ff;font-size:11px;font-weight:850;line-height:1;text-shadow:0 0 6px #bdeaff8c;pointer-events:none}
+@media(max-width:800px){.vault-simulator-screen .collections-category.has-uninspected{padding:18px 3px 5px!important}.simulator-uninspected-marker{top:3px;right:3px}}
+/* The favourite control belongs to the entire inspect banner, independent of the upgrade panel. */
+.vault-projection-favourite{position:absolute;z-index:8;top:clamp(12px,2vw,24px);right:clamp(12px,2vw,24px);display:grid;place-items:center;width:42px;height:42px;box-sizing:border-box;padding:0;border:1px solid #91afc278;border-radius:4px;background:#0d1925e8;color:#e4edf5;font:inherit;font-size:28px;line-height:1;cursor:pointer;pointer-events:auto}
+.vault-projection-favourite[aria-pressed=true]{color:#ffdc84;border-color:#e9bb60;background:#41351ee8;box-shadow:0 0 12px #e9bb6033}
 .vault-projection-favourite:not(:disabled):hover,.vault-projection-favourite:focus-visible{border-color:#e9bb60;color:#ffdc84}
 .vault-projection-favourite:disabled{opacity:.45;cursor:default}
+.vault-projection-stage.inspecting .vault-projection-detail-content{max-height:calc(100% - 44px)}
+.vault-projection-stage.compact.inspecting .vault-projection-detail-content{max-height:58%}
+.vault-projection-stage:not(.compact).inspecting .vault-projection-detail{padding-top:68px}
+.vault-projection-stage:not(.compact).inspecting .vault-projection-detail-content{max-height:100%}

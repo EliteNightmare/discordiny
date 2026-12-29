@@ -19,7 +19,7 @@ export const SIMULATOR_MAX_MASTERWORK=77;
 export type SimulatorWeapon={name:string;rarity:string|null;source:string;activityType:string|null;variantSuffix:SimulatorSuffix;normal:SimulatorOwnership;adept:SimulatorOwnership};
 export type SimulatorFavorite={name:string;source:string};
 export type SimulatorRecent={name:string;source:string;masterwork:number;acquiredAt:string};
-export type VaultSimulatorSnapshot={authenticated:true;canEditLayout:boolean;weapons:SimulatorWeapon[];recent?:SimulatorRecent[];favorites?:string[]};
+export type VaultSimulatorSnapshot={authenticated:true;playerId:number;canEditLayout:boolean;weapons:SimulatorWeapon[];favorites?:string[]};
 export const COSMODROME_SVG_NAMES=COSMODROME_SIMULATOR_NAMES.flatMap(name=>[name,name+" (Adept)"]);
 export const SIMULATOR_SOURCES=VAULT_CATEGORIES.flatMap(category=>category.directSource?[category.directSource]:(category.activities??[]).map(activity=>activity.weaponSource));
 const sourceSet=new Set<string>(SIMULATOR_SOURCES);
@@ -75,6 +75,14 @@ export function simulatorDisplayWeapons(weapons:readonly SimulatorWeapon[]){
     name:tier==="normal"?weapon.name:weapon.name+" ("+weapon.variantSuffix+")",
     catalogName:weapon.name,source:weapon.source,rarity:weapon.rarity,tier,...weapon[tier],
   })));
+}
+/** Inspection identities are separate for every source and exact Normal/Adept variant. */
+export function simulatorInspectionKey(source:string,name:string){return JSON.stringify([source.trim().toLowerCase(),normalized(name)]);}
+export function readSimulatorInspections(value:unknown):Set<string>{
+  return new Set(Array.isArray(value)?value.filter((entry):entry is string=>typeof entry==="string"):[]);
+}
+export function simulatorUninspectedWeapons(weapons:readonly SimulatorWeapon[],inspected:ReadonlySet<string>){
+  return simulatorDisplayWeapons(weapons).filter(weapon=>weapon.owned&&!inspected.has(simulatorInspectionKey(weapon.source,weapon.name)));
 }
 export function buildSimulatorOverview(weapons:readonly SimulatorWeapon[],recent:readonly SimulatorRecent[],favorites:readonly (string|SimulatorFavorite)[]){
   const sources:Record<string,{normal:{owned:number;total:number;maxed:number};adept:{owned:number;total:number;maxed:number}}>={};

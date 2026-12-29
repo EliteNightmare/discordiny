@@ -4,7 +4,7 @@ import {sampleWeaponHitShape,iconHitShape,type WeaponHitShape} from "../lib/weap
 import {defaultSimulatorLayout,readSharedSimulatorLayouts,normalizeSimulatorRotation,normalizeSimulatorSize,simulatorWeaponGeometry,simulatorCombinedWeaponGeometry,simulatorVariantPane,simulatorSlotSize,SIMULATOR_PANE_HEADER,simulatorLayoutKey,simulatorSvgUrl,SIMULATOR_MAX_MASTERWORK,SIMULATOR_SIZE_MIN,SIMULATOR_SIZE_MAX,SIMULATOR_SIZE_DEFAULT,type SimulatorLayouts,type SimulatorPlacement,type SimulatorTier} from "../../shared/vault-simulator";
 import "./VaultProjection.css";
 
-type ProjectedWeapon={name:string;catalogName:string;tier:SimulatorTier;owned:boolean;masterwork:number;image:string|null};
+type ProjectedWeapon={name:string;catalogName:string;tier:SimulatorTier;owned:boolean;masterwork:number;uninspected?:boolean;image:string|null};
 const LEGACY_STORE="discordiny-vault-simulator-cosmodrome-v1";
 const MOBILE="(max-width: 650px)";
 function initialLayouts(source:string,names:readonly string[]):SimulatorLayouts{
@@ -14,7 +14,7 @@ function initialLayouts(source:string,names:readonly string[]):SimulatorLayouts{
   return readSharedSimulatorLayouts(saved,legacy,names);
 }
 type Drag={pointer:number;name:string;tier:SimulatorTier;dx:number;dy:number};
-export default function VaultProjection<T extends ProjectedWeapon>({source,title,banner,weapons,selectedName,detail,onSelect,onClose,canEditLayout=false}:{source:string;canEditLayout?:boolean;title:string;banner?:string;weapons:T[];selectedName:string|null;detail:ReactNode;onSelect:(weapon:T)=>void;onClose:()=>void}){
+export default function VaultProjection<T extends ProjectedWeapon>({source,title,banner,weapons,selectedName,detail,detailAction,onSelect,onClose,canEditLayout=false}:{source:string;canEditLayout?:boolean;title:string;banner?:string;weapons:T[];selectedName:string|null;detail:ReactNode;detailAction?:ReactNode;onSelect:(weapon:T)=>void;onClose:()=>void}){
   const normalWeapons=weapons.filter(weapon=>weapon.tier==="normal");
   const adeptWeapons=weapons.filter(weapon=>weapon.tier==="adept");
   const families=normalWeapons.map(weapon=>weapon.catalogName);
@@ -193,9 +193,9 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
         const summary=weapon.owned?`Masterwork ${weapon.masterwork}/${SIMULATOR_MAX_MASTERWORK}`:"Not obtained";
         const focused=inspecting&&weapon.name===selectedName,mastered=weapon.owned&&weapon.masterwork>=SIMULATOR_MAX_MASTERWORK;
         const hit=hitShapes[weapon.name]?.shape;
-        return <button type="button" key={weapon.name} data-weapon-name={weapon.name} className={"vault-projection-weapon"+(selected?" selected":"")+(dragging===weapon.name?" dragging":"")+(!weapon.owned?" locked":"")+(missing?" missing":"")+(mastered?" mastered":"")+(focused?" inspected":"")}
+        return <button type="button" key={weapon.name} data-weapon-name={weapon.name} className={"vault-projection-weapon"+(selected?" selected":"")+(dragging===weapon.name?" dragging":"")+(!weapon.owned?" locked":"")+(missing?" missing":"")+(mastered?" mastered":"")+(focused?" inspected":"")+(weapon.uninspected?" uninspected":"")}
           style={{"--weapon-width":shape.width+"%","--weapon-height":shape.height+"%","--weapon-x":shape.center.x+"%","--weapon-y":shape.center.y+"%","--weapon-half-width":shape.halfWidth+"%","--weapon-half-height":shape.halfHeight+"%","--weapon-rotation":point.rotation+"deg","--weapon-mirror":point.mirrored?-1:1,"--weapon-scale":shape.scale} as CSSProperties}
-          tabIndex={inspecting?-1:0} aria-hidden={inspecting||undefined} aria-label={weapon.name+", "+summary+(moving?", use arrow keys to move":"")} onFocus={()=>{if(inspecting)return;if(moving)setSelectedFamily(weapon.catalogName);else setHovered(weapon.name);}} onBlur={()=>setHovered(old=>old===weapon.name?null:old)}
+          tabIndex={inspecting?-1:0} aria-hidden={inspecting||undefined} aria-label={weapon.name+", "+summary+(weapon.uninspected?", uninspected":"")+(moving?", use arrow keys to move":"")} onFocus={()=>{if(inspecting)return;if(moving)setSelectedFamily(weapon.catalogName);else setHovered(weapon.name);}} onBlur={()=>setHovered(old=>old===weapon.name?null:old)}
           onPointerEnter={()=>{if(!moving&&!inspecting)setHovered(weapon.name);}} onPointerLeave={()=>setHovered(old=>old===weapon.name?null:old)}
           onPointerDown={event=>pointerDown(event,weapon)} onPointerMove={pointerMove} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}
           onClick={event=>{if(inspecting)return;if(!moving){selectedButton.current=event.currentTarget;setHovered(null);onSelect(weapon);}else setSelectedFamily(weapon.catalogName);}} onKeyDown={event=>{
@@ -217,7 +217,7 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
       </div>}
       {inspecting&&<section className="vault-projection-detail" aria-label={selectedName+" details"}>
         <button ref={backButton} type="button" className="vault-projection-detail-back" onClick={closeDetail}>‹ All weapons</button>
-        <div className="vault-projection-detail-content">{detail}</div>
+        {detailAction}<div className="vault-projection-detail-content">{detail}</div>
       </section>}
       {moving&&<div className="vault-projection-grid" aria-hidden="true"/>}
     </div>

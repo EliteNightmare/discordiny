@@ -1,7 +1,6 @@
 import type {Hono,MiddlewareHandler} from "hono";
 import {SIMULATOR_SOURCES,simulatorSvgCandidates,buildSimulatorWeapons,simulatorDisplayWeapons,type VaultSimulatorSnapshot} from "../shared/vault-simulator.ts";
 import {removeSimulatorBackdrop} from "./game/vault-simulator-art.ts";
-import {readVaultRecentHistory,recentVaultWeapons} from "./game/vault-recent.ts";
 
 const PREFIX="/api/game/vault/simulator";
 type CatalogRow={name:string;source:string|null;rarity:string|null;activity_type:string|null};
@@ -25,13 +24,12 @@ export function registerVaultSimulatorRoutes(app:Hono<{Bindings:Env}>,getPlayer:
   app.use(PREFIX+"/*",gate);
   app.get(PREFIX+"/preview",async c=>{
     const uid=getPlayer(c.req.raw)!;
-    const [catalog,owned,history,favorites]=await Promise.all([
+    const [catalog,owned,favorites]=await Promise.all([
       simulatorCatalog(c.env.DB),
       c.env.DB.prepare("SELECT weapon_name,masterwork FROM player_weapons WHERE user_id=?").bind(uid).all<{weapon_name:string;masterwork:number}>(),
-      readVaultRecentHistory(c.env.DB,uid).catch(()=>[]),
       c.env.DB.prepare("SELECT weapon_name FROM vault_weapon_favorites WHERE user_id=? ORDER BY created_at ASC").bind(uid).all<{weapon_name:string}>().then(rows=>rows.results.map(row=>row.weapon_name)).catch(()=>[]),
     ]);
-    const snapshot:VaultSimulatorSnapshot={authenticated:true,canEditLayout:isOwner(c.req.raw)===true,weapons:buildSimulatorWeapons(catalog,owned.results),recent:recentVaultWeapons(history,catalog,owned.results),favorites};
+    const snapshot:VaultSimulatorSnapshot={authenticated:true,playerId:uid,canEditLayout:isOwner(c.req.raw)===true,weapons:buildSimulatorWeapons(catalog,owned.results),favorites};
     return c.json(snapshot);
   });
   app.get(PREFIX+"/weapon",async c=>{
