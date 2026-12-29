@@ -51,7 +51,9 @@ export function simulatorSvgCandidates(name:string,source="cosmodrome",catalogVe
   return [...new Set(folders)].map(f=>"weapons/"+f+"/"+(artName??name)+".svg");
 }
 export function simulatorSvgKey(name:string,source="cosmodrome"):string|null{return simulatorSvgCandidates(name,source)[0]??null;}
-export function simulatorSvgUrl(source:string,name:string){return "/api/game/vault/simulator/weapon?source="+encodeURIComponent(source)+"&name="+encodeURIComponent(name);}
+// Bump whenever the backdrop-cleaning or art representation changes.
+export const SIMULATOR_ART_VERSION=2;
+export function simulatorSvgUrl(source:string,name:string){return "/api/game/vault/simulator/weapon?source="+encodeURIComponent(source)+"&name="+encodeURIComponent(name)+"&v="+SIMULATOR_ART_VERSION;}
 
 type CatalogRow={name:string;source:string|null;rarity:string|null;activity_type:string|null};
 export function buildSimulatorWeapons(catalog:readonly CatalogRow[],owned:readonly {weapon_name:string;masterwork:number}[]):SimulatorWeapon[]{
@@ -194,6 +196,21 @@ export function simulatorCombinedWeaponGeometry(placement:SimulatorPlacement,can
     y:(pane.y+shape.center.y/100*pane.height)/canvas.height*100,
   },halfWidth:shape.bounds.width/canvas.width*50,halfHeight:shape.bounds.height/canvas.height*50,
     width:slots.width*pane.width/canvas.width*100,height:slots.height*pane.height/canvas.height*100};
+}
+/** A focus transition keeps the normal slot's layout box intact. Only its
+ * transform changes. Calculate the uniform scale from the fitted artwork
+ * (rather than the empty space around an unusually wide/tall SVG). */
+export function simulatorFocusTransform(shape:{width:number;height:number;center:SimulatorPoint},canvas:{width:number;height:number},compact:boolean,aspect?:number){
+  const width=Math.max(1,shape.width*canvas.width/100-10),height=Math.max(1,shape.height*canvas.height/100-10);
+  const ratio=typeof aspect==="number"&&Number.isFinite(aspect)&&aspect>0?aspect:width/height;
+  const fittedWidth=Math.min(width,height*ratio),fittedHeight=fittedWidth/ratio;
+  const focusWidth=canvas.width*(compact ? .91 : .53),focusHeight=canvas.height*(compact ? .38 : .78);
+  const padding=compact?16:Math.min(36,Math.max(14,canvas.width*.024));
+  return {
+    x:((compact?50:28)-shape.center.x)/Math.max(1e-6,shape.width)*100,
+    y:((compact?25:50)-shape.center.y)/Math.max(1e-6,shape.height)*100,
+    scale:Math.max(.01,Math.min(Math.max(1,focusWidth-padding*2)/fittedWidth,Math.max(1,focusHeight-padding*2)/fittedHeight)),
+  };
 }
 /** Simulator-only state changes, scoped to the selected source and variant. */
 export function applySimulatorAction(weapons:SimulatorWeapon[],name:string,action:"unlock"|number,source?:string):SimulatorWeapon[]{

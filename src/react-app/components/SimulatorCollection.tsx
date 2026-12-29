@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useRef,useState} from "react";
+import {useLayoutEffect,useMemo,useRef,useState} from "react";
 import VaultProjection from "./VaultProjection";
 import {findWeaponIcon} from "../lib/weaponIcons";
 import {showActivityLoot} from "./ActivityLootOverlay";
@@ -8,7 +8,7 @@ import {getPinnacleBanner,getPinnacleImage} from "../lib/pinnacleBanners";
 import {getDestinationBanner} from "../lib/destinationBanners";
 import {simulatorDisplayWeapons,simulatorVariantSuffix,simulatorInspectionKey,SIMULATOR_MAX_MASTERWORK,type SimulatorWeapon,type SimulatorFavorite} from "../../shared/vault-simulator";
 
-export default function SimulatorCollection({weapons,source,title,focusWeapon,favorites,onToggleFavorite,onAction,canEditLayout,uninspected,onInspect}:{weapons:SimulatorWeapon[];canEditLayout:boolean;source:string;title:string;focusWeapon?:string;uninspected:ReadonlySet<string>;onInspect:(name:string,source:string)=>void;favorites:SimulatorFavorite[];onToggleFavorite:(name:string,source:string)=>void;onAction:(name:string,action:"unlock"|number,source:string)=>void}){
+export default function SimulatorCollection({weapons,source,title,focusWeapon,focusRevision,favorites,onToggleFavorite,onAction,canEditLayout,uninspected,onInspect}:{weapons:SimulatorWeapon[];canEditLayout:boolean;source:string;title:string;focusWeapon?:string;focusRevision:number;uninspected:ReadonlySet<string>;onInspect:(name:string,source:string)=>void;favorites:SimulatorFavorite[];onToggleFavorite:(name:string,source:string)=>void;onAction:(name:string,action:"unlock"|number,source:string)=>void}){
   const [selectedName,setSelectedName]=useState<string|null>(focusWeapon??null);
   const [requestedRanks,setRequestedRanks]=useState(1);
   const visible=useMemo(()=>simulatorDisplayWeapons(weapons).map(weapon=>({...weapon,uninspected:uninspected.has(simulatorInspectionKey(weapon.source,weapon.name)),image:findWeaponIcon(weapon.source,weapon.name)??findWeaponIcon(weapon.source,weapon.catalogName)??null})),[weapons,uninspected]);
@@ -19,12 +19,15 @@ export default function SimulatorCollection({weapons,source,title,focusWeapon,fa
   const remaining=selected?Math.max(0,SIMULATOR_MAX_MASTERWORK-selected.masterwork):0;
   const ranks=Math.min(Math.max(1,requestedRanks),remaining);
   const select=(name:string)=>{onInspect(name,source);setSelectedName(name);setRequestedRanks(1);};
-  const initialInspection=useRef(false);
-  useEffect(()=>{
-    if(initialInspection.current)return;
-    initialInspection.current=true;
+  // A favorite in the current pool is an inspect request, not a remount of
+  // the entire projection. Repeated clicks can reopen the same favorite.
+  const lastFocusRevision=useRef<number|null>(null);
+  useLayoutEffect(()=>{
+    if(lastFocusRevision.current===focusRevision)return;
+    lastFocusRevision.current=focusRevision;
     if(focusWeapon)onInspect(focusWeapon,source);
-  },[focusWeapon,source,onInspect]);
+    setSelectedName(focusWeapon??null);setRequestedRanks(1);
+  },[focusWeapon,focusRevision,source,onInspect]);
   function upgrade(amount:number){
     if(!selected?.owned)return;
     onAction(selected.name,amount,source);

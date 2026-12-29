@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {Hono} from "hono";
 import {readFileSync} from "node:fs";
-import {COSMODROME_SIMULATOR_NAMES,COSMODROME_SVG_NAMES,simulatorSvgKey,defaultSimulatorLayout,readSimulatorLayout,clampSimulatorPoint,readSharedSimulatorLayouts,normalizeSimulatorRotation,normalizeSimulatorSize,simulatorWeaponGeometry,simulatorCombinedWeaponGeometry,simulatorVariantPane,toggleSimulatorFavorite,simulatorInspectionKey,readSimulatorInspections,simulatorUninspectedWeapons,simulatorUninspectedSourceCounts,simulatorCountUninspectedSources,applySimulatorAction,SIMULATOR_MAX_MASTERWORK,simulatorSvgCandidates,simulatorLayoutKey,simulatorSlotSize,buildSimulatorWeapons,buildSimulatorOverview,simulatorDisplayWeapons,SIMULATOR_SOURCES} from "../src/shared/vault-simulator.ts";
+import {COSMODROME_SIMULATOR_NAMES,COSMODROME_SVG_NAMES,simulatorSvgKey,defaultSimulatorLayout,readSimulatorLayout,clampSimulatorPoint,readSharedSimulatorLayouts,normalizeSimulatorRotation,normalizeSimulatorSize,simulatorWeaponGeometry,simulatorCombinedWeaponGeometry,simulatorFocusTransform,simulatorVariantPane,toggleSimulatorFavorite,simulatorInspectionKey,readSimulatorInspections,simulatorUninspectedWeapons,simulatorUninspectedSourceCounts,simulatorCountUninspectedSources,applySimulatorAction,SIMULATOR_MAX_MASTERWORK,simulatorSvgCandidates,simulatorLayoutKey,simulatorSlotSize,buildSimulatorWeapons,buildSimulatorOverview,simulatorDisplayWeapons,SIMULATOR_SOURCES} from "../src/shared/vault-simulator.ts";
 import {removeSimulatorBackdrop,COSMODROME_BACKGROUND_PATH_HASHES} from "../src/worker/game/vault-simulator-art.ts";
 import {hitShapeFromAlpha,iconHitShape,weaponOutlineCut,sampleWeaponHitShape} from "../src/react-app/lib/weapon-hit-shape.ts";
+import {createSimulatorArtCache} from "../src/react-app/lib/simulator-art-cache.ts";
 import {registerVaultSimulatorRoutes} from "../src/worker/vault-simulator.routes.ts";
 
 const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
@@ -100,7 +101,7 @@ test("simulator isolates the free in-banner detail view from the real gameplay V
  assert.match(css,/\.vault-projection-stage\.collection-complete\{border-color:#f4ce73/);
  assert.match(css,/\.vault-projection-weapon\.locked img\{[^}]*brightness\(\.26\)/);
  assert.match(css,/filter:url\("#vault-projection-gold"\)/);
- assert.match(css,/\.vault-projection-stage\.inspecting \.vault-projection-weapon\.inspected\{left:28%/);
+ assert.match(css,/\.vault-projection-stage\.inspecting \.vault-projection-weapon\.inspected\{transform:translate\(-50%,-50%\) translate\(var\(--weapon-focus-x\),var\(--weapon-focus-y\)\)/);
  assert.match(css,/\.vault-projection-stage\.inspecting \.vault-projection-weapon:not\(\.inspected\)\{opacity:0/);
  assert.match(css,/\.vault-projection-tooltip.left/);assert.match(css,/@keyframes projectionTipIn/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
@@ -339,7 +340,7 @@ test("alpha-derived hit regions preserve irregular edges, transparent holes and 
 test("projection uses native silhouette hit-testing rather than rectangular buttons",()=>{
  const projection=read("src/react-app/components/VaultProjection.tsx"),css=read("src/react-app/components/VaultProjection.css");
  assert.match(projection,/sampleWeaponHitShape\(image\)/);
- assert.match(projection,/hit\?\.path&&!inspecting&&<WeaponHitOverlay/);
+ assert.match(projection,/hit\?\.path&&<WeaponHitOverlay/);
  assert.match(projection,/preserveAspectRatio="xMidYMid meet"[^>]*><path d=\{hit.path\} fill="transparent" pointerEvents="fill"/);
  assert.match(css,/\.vault-projection-weapon\{[^}]*pointer-events:none/);
  assert.match(css,/\.vault-projection-hit\{[^}]*pointer-events:none;transform:scaleX\(var\(--weapon-mirror\)\)/);
@@ -395,7 +396,7 @@ test("combined Normal and Adept regions fit rotated and resized weapons and mirr
 });
 test("both variants appear in one projection; inspect and admin layout editing stay shared",()=>{
  const source=read("src/react-app/components/VaultProjection.tsx"),collection=read("src/react-app/components/SimulatorCollection.tsx"),css=read("src/react-app/components/VaultProjection.css");
- assert.match(source,/const visible=\[\.\.\.normalWeapons,\.\.\.adeptWeapons\]/);
+ assert.match(source,/const visible=useMemo\(\(\)=>\[\.\.\.normalWeapons,\.\.\.adeptWeapons\]/);
  assert.doesNotMatch(source,/switchTier|role="group" aria-label="Weapon variant"/);
  assert.doesNotMatch(collection,/onTierChange/);
  assert.match(source,/variant-zone "\+variant/);
@@ -650,4 +651,101 @@ test("simulator centers exit and seen actions, keeps favourites right, and overl
  assert.match(css,/\.vault-projection-stage>\.vault-projection-move\{position:absolute;top:3px;right:4px/);
  assert.match(projection,/const sideBySide=!compact/);
  assert.doesNotMatch(projection,/Preview only|vault-projection-footer/);
+});
+
+test("cleaned artwork is shared only inside the edge cache; every network request still checks Beta access",async()=>{
+ const original=globalThis.caches,entries=new Map();
+ let matches=0,writes=0;
+ globalThis.caches={default:{
+   async match(key){matches++;return entries.get(key.url)?.clone();},
+   async put(key,value){writes++;entries.set(key.url,value.clone());},
+ }};
+ const {sql,objects,request}=fixture();
+ try{
+   const url="weapon?source=sieve&name=Agape";
+   const first=await request(url,7);
+   assert.equal(first.status,200);
+   assert.match(first.headers.get("cache-control"),/^private, max-age=\d+$/);
+   assert.equal(first.headers.get("vary"),"Cookie");
+   assert.match(first.headers.get("content-security-policy"),/sandbox/);
+   const body=await first.text();assert.doesNotMatch(body,/<rect/);
+   const second=await request(url,1);assert.equal(await second.text(),body);
+   assert.equal(second.headers.get("cache-control"),first.headers.get("cache-control"));
+   assert.equal(objects.length,1);assert.equal(matches,2);assert.equal(writes,1);
+   assert.ok([...entries.keys()].every(key=>key.includes("/__discordiny_cache/simulator_art_v")));
+   assert.equal((await request(url,0)).status,403);
+   assert.equal((await request(url,7,"production")).status,404);
+   assert.equal(matches,2,"do not consult the shared cache before the gate");
+   const preview=await request("preview");assert.match(preview.headers.get("cache-control"),/no-store/);
+   assert.equal(writes,1);
+ }finally{sql.close();if(original===undefined)delete globalThis.caches;else globalThis.caches=original;}
+});
+
+test("art cache deduplicates loads, cancels abandoned queued weapons, and retains active pictures under pressure",async()=>{
+ const started=[],released=[],resolve=new Map();
+ const create=src=>({src,shape:null,bytes:12,objectUrl:true});
+ const cache=createSimulatorArtCache(src=>{started.push(src);return new Promise(done=>resolve.set(src,()=>done(create(src))));},art=>released.push(art.src),{maxEntries:2,maxBytes:24,concurrency:1});
+ const a=cache.acquire("a"),again=cache.acquire("a"),b=cache.acquire("b"),c=cache.acquire("c");
+ await new Promise(setImmediate);
+ assert.deepEqual(started,["a"]);
+ b.release();assert.equal(await b.ready,null);
+ resolve.get("a")();const art=await a.ready;assert.equal(await again.ready,art);
+ await new Promise(setImmediate);
+ assert.deepEqual(started,["a","c"]);
+ resolve.get("c")();await c.ready;
+ assert.equal(cache.peek("a"),art);
+ a.release();again.release();
+ const back=cache.acquire("a");assert.equal(back.initial,art);assert.equal(await back.ready,art);
+ assert.equal(started.filter(name=>name==="a").length,1);
+ const d=cache.acquire("d");await new Promise(setImmediate);resolve.get("d")();await d.ready;
+ assert.deepEqual(released,[],"never revoke an artwork that is still in use");
+ back.release();assert.deepEqual(released,["a"]);
+ c.release();d.release();
+});
+
+test("focus zoom translates the existing slot to precise desktop/mobile targets and uniformly fits the painted artwork",()=>{
+ for(const compact of [false,true]){
+   const canvas=compact?{width:390,height:520}:{width:1000,height:550};
+   for(const count of [1,6,14]){
+     for(const tier of ["normal","adept"]){
+       const placement={x:22,y:66,rotation:73,mirrored:true,size:180};
+       const shape=simulatorCombinedWeaponGeometry(placement,canvas,compact,!compact,tier,count);
+       for(const aspect of [.4,1,3.8,8]){
+         const focus=simulatorFocusTransform(shape,canvas,compact,aspect);
+         const targetX=shape.center.x+focus.x*shape.width/100;
+         const targetY=shape.center.y+focus.y*shape.height/100;
+         assert.ok(Math.abs(targetX-(compact?50:28))<1e-8);
+         assert.ok(Math.abs(targetY-(compact?25:50))<1e-8);
+         const baseWidth=Math.max(1,shape.width*canvas.width/100-10);
+         const baseHeight=Math.max(1,shape.height*canvas.height/100-10);
+         const fitted=Math.min(baseWidth,baseHeight*aspect);
+         assert.ok(focus.scale>0&&Number.isFinite(focus.scale));
+         assert.ok(fitted*focus.scale<=canvas.width*(compact?.91:.53)+1e-8);
+         assert.ok(fitted/aspect*focus.scale<=canvas.height*(compact?.38:.78)+1e-8);
+       }
+     }
+   }
+ }
+ const css=read("src/react-app/components/VaultProjection.css"),projection=read("src/react-app/components/VaultProjection.tsx"),art=read("src/react-app/lib/simulator-art-cache.ts");
+ const transitions=css.match(/\.vault-projection-stage:not\(\.editing\) \.vault-projection-weapon\{\s*transition:([^;]+)/)?.[1];
+ assert.ok(transitions);assert.doesNotMatch(transitions,/\b(left|top|width|height|padding)\b/);
+ assert.match(projection,/const geometryByFamily=useMemo/);
+ assert.match(projection,/hit\?\.path&&<WeaponHitOverlay/);
+ assert.match(projection,/simulatorArtCache\.acquire/);
+ assert.match(art,/indexedDB\.open\("discordiny-simulator-art-v1"/);
+ assert.match(art,/canvas\.toBlob\(resolve,"image\/png"\)/);
+ assert.match(art,/URL\.revokeObjectURL/);
+});
+
+test("same-pool favorites reuse the mounted projection and only admins can export their layout presets",()=>{
+ const vault=read("src/react-app/pages/Vault.tsx"),collection=read("src/react-app/components/SimulatorCollection.tsx"),projection=read("src/react-app/components/VaultProjection.tsx");
+ assert.match(vault,/key=\{simulator\?selectedSource:/);
+ assert.match(vault,/focusRevision=\{animationKey\}/);
+ assert.match(collection,/if\(lastFocusRevision.current===focusRevision\)return/);
+ assert.match(collection,/setSelectedName\(focusWeapon\?\?null\)/);
+ assert.match(projection,/function exportLayouts\(\)\{\s*if\(!moving\)return/);
+ assert.match(projection,/for\(const pool of SIMULATOR_SOURCES\)/);
+ assert.match(projection,/saved\[source\]=latestLayouts.current/);
+ assert.match(projection,/link.download="discordiny-vault-layouts.json"/);
+ assert.match(projection,/\{moving&&<div className="vault-projection-transform"[\s\S]*?onClick=\{exportLayouts\}/);
 });

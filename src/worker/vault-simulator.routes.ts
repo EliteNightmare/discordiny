@@ -1,10 +1,23 @@
 import type {Hono,MiddlewareHandler} from "hono";
-import {SIMULATOR_SOURCES,simulatorSvgCandidates,buildSimulatorWeapons,simulatorDisplayWeapons,type VaultSimulatorSnapshot} from "../shared/vault-simulator.ts";
+import {SIMULATOR_ART_VERSION,SIMULATOR_SOURCES,simulatorSvgCandidates,buildSimulatorWeapons,simulatorDisplayWeapons,type VaultSimulatorSnapshot} from "../shared/vault-simulator.ts";
 import {removeSimulatorBackdrop} from "./game/vault-simulator-art.ts";
 
 const PREFIX="/api/game/vault/simulator";
 type CatalogRow={name:string;source:string|null;rarity:string|null;activity_type:string|null};
 const sources=new Set(SIMULATOR_SOURCES);
+const ART_TTL=3600;
+const artHeaders={
+  "Content-Type":"image/svg+xml",
+  "X-Content-Type-Options":"nosniff",
+  "Content-Security-Policy":"sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:",
+  "Cross-Origin-Resource-Policy":"same-origin",
+};
+function privateArt(response:Response){
+  const headers=new Headers(artHeaders);
+  headers.set("Cache-Control",`private, max-age=${ART_TTL}`);
+  headers.set("Vary","Cookie");
+  return new Response(response.body,{headers});
+}
 // Cache only shared catalogue metadata; never cache the player's collection.
 const cache=new WeakMap<D1Database,{expires:number;data:Promise<CatalogRow[]>}>();
 function simulatorCatalog(db:D1Database){
@@ -44,6 +57,14 @@ export function registerVaultSimulatorRoutes(app:Hono<{Bindings:Env}>,getPlayer:
       const known=simulatorDisplayWeapons(buildSimulatorWeapons(catalog,[])).find(w=>w.source===source&&w.name.toLowerCase()===name.toLowerCase());
       if(known)keys=simulatorSvgCandidates(known.name,source,true);
     }
+    if(!keys.length)return c.json({error:"SVG not found"},404);
+    // Canonical, internal cache key; only shared artwork is cached, never
+    // ownership or invitation data. Authentication runs before every edge lookup.
+    const cacheKey=new Request(new URL("/__discordiny_cache/simulator_art_v"+SIMULATOR_ART_VERSION+"/"+encodeURIComponent(keys[0]),c.req.url));
+    try{
+      const cached=await caches.default.match(cacheKey);
+      if(cached){c.header("Cache-Control",`private, max-age=${ART_TTL}`);return privateArt(cached);}
+    }catch{/* Local development or cache failure still reads R2. */}
     for(const key of keys){
       const object=await c.env.ASSETS_BUCKET.get(key);
       if(!object)continue;
@@ -51,13 +72,13 @@ export function registerVaultSimulatorRoutes(app:Hono<{Bindings:Env}>,getPlayer:
       // as active page documents.
       const svg=await object.text();
       const artwork=await removeSimulatorBackdrop(name,svg);
-      return new Response(artwork,{headers:{
-        "Content-Type":"image/svg+xml",
-        "Cache-Control":"private, no-store",
-        "X-Content-Type-Options":"nosniff",
-        "Content-Security-Policy":"sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:",
-        "Cross-Origin-Resource-Policy":"same-origin",
-      }});
+      const cleaned=new Response(artwork,{headers:{...artHeaders,"Cache-Control":`public, max-age=${ART_TTL}`}});
+      try{
+        const write=caches.default.put(cacheKey,cleaned.clone()).catch(()=>{});
+        try{c.executionCtx.waitUntil(write);}catch{void write;}
+      }catch{/* Cache API is optional. */}
+      c.header("Cache-Control",`private, max-age=${ART_TTL}`);
+      return privateArt(cleaned);
     }
     return c.json({error:"SVG not found"},404);
   });
