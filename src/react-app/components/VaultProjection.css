@@ -201,7 +201,7 @@
 .vault-projection-horizontal-shine,
 .vault-simulator-screen .has-uninspected::after,
 .vault-projection-stage:not(.inspecting) .vault-projection-weapon.uninspected .vault-projection-placeholder::after{
-  animation:simulator-navigation-scan 7s ease-in-out infinite;
+  animation:simulator-navigation-scan 5s ease-in-out infinite;
 }
 .vault-simulator-screen .has-uninspected::after,
 .vault-projection-stage:not(.inspecting) .vault-projection-weapon.uninspected .vault-projection-placeholder::after{
@@ -245,10 +245,84 @@
 .vault-projection-stage:not(.compact).inspecting .vault-projection-detail{padding-top:68px}
 .vault-projection-stage:not(.compact).inspecting .vault-projection-detail-content{max-height:100%}
 
-/* Keep the bulk-seen control directly beside Favourites, with no overflow on phones. */
-.vault-simulator-favorites{display:flex;align-items:center;justify-content:flex-end;gap:12px;margin-left:auto;min-width:0;max-width:100%;flex-wrap:wrap}
-.vault-simulator-screen .vault-simulator-favorites .collections-favorite-slots{margin-left:0}
+/* Three-zone simulator header: collection progress, centered actions, favorites. */
+.vault-simulator-screen .collections-topline{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;padding:0 0 10px}
+.vault-simulator-header-actions{display:flex;flex-direction:column;align-items:center;justify-self:center;gap:5px}
+.vault-simulator-header-actions .vault-simulator-exit{margin:0;text-align:center;padding:6px 12px}
+.vault-simulator-favorites{display:flex;align-items:center;justify-content:flex-end;justify-self:end;min-width:0;max-width:100%}
+.vault-simulator-screen .vault-simulator-favorites .collections-favorite-slots{margin-left:0;flex-wrap:nowrap}
 .vault-simulator-mark-seen{flex:none;padding:8px 11px;font:inherit;font-size:11px;font-weight:750;color:#c3e8e2;background:#14252e;border:1px solid #91afc278;border-radius:4px;cursor:pointer;white-space:nowrap}
 .vault-simulator-mark-seen:not(:disabled):hover,.vault-simulator-mark-seen:focus-visible{color:#fff;border-color:#c3e8e2;background:#27434b}
 .vault-simulator-mark-seen:disabled{opacity:.42;cursor:default}
-@media(max-width:800px){.vault-simulator-favorites{width:100%;margin-left:0;justify-content:flex-start;gap:8px}.vault-simulator-screen .vault-simulator-favorites .collections-favorite-slots{width:auto;flex:1 1 270px;min-width:0}}
+@media(max-width:800px){
+  .vault-simulator-screen .collections-topline{grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
+  .vault-simulator-header-actions{justify-self:end}
+  .vault-simulator-favorites{grid-column:1/-1;width:100%;justify-content:center;justify-self:stretch}
+  .vault-simulator-screen .vault-simulator-favorites .collections-favorite-slots{width:auto;max-width:100%;min-width:0;justify-content:center;gap:12px}
+}
+
+
+/* A compact two-level category navigation, alongside the pool list and banner. */
+.vault-simulator-screen .simulator-category-item{position:relative;min-width:0}
+.vault-simulator-screen .simulator-category-item .collections-category{
+  display:flex!important;flex-direction:row;align-items:center;justify-content:flex-start;gap:5px;max-width:none;min-width:0!important;
+  padding:7px 6px!important;min-height:40px!important;text-align:left;
+}
+.vault-simulator-screen .simulator-category-item .collections-category.has-uninspected{padding:7px 6px!important}
+.simulator-category-name{display:flex;flex:1;flex-direction:column;gap:3px;min-width:0}
+.simulator-category-name strong,.simulator-category-name small{overflow-wrap:anywhere;white-space:normal}
+.simulator-category-caret{flex:none;color:#b9c9d4;font-size:12px;line-height:1}
+.vault-simulator-screen .simulator-category-item .simulator-uninspected-marker{position:static;flex:0 0 auto;min-width:17px;height:17px;padding:0 3px;font-size:10px}
+.simulator-category-dropdown{display:grid;gap:3px;padding:3px 0 5px 8px;min-width:0}
+.vault-simulator-screen .simulator-category-group{position:relative;display:flex;align-items:center;gap:4px;justify-content:space-between;min-width:0;width:100%;padding:6px!important;border:1px solid #718c9c30;border-left:2px solid #718c9c70;background:#15202c80;border-radius:3px;color:#c5d3df;font:inherit;font-size:11px;font-weight:650;cursor:pointer;text-align:left}
+.vault-simulator-screen .simulator-category-group.has-uninspected{padding:6px!important}
+.simulator-category-group>span:first-child{min-width:0;overflow-wrap:anywhere;white-space:normal}
+.vault-simulator-screen .simulator-category-group:hover,.vault-simulator-screen .simulator-category-group:focus-visible{background:#324959;border-color:#759aaf}
+.vault-simulator-screen .simulator-category-group.selected{color:#f4e3b2;border-left-color:#d8bd82;background:#d4b97716}
+.vault-simulator-screen .vault-projection-controls{padding:0 0 7px}
+.vault-simulator-screen .vault-projection-title{display:flex;flex:1;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;min-width:0}
+.vault-simulator-screen .vault-projection-title h2{margin:0;font-size:clamp(17px,2vw,25px);line-height:1.15;font-weight:760;color:#f0f3f5;overflow-wrap:anywhere}
+.vault-simulator-screen .vault-projection-title p{font-size:11px;white-space:normal}
+.vault-projection-stage>.vault-projection-move{position:absolute;top:3px;right:4px;z-index:7;display:block;padding:6px 9px;min-height:29px;font-size:11px;font-weight:750;color:#e3edf3;background:#152430f2;border-color:#7893a8;white-space:nowrap;pointer-events:auto}
+.vault-projection-stage>.vault-projection-move[aria-pressed=true]{border-color:#f0d48d;color:#ffe4a0;background:#483a23}
+.vault-projection-stage.layout-editable.side-by-side .vault-projection-variant-zone.adept .vault-projection-variant-heading,
+.vault-projection-stage.layout-editable.stacked .vault-projection-variant-zone.normal .vault-projection-variant-heading{padding-right:120px}
+@media(min-width:1000px){
+  .vault-simulator-screen .vault-page{padding-top:80px;padding-bottom:10px}
+  .vault-simulator-screen .collections-page{padding:12px;min-height:0}
+  .vault-simulator-screen .collections-layout{display:grid;grid-template-columns:clamp(115px,11vw,154px) minmax(0,1fr);gap:10px;margin-top:8px;align-items:start}
+  .vault-simulator-screen .collections-main-nav{display:flex;flex-direction:column;gap:4px;padding-right:6px;margin:0;min-width:0}
+  .vault-simulator-screen .collections-main-nav>.collections-label{margin-bottom:3px}
+  .vault-simulator-screen .collections-workspace{display:grid;grid-template-columns:clamp(134px,12vw,166px) minmax(0,1fr);gap:10px;margin:0;align-items:start}
+  .vault-simulator-screen .collections-subnav{display:flex!important;flex-direction:column;flex-wrap:nowrap!important;align-items:stretch;gap:3px!important;padding:0 5px 0 0;border-bottom:0;border-right:1px solid #ffffff12}
+  .vault-simulator-screen .collections-subnav>.collections-label{display:block;flex-basis:auto;margin-bottom:4px;overflow-wrap:anywhere}
+  .vault-simulator-screen .collections-subnav .collections-subcategory{
+    display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;align-items:center;gap:2px 3px;min-height:31px;max-width:100%;width:100%;padding:4px 5px!important;
+  }
+  .vault-simulator-screen .collections-subnav .collections-subcategory.has-uninspected{padding:4px 5px!important}
+  .vault-simulator-screen .collections-subcategory .collections-full-name{overflow-wrap:anywhere;min-width:0;grid-column:1;line-height:1.15}
+  .vault-simulator-screen .collections-subcategory small{grid-column:1/-1;line-height:1.1;font-size:9px}
+  .vault-simulator-screen .collections-subcategory .simulator-uninspected-marker{position:static;grid-column:2;grid-row:1;min-width:17px;height:17px;padding:0 3px;font-size:10px}
+  .vault-simulator-screen .collections-grid-panel{padding:0}
+  /* Use the viewport rather than the old tall stacked aspect ratio on desktop.
+     No inner scroll container; short windows can still scroll the document. */
+  .vault-simulator-screen .vault-projection-stage.combined:not(.compact){aspect-ratio:auto;height:clamp(350px,calc(100dvh - 234px),820px);min-height:0;max-height:none}
+}
+@media(max-width:999px){
+  .vault-simulator-screen .collections-layout{display:block;margin-top:10px}
+  .vault-simulator-screen .collections-main-nav{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;align-items:start;gap:5px!important;padding:0 0 8px!important;margin-bottom:8px;border-right:0}
+  .vault-simulator-screen .collections-main-nav>.collections-label{display:none!important}
+  .vault-simulator-screen .simulator-category-item .collections-category{justify-content:center;text-align:center}
+  .vault-simulator-screen .collections-workspace{margin-top:0;gap:8px}
+  .vault-simulator-screen .collections-subnav{padding-bottom:8px}
+  .vault-simulator-screen .collections-subnav>.collections-label{display:block;flex-basis:100%;margin:0 0 2px}
+  .vault-simulator-screen .collections-grid-panel{padding:0}
+  .vault-simulator-screen .vault-projection-title h2{font-size:17px}
+  .vault-simulator-screen .vault-projection-title p{font-size:10px}
+}
+@media(max-width:380px){
+  .vault-simulator-screen .simulator-category-item .collections-category{gap:3px;padding:6px 3px!important}
+  .vault-simulator-screen .simulator-category-item .collections-category.has-uninspected{padding:6px 3px!important}
+  .vault-simulator-screen .simulator-category-group{font-size:10px;padding:5px!important}
+  .simulator-category-dropdown{padding-left:3px}
+}

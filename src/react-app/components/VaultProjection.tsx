@@ -52,7 +52,7 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
   const active=inspecting?undefined:visible.find(weapon=>weapon.name===hovered);
   const edited=visible.find(weapon=>weapon.catalogName===selectedFamily)??visible[0];
   const canvas=stageSize.width>0&&stageSize.height>0?stageSize:compact?{width:400,height:1000}:{width:1280,height:720};
-  const sideBySide=canvas.width>=1000;
+  const sideBySide=!compact;
   const placement=(weapon:ProjectedWeapon):SimulatorPlacement=>layout[weapon.catalogName]??{x:50,y:50,rotation:0,mirrored:false,size:SIMULATOR_SIZE_DEFAULT};
   const geometry=(weapon:ProjectedWeapon)=>simulatorCombinedWeaponGeometry(placement(weapon),canvas,compact,sideBySide,weapon.tier,families.length);
   const activeGeometry=active?geometry(active):null;
@@ -196,13 +196,10 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
       </defs>
     </svg>
     <div className="vault-projection-controls">
-      <div className="vault-projection-title"><p>{visible.filter(w=>w.owned).length} / {visible.length} obtained · {visible.filter(w=>w.owned&&w.masterwork>=SIMULATOR_MAX_MASTERWORK).length} masterworked</p></div>
-      <div className="vault-projection-settings">
-        {canEditLayout&&<label className="vault-projection-move"><input type="checkbox" checked={moving} onChange={event=>{if(!canEditLayout)return;cancelDrag();setHovered(null);onClose();setMoving(event.target.checked);if(event.target.checked)setSelectedFamily(old=>visible.some(weapon=>weapon.catalogName===old)?old:visible[0]?.catalogName??null);}}/><span>Move / resize weapons</span></label>}
-        {moving&&<button type="button" className="vault-projection-reset" onClick={reset}>Reset layout</button>}
-      </div>
+      <div className="vault-projection-title"><h2>{title}</h2><p>{visible.filter(w=>w.owned).length} / {visible.length} obtained · {visible.filter(w=>w.owned&&w.masterwork>=SIMULATOR_MAX_MASTERWORK).length} masterworked</p></div>
     </div>
     {moving&&<div className="vault-projection-transform" aria-label="Weapon layout controls">
+      {moving&&<button type="button" className="vault-projection-reset" onClick={reset}>Reset layout</button>}
       <label className="vault-projection-transform-name"><small>SELECTED WEAPON FAMILY</small><select aria-label="Select weapon to edit" value={edited?.catalogName??""} onChange={event=>{cancelDrag();setSelectedFamily(event.target.value);}}>{!edited&&<option value="">Select a weapon</option>}{families.map(name=><option key={name} value={name}>{name}</option>)}</select></label>
       {editedPlacement&&<><div className="vault-projection-rotation"><button type="button" aria-label="Rotate left 15 degrees" onClick={()=>orient({rotation:editedPlacement.rotation-15})}>↶ 15°</button><label><span>Rotation</span><input aria-label="Weapon rotation" type="range" min={0} max={359} step={1} value={editedPlacement.rotation} onChange={event=>orient({rotation:Number(event.target.value)})}/></label><div className="vault-projection-angle"><input aria-label="Rotation angle in degrees" type="number" min={-359} max={359} value={editedPlacement.rotation} onChange={event=>orient({rotation:Number(event.target.value)})}/><span>°</span></div><button type="button" aria-label="Rotate right 15 degrees" onClick={()=>orient({rotation:editedPlacement.rotation+15})}>15° ↷</button></div><button type="button" aria-pressed={editedPlacement.mirrored} onClick={()=>orient({mirrored:!editedPlacement.mirrored})}>↔ Mirror</button><button type="button" disabled={!editedPlacement.rotation&&!editedPlacement.mirrored} onClick={()=>orient({rotation:0,mirrored:false})}>Reset orientation</button><div className="vault-projection-size">
         <button type="button" aria-label="Decrease weapon size by 5%" disabled={editedPlacement.size<=SIMULATOR_SIZE_MIN} onClick={()=>orient({size:editedPlacement.size-5})}>−</button>
@@ -212,7 +209,8 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
         <button type="button" disabled={editedPlacement.size===SIMULATOR_SIZE_DEFAULT} onClick={()=>orient({size:SIMULATOR_SIZE_DEFAULT})}>Reset size</button>
       </div></>}
     </div>}
-    <div ref={stage} tabIndex={-1} className={"vault-projection-stage combined"+(sideBySide?" side-by-side":" stacked")+(moving?" editing":"")+(inspecting?" inspecting":"")+(complete?" collection-complete":"")+(compact?" compact":"")} aria-label={title+" Normal and Adept weapon display"} onKeyDown={event=>{if(inspecting&&event.key==="Escape"){event.preventDefault();closeDetail(true);}}} style={{"--projection-rows":slots.rows,"--variant-header":SIMULATOR_PANE_HEADER+"px",backgroundImage:banner?`linear-gradient(180deg,rgba(8,13,20,.17),rgba(8,13,20,.31) 62%,rgba(8,13,20,.6)),url("${banner}")`:undefined} as CSSProperties}>
+    <div ref={stage} tabIndex={-1} className={"vault-projection-stage combined"+(sideBySide?" side-by-side":" stacked")+(moving?" editing":"")+(inspecting?" inspecting":"")+(complete?" collection-complete":"")+(compact?" compact":"")+(canEditLayout&&!inspecting?" layout-editable":"")} aria-label={title+" Normal and Adept weapon display"} onKeyDown={event=>{if(inspecting&&event.key==="Escape"){event.preventDefault();closeDetail(true);}}} style={{"--projection-rows":slots.rows,"--variant-header":SIMULATOR_PANE_HEADER+"px",backgroundImage:banner?`linear-gradient(180deg,rgba(8,13,20,.17),rgba(8,13,20,.31) 62%,rgba(8,13,20,.6)),url("${banner}")`:undefined} as CSSProperties}>
+      {canEditLayout&&!inspecting&&<button type="button" className="vault-projection-move" aria-pressed={moving} onClick={()=>{if(!canEditLayout)return;cancelDrag();setHovered(null);onClose();setMoving(!moving);if(!moving)setSelectedFamily(old=>visible.some(weapon=>weapon.catalogName===old)?old:visible[0]?.catalogName??null);}}>{moving?"Done editing":"Move / resize"}</button>}
       {!inspecting&&(["normal","adept"] as const).map(variant=>{
         const group=variant==="normal"?normalWeapons:adeptWeapons;
         const obtained=group.filter(w=>w.owned).length;
@@ -254,6 +252,6 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
       </section>}
       {moving&&<div className="vault-projection-grid" aria-hidden="true"/>}
     </div>
-    <footer className="vault-projection-footer"><span>{moving?"Select or drag a weapon to move, resize, rotate or mirror it. Both variants share the saved layout.":"Hover over a weapon to inspect it. Click to unlock or masterwork it."}</span><span>Preview only · free upgrades · no account changes</span></footer>
+
   </section>;
 }

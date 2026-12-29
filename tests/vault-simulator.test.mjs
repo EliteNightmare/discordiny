@@ -286,7 +286,7 @@ test("generic background cleanup is independent of collection, resolution and pa
 test("Vault displays the Carbine simulator shortcut beside the token store and gives sizing its own row",()=>{
  const vault=read("src/react-app/pages/Vault.tsx"),projection=read("src/react-app/components/VaultProjection.tsx");
  assert.match(vault,/<div className="vault-collection-actions"><TokenStore[^>]*\/><a className="vault-simulator-launch" href="\/vault\/simulator"><SimulatorMiniArt source="cosmodrome" name="Seventh Seraph Carbine"/);
- assert.match(projection,/Move \/ resize weapons/);
+ assert.match(projection,/Move \/ resize/);
  assert.match(projection,/<span>Weapon size<\/span><input aria-label="Weapon size percentage"/);
  assert.match(projection,/const edited=visible.find\(weapon=>weapon.catalogName===selectedFamily\)\?\?visible\[0\]/);
  const css=read("src/react-app/components/VaultProjection.css");
@@ -357,7 +357,7 @@ test("layout editing is owner-only while public Beta simulation and preview rema
  assert.match(vault,/canEditLayout=\{simulator.canEditLayout===true\}/);
  assert.match(collection,/<VaultProjection canEditLayout=\{canEditLayout\}/);
  assert.match(projection,/const moving=canEditLayout===true&&editMode/);
- assert.match(projection,/\{canEditLayout&&<label className="vault-projection-move"/);
+ assert.match(projection,/\{canEditLayout&&!inspecting&&<button type="button" className="vault-projection-move"/);
  assert.match(projection,/\{moving&&<div className="vault-projection-transform"/);
  assert.match(projection,/\{moving&&<button type="button" className="vault-projection-reset"/);
  assert.match(projection,/function move\([^\n]*\n\s*if\(!moving\|\|!stage.current\)return/);
@@ -457,12 +457,12 @@ test("inspection indicators reach categories, groups, pools and silhouettes unti
  assert.match(vault,/simulatorCountUninspectedSources\(uninspectedCounts,sources\)/);
  assert.match(vault,/simulatorCountUninspectedSources\(uninspectedCounts,\(category.activities\?\?\[\]\).filter\(activity=>activity.group===group\).map\(activity=>activity.weaponSource\)\)/);
  assert.match(vault,/const newCount=simulatorCountUninspectedSources\(uninspectedCounts,\[activity.weaponSource\]\)/);
- assert.equal((vault.match(/newCount>0&&<UninspectedMarker count=\{newCount\}\/>/g)??[]).length,3);
+ assert.equal((vault.match(/newCount>0&&<UninspectedMarker count=\{newCount\}\/>/g)??[]).length,4);
  assert.match(collection,/onInspect\(name,source\);setSelectedName/);
  assert.match(collection,/if\(focusWeapon\)onInspect\(focusWeapon,source\)/);
  assert.match(vault,/if\(!uninspectedKeys.has\(key\)\)return/);
  assert.match(projection,/weapon.uninspected\?" uninspected":""/);
- assert.match(css,/simulator-navigation-scan 7s ease-in-out infinite/);
+ assert.match(css,/simulator-navigation-scan 5s ease-in-out infinite/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\s*\.vault-projection-horizontal-shine/);
 });
 
@@ -564,7 +564,7 @@ test("all simulator glints share a timeline, and a fresh inspection key resets e
  assert.match(vault,/onAnimationStart=\{simulator\?syncSimulatorGlint:undefined\}/);
  assert.match(vault,/root.getAnimations\(\{subtree:true\}\)/);
  assert.match(vault,/animation.animationName==="simulator-navigation-scan"&&animation.startTime!==0\)animation.startTime=0/);
- assert.match(css,/\.vault-projection-horizontal-shine,\s*\.vault-simulator-screen \.has-uninspected::after,[^{}]*\{\s*animation:simulator-navigation-scan 7s ease-in-out infinite/);
+ assert.match(css,/\.vault-projection-horizontal-shine,\s*\.vault-simulator-screen \.has-uninspected::after,[^{}]*\{\s*animation:simulator-navigation-scan 5s ease-in-out infinite/);
  assert.match(projection,/transform=\{mirrored\?`translate\(\$\{hit.width\} 0\) scale\(-1 1\)`:undefined\}/);
 });
 
@@ -576,9 +576,9 @@ test("mark all as seen clears every acquired unseen identity and leaves future a
  const next=applySimulatorAction(weapons,"Other","unlock","strike");
  assert.deepEqual(simulatorUninspectedWeapons(next,inspected).map(w=>w.name),["Other"]);
  const vault=read("src/react-app/pages/Vault.tsx");
- assert.match(vault,/className="vault-simulator-favorites"><button[^>]*className="vault-simulator-mark-seen"/);
+ assert.match(vault,/className="vault-simulator-header-actions"><a href="\/vault" className="vault-simulator-exit"[^>]*>[^<]*<\/a><button[^>]*className="vault-simulator-mark-seen"/);
  assert.match(vault,/disabled=\{uninspectedKeys.size===0\} onClick=\{\(\)=>setInspected\(old=>new Set\(\[\.\.\.old,\.\.\.uninspectedKeys\]\)\)\}/);
- assert.match(vault,/>Mark all as seen<\/button>\{renderFavoriteSlots\(\)\}/);
+ assert.match(vault,/>Mark all as seen<\/button><\/div><div className="vault-simulator-favorites">\{renderFavoriteSlots\(\)\}/);
 });
 
 test("Vault weapon collections grow with the main document and have no nested vertical scroll overrides",()=>{
@@ -624,4 +624,30 @@ test("weapon hit-shape sampling bounds canvas work and reuses sampled artwork ac
    sampleWeaponHitShape({...image,src:"/test/perf-shape-2.svg"});
    assert.equal(reads,2);
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
+
+test("simulator category dropdowns use mouse hover and touch clicks, and select exact activity groups",()=>{
+ const vault=read("src/react-app/pages/Vault.tsx"),css=read("src/react-app/components/VaultProjection.css");
+ assert.match(vault,/event.pointerType==="mouse"&&itemGroups.length\)setSimulatorHovered\(item.slug\)/);
+ assert.match(vault,/aria-expanded=\{itemGroups.length\?expanded:undefined\}/);
+ assert.match(vault,/setSimulatorExpanded\(old=>old===item.slug\?null:item.slug\)/);
+ assert.match(vault,/expanded&&<div className="simulator-category-dropdown"/);
+ assert.match(vault,/onClick=\{\(\)=>openSimulatorGroup\(item,group\)\}/);
+ assert.match(vault,/function openSimulatorGroup[\s\S]*?next.activities\?\.find\(activity=>activity.group===group\)[\s\S]*?setCategory\(next\);setActiveGroup\(group\);setActivitySlug\(first.slug\)/);
+ assert.match(vault,/\{!simulator&&<header className="collections-heading"/);
+ assert.match(css,/\.vault-simulator-screen \.collections-workspace\{display:grid;grid-template-columns:clamp\(134px,12vw,166px\) minmax\(0,1fr\)/);
+ assert.match(css,/\.vault-simulator-screen \.collections-subnav\{display:flex!important;flex-direction:column/);
+ assert.match(css,/height:clamp\(350px,calc\(100dvh - 234px\),820px\);min-height:0;max-height:none/);
+ assert.match(css,/\.vault-simulator-screen \.simulator-category-item \.simulator-uninspected-marker\{position:static/);
+});
+test("simulator centers exit and seen actions, keeps favourites right, and overlays the owner layout toggle",()=>{
+ const vault=read("src/react-app/pages/Vault.tsx"),projection=read("src/react-app/components/VaultProjection.tsx"),css=read("src/react-app/components/VaultProjection.css");
+ assert.match(vault,/className="vault-simulator-header-actions"><a href="\/vault" className="vault-simulator-exit"/);
+ assert.match(css,/\.vault-simulator-screen \.collections-topline\{display:grid;grid-template-columns:minmax\(0,1fr\) auto minmax\(0,1fr\)/);
+ assert.match(css,/\.vault-simulator-header-actions\{display:flex;flex-direction:column;align-items:center;justify-self:center/);
+ assert.match(css,/\.vault-simulator-favorites\{[^}]*justify-self:end/);
+ assert.match(projection,/ref=\{stage\}[\s\S]*?\{canEditLayout&&!inspecting&&<button type="button" className="vault-projection-move" aria-pressed=\{moving\}/);
+ assert.match(css,/\.vault-projection-stage>\.vault-projection-move\{position:absolute;top:3px;right:4px/);
+ assert.match(projection,/const sideBySide=!compact/);
+ assert.doesNotMatch(projection,/Preview only|vault-projection-footer/);
 });

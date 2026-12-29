@@ -62,7 +62,7 @@ function readSavedInspections(key:string|null){
   try{return readSimulatorInspections(JSON.parse(localStorage.getItem(key)??"[]"));}catch{return new Set<string>();}
 }
 // A single document-timeline origin makes newly mounted pools, late-loaded
-// artwork and existing navigation indicators join the same seven-second sweep.
+// artwork and existing navigation indicators join the same five-second sweep.
 const pendingGlintSync=new WeakSet<HTMLDivElement>();
 function syncSimulatorGlint(event:AnimationEvent<HTMLDivElement>){
   if(event.animationName!=="simulator-navigation-scan")return;
@@ -120,6 +120,8 @@ function Vault({simulator}:{simulator?:VaultSimulatorSnapshot}={}) {
   const [animationKey, setAnimationKey] = useState(0);
   const [tier, setTier] = useState<WeaponTier>("normal");
   const [activeGroup, setActiveGroup] = useState<string | null>(VAULT_CATEGORIES[0].activities?.[0]?.group ?? null);
+  const [simulatorExpanded,setSimulatorExpanded]=useState<string|null>(null);
+  const [simulatorHovered,setSimulatorHovered]=useState<string|null>(null);
   const pendingScrollY = useRef<number | null>(null);
   const recentViewportRef = useRef<HTMLDivElement | null>(null);
   const recentCount=Math.min(15,overview?.recent.length??0);
@@ -233,6 +235,15 @@ function Vault({simulator}:{simulator?:VaultSimulatorSnapshot}={}) {
     setAnimationKey(value => value + 1);
   }
 
+  function openSimulatorGroup(next:VaultCategory,group:string){
+    setSimulatorExpanded(null);
+    const first=next.activities?.find(activity=>activity.group===group);
+    if(!first||category.slug===next.slug&&activeGroup===group)return;
+    pendingScrollY.current=window.scrollY;
+    setCategory(next);setActiveGroup(group);setActivitySlug(first.slug);
+    setFocusWeapon(undefined);setAnimationKey(value=>value+1);
+  }
+
   function selectActivity(slug: string) {
     if (slug === activitySlug) return;
     pendingScrollY.current = window.scrollY;
@@ -244,6 +255,7 @@ function Vault({simulator}:{simulator?:VaultSimulatorSnapshot}={}) {
   function jumpToWeapon(weapon: VaultRecentWeapon | { name: string; source: string }) {
     const location = sourceLocation(weapon.source);
     if (!location) return;
+    setSimulatorExpanded(null);setSimulatorHovered(null);
     setCategory(location.category);
     setActiveGroup(location.category.activities?.find(a => a.slug === location.activity)?.group ?? null);
     setActivitySlug(location.activity);
@@ -367,7 +379,7 @@ function Vault({simulator}:{simulator?:VaultSimulatorSnapshot}={}) {
           <ArsenalLayout left={null}
             right={null}>
             <div className="collections-page">
-              <div className="collections-topline"><div className="collections-title-group"><ArsenalIcon kind="weapon" className="collections-emblem"/><div><span className="vault-eyebrow">{simulator?"ARSENAL / COLLECTIONS · SIMULATOR":"ARSENAL / COLLECTIONS"}</span><h1>WEAPON COLLECTIONS</h1><div className="collections-total-progress"><span><strong>{collectionTotals.owned}/{collectionTotals.possible}</strong> OBTAINED</span><span><strong>{collectionTotals.maxed}/{collectionTotals.possible}</strong> MASTERWORKED</span></div></div></div>{!simulator&&overview?.weaponTokens!==undefined&&<DirectorTooltip focusable content={WEAPON_TOKEN_TOOLTIP} className="vault-token-tooltip"><span className="vault-token-balance"><img src={getUiIcon("currencies/weapon-token.png")} alt=""/><span><strong>{overview.weaponTokens.toLocaleString()}</strong><small>WEAPON TOKENS</small></span></span></DirectorTooltip>}{!simulator&&overview?.weaponTokens!==undefined&&<div className="vault-collection-actions"><TokenStore balance={overview.weaponTokens} onBalance={updateTokenBalance} onExchange={applyTokenExchange}/><a className="vault-simulator-launch" href="/vault/simulator"><SimulatorMiniArt source="cosmodrome" name="Seventh Seraph Carbine"/><span>VAULT SIMULATOR</span><span className="vault-simulator-launch-arrow" aria-hidden="true">›</span></a></div>} {simulator?<div className="vault-simulator-favorites"><button type="button" className="vault-simulator-mark-seen" disabled={uninspectedKeys.size===0} onClick={()=>setInspected(old=>new Set([...old,...uninspectedKeys]))} title="Clear all new weapon indicators">Mark all as seen</button>{renderFavoriteSlots()}</div>:renderFavoriteSlots()}{simulator&&<a href="/vault" className="vault-simulator-exit">Exit preview ›</a>}</div>
+              <div className="collections-topline"><div className="collections-title-group"><ArsenalIcon kind="weapon" className="collections-emblem"/><div><span className="vault-eyebrow">{simulator?"ARSENAL / COLLECTIONS · SIMULATOR":"ARSENAL / COLLECTIONS"}</span><h1>WEAPON COLLECTIONS</h1><div className="collections-total-progress"><span><strong>{collectionTotals.owned}/{collectionTotals.possible}</strong> OBTAINED</span><span><strong>{collectionTotals.maxed}/{collectionTotals.possible}</strong> MASTERWORKED</span></div></div></div>{!simulator&&overview?.weaponTokens!==undefined&&<DirectorTooltip focusable content={WEAPON_TOKEN_TOOLTIP} className="vault-token-tooltip"><span className="vault-token-balance"><img src={getUiIcon("currencies/weapon-token.png")} alt=""/><span><strong>{overview.weaponTokens.toLocaleString()}</strong><small>WEAPON TOKENS</small></span></span></DirectorTooltip>}{!simulator&&overview?.weaponTokens!==undefined&&<div className="vault-collection-actions"><TokenStore balance={overview.weaponTokens} onBalance={updateTokenBalance} onExchange={applyTokenExchange}/><a className="vault-simulator-launch" href="/vault/simulator"><SimulatorMiniArt source="cosmodrome" name="Seventh Seraph Carbine"/><span>VAULT SIMULATOR</span><span className="vault-simulator-launch-arrow" aria-hidden="true">›</span></a></div>} {simulator?<><div className="vault-simulator-header-actions"><a href="/vault" className="vault-simulator-exit">Exit preview ›</a><button type="button" className="vault-simulator-mark-seen" disabled={uninspectedKeys.size===0} onClick={()=>setInspected(old=>new Set([...old,...uninspectedKeys]))} title="Clear all new weapon indicators">Mark all as seen</button></div><div className="vault-simulator-favorites">{renderFavoriteSlots()}</div></>:renderFavoriteSlots()}</div>
               {!simulator&&renderRecentStrip()}
               <div className="collections-layout">
                 <nav className="collections-main-nav" aria-label="Collection categories">
@@ -379,15 +391,23 @@ function Vault({simulator}:{simulator?:VaultSimulatorSnapshot}={}) {
                     const total = rows.reduce((n,row) => n + row.normal.total + row.adept.total, 0);
                     const owned = rows.reduce((n,row) => n + row.normal.owned + row.adept.owned, 0);
                     const maxed = rows.reduce((n,row) => n + row.normal.maxed + row.adept.maxed, 0);
-                    return <button key={item.slug} type="button" aria-current={category.slug === item.slug ? "page" : undefined}
-                      className={`collections-category${category.slug === item.slug ? " selected" : ""}${total > 0 && maxed >= total && rows.length === sources.length ? " mastered" : ""}${newCount>0?" has-uninspected":""}`}
-                      onClick={() => openCategory(item)}><strong>{item.name.toUpperCase()}</strong>{newCount>0&&<UninspectedMarker count={newCount}/>}
-                      {overview && total > 0 && <small>{owned >= total ? `${maxed}/${total} MAXED` : `${owned}/${total} UNLOCKED`}</small>}
-                    </button>;
+                    const categoryClass=`collections-category${category.slug === item.slug ? " selected" : ""}${total > 0 && maxed >= total && rows.length === sources.length ? " mastered" : ""}${newCount>0?" has-uninspected":""}`;
+                    const progress=overview&&total>0?<small>{owned>=total?`${maxed}/${total} MAXED`:`${owned}/${total} UNLOCKED`}</small>:null;
+                    if(!simulator)return <button key={item.slug} type="button" aria-current={category.slug===item.slug?"page":undefined} className={categoryClass} onClick={()=>openCategory(item)}><strong>{item.name.toUpperCase()}</strong>{progress}</button>;
+                    const itemGroups=[...new Set((item.activities??[]).map(activity=>activity.group).filter((group):group is string=>Boolean(group)))];
+                    const expanded=itemGroups.length>0&&(simulatorHovered??simulatorExpanded)===item.slug;
+                    return <div key={item.slug} className="simulator-category-item" onPointerEnter={event=>{if(event.pointerType==="mouse"&&itemGroups.length)setSimulatorHovered(item.slug);}} onPointerLeave={event=>{if(event.pointerType==="mouse")setSimulatorHovered(old=>old===item.slug?null:old);}}>
+                      <button type="button" aria-current={category.slug===item.slug?"page":undefined} aria-expanded={itemGroups.length?expanded:undefined} className={categoryClass} onClick={()=>{if(itemGroups.length){setSimulatorExpanded(old=>old===item.slug?null:item.slug);}else{setSimulatorExpanded(null);setSimulatorHovered(null);openCategory(item);}}}><span className="simulator-category-name"><strong>{item.name.toUpperCase()}</strong>{progress}</span>{newCount>0&&<UninspectedMarker count={newCount}/>} {itemGroups.length>0&&<span className="simulator-category-caret" aria-hidden="true">{expanded?"▴":"▾"}</span>}</button>
+                      {expanded&&<div className="simulator-category-dropdown" role="group" aria-label={item.name+" activity types"}>{itemGroups.map(group=>{
+                        const newCount=simulatorCountUninspectedSources(uninspectedCounts,(item.activities??[]).filter(activity=>activity.group===group).map(activity=>activity.weaponSource));
+                        const selected=category.slug===item.slug&&activeGroup===group;
+                        return <button type="button" key={group} aria-pressed={selected} className={"simulator-category-group"+(selected?" selected":"")+(newCount>0?" has-uninspected":"")} onClick={()=>openSimulatorGroup(item,group)}><span>{group}</span>{newCount>0&&<UninspectedMarker count={newCount}/>}</button>;
+                      })}</div>}
+                    </div>;
                   })}
                 </nav>
                 <div className="collections-main">
-                  <header className="collections-heading">
+                  {!simulator&&<header className="collections-heading">
                     <div className="collections-source-title"><span className="vault-eyebrow">{category.name.toUpperCase()}</span><h2>{selectedActivity?.name ?? category.name}</h2></div>
                     {groups.length > 0 && <nav className="collections-group-tabs" aria-label={`${category.name} activity types`}>
                       {groups.map(group => {const newCount=simulatorCountUninspectedSources(uninspectedCounts,(category.activities??[]).filter(activity=>activity.group===group).map(activity=>activity.weaponSource));return <button type="button" key={group} className={(group === (activeGroup ?? groups[0]) ? "selected" : "")+(newCount>0?" has-uninspected":"")} aria-pressed={group === (activeGroup ?? groups[0])} onClick={() => {
@@ -398,10 +418,10 @@ function Vault({simulator}:{simulator?:VaultSimulatorSnapshot}={}) {
                         if (first) { setActivitySlug(first.slug); setFocusWeapon(undefined); setAnimationKey(value => value + 1); }
                       }}><span className="collections-full-name">{group}</span><span className="collections-short-name">{shortName(group)}</span>{newCount>0&&<UninspectedMarker count={newCount}/>}</button>;})}
                     </nav>}
-                  </header>
+                  </header>}
                   <div className="collections-workspace">
                     <nav className="collections-subnav" aria-label={`${category.name} loot pools`}>
-                      <span className="collections-label">{category.name.toUpperCase()}</span>
+                      <span className="collections-label">{simulator?(activeGroup??category.name).toUpperCase():category.name.toUpperCase()}</span>
                       {visibleActivities?.map(activity => {
                         const newCount=simulatorCountUninspectedSources(uninspectedCounts,[activity.weaponSource]);
                         const sourceStats = overview?.sources[activity.weaponSource.toLowerCase()];
