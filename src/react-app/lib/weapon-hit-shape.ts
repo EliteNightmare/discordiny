@@ -3,7 +3,9 @@ export type WeaponHitShape={width:number;height:number;path:string;left:number;r
 
 // High enough for fine sights, barrels and trigger gaps, while bounding CPU
 // and memory when a collection contains many very large SVG exports.
-const MAX_DIMENSION=1024;
+const MAX_DIMENSION=640;
+const SHAPE_CACHE_LIMIT=192;
+const hitShapeCache=new Map<string,WeaponHitShape|null>();
 const ALPHA_THRESHOLD=16;
 
 export function hitShapeFromAlpha(data:ArrayLike<number>,width:number,height:number,threshold=ALPHA_THRESHOLD):WeaponHitShape{
@@ -41,6 +43,20 @@ export function hitShapeFromAlpha(data:ArrayLike<number>,width:number,height:num
 export function sampleWeaponHitShape(image:HTMLImageElement):WeaponHitShape|null{
   const {naturalWidth,naturalHeight}=image;
   if(!naturalWidth||!naturalHeight)return null;
+  const src=image.currentSrc||image.src;
+  const key=src?src+"|"+naturalWidth+"x"+naturalHeight:"";
+  if(key&&hitShapeCache.has(key)){
+    const cached=hitShapeCache.get(key)??null;
+    hitShapeCache.delete(key);hitShapeCache.set(key,cached);
+    return cached;
+  }
+  const remember=(shape:WeaponHitShape|null)=>{
+    if(key){
+      hitShapeCache.set(key,shape);
+      if(hitShapeCache.size>SHAPE_CACHE_LIMIT)hitShapeCache.delete(hitShapeCache.keys().next().value!);
+    }
+    return shape;
+  };
   const scale=Math.min(1,MAX_DIMENSION/Math.max(naturalWidth,naturalHeight));
   const width=Math.max(1,Math.round(naturalWidth*scale)),height=Math.max(1,Math.round(naturalHeight*scale));
   const canvas=document.createElement("canvas");
@@ -49,11 +65,11 @@ export function sampleWeaponHitShape(image:HTMLImageElement):WeaponHitShape|null
     const context=canvas.getContext("2d",{willReadFrequently:true});
     if(!context)return null;
     context.drawImage(image,0,0,width,height);
-    return hitShapeFromAlpha(context.getImageData(0,0,width,height).data,width,height);
+    return remember(hitShapeFromAlpha(context.getImageData(0,0,width,height).data,width,height));
   }catch{
     // Cross-origin fallback icons may not allow canvas reads. SVG artwork is
     // same-origin, and must never silently become a rectangular hit area.
-    return null;
+    return remember(null);
   }finally{canvas.width=0;canvas.height=0;}
 }
 

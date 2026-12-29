@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useMemo,useRef,useState} from "react";
 import VaultProjection from "./VaultProjection";
 import {findWeaponIcon} from "../lib/weaponIcons";
 import {showActivityLoot} from "./ActivityLootOverlay";
@@ -11,7 +11,7 @@ import {simulatorDisplayWeapons,simulatorVariantSuffix,simulatorInspectionKey,SI
 export default function SimulatorCollection({weapons,source,title,focusWeapon,favorites,onToggleFavorite,onAction,canEditLayout,uninspected,onInspect}:{weapons:SimulatorWeapon[];canEditLayout:boolean;source:string;title:string;focusWeapon?:string;uninspected:ReadonlySet<string>;onInspect:(name:string,source:string)=>void;favorites:SimulatorFavorite[];onToggleFavorite:(name:string,source:string)=>void;onAction:(name:string,action:"unlock"|number,source:string)=>void}){
   const [selectedName,setSelectedName]=useState<string|null>(focusWeapon??null);
   const [requestedRanks,setRequestedRanks]=useState(1);
-  const visible=simulatorDisplayWeapons(weapons).map(weapon=>({...weapon,uninspected:uninspected.has(simulatorInspectionKey(weapon.source,weapon.name)),image:findWeaponIcon(weapon.source,weapon.name)??findWeaponIcon(weapon.source,weapon.catalogName)??null}));
+  const visible=useMemo(()=>simulatorDisplayWeapons(weapons).map(weapon=>({...weapon,uninspected:uninspected.has(simulatorInspectionKey(weapon.source,weapon.name)),image:findWeaponIcon(weapon.source,weapon.name)??findWeaponIcon(weapon.source,weapon.catalogName)??null})),[weapons,uninspected]);
   const banner=getEndgameBanner(source)??getCrawlBanner(source)??getPinnacleBanner(source)??(source==="strike"?getPinnacleImage("strike.png"):source==="nf"?getPinnacleImage("nightfall.png"):source==="gm"?getPinnacleImage("grandmaster.png"):source==="fishing"?getPinnacleImage("fishbg.png"):getDestinationBanner(source));
   const selected=visible.find(weapon=>weapon.name===selectedName);
   const favorited=!!selected&&favorites.some(f=>f.name===selected.name&&f.source===source);

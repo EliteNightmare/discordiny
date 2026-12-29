@@ -1,4 +1,4 @@
-import {useEffect,useId,useRef,useState,type CSSProperties,type PointerEvent,type ReactNode,type SyntheticEvent} from "react";
+import {memo,startTransition,useEffect,useId,useRef,useState,type CSSProperties,type PointerEvent,type ReactNode,type SyntheticEvent} from "react";
 import {fallbackWeaponIconOnError} from "../lib/weaponIcons";
 import {sampleWeaponHitShape,iconHitShape,weaponOutlineCut,type WeaponHitShape} from "../lib/weapon-hit-shape";
 import {defaultSimulatorLayout,readSharedSimulatorLayouts,normalizeSimulatorRotation,normalizeSimulatorSize,simulatorWeaponGeometry,simulatorCombinedWeaponGeometry,simulatorVariantPane,simulatorSlotSize,SIMULATOR_PANE_HEADER,simulatorLayoutKey,simulatorSvgUrl,SIMULATOR_MAX_MASTERWORK,SIMULATOR_SIZE_MIN,SIMULATOR_SIZE_MAX,SIMULATOR_SIZE_DEFAULT,type SimulatorLayouts,type SimulatorPlacement,type SimulatorTier} from "../../shared/vault-simulator";
@@ -14,6 +14,13 @@ function initialLayouts(source:string,names:readonly string[]):SimulatorLayouts{
   return readSharedSimulatorLayouts(saved,legacy,names);
 }
 type Drag={pointer:number;name:string;tier:SimulatorTier;dx:number;dy:number};
+const WeaponHitOverlay=memo(function WeaponHitOverlay({hit,scan,uninspected,mirrored}:{hit:WeaponHitShape;scan:string;uninspected:boolean;mirrored:boolean}){
+  // Match the navigation gradient (104 degrees, 260% width) in native SVG coordinates.
+  const scanWidth=hit.width*2.6,angle=104*Math.PI/180,dx=Math.sin(angle),dy=-Math.cos(angle);
+  const half=(scanWidth*Math.abs(dx)+hit.height*Math.abs(dy))/2;
+  return <svg className="vault-projection-hit" viewBox={`0 0 ${hit.width} ${hit.height}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path d={hit.path} fill="transparent" pointerEvents="fill"/>{uninspected&&<><defs><clipPath id={scan+"-clip"}><path d={hit.path}/></clipPath><linearGradient id={scan+"-gradient"} gradientUnits="userSpaceOnUse" x1={scanWidth/2-dx*half} y1={hit.height/2-dy*half} x2={scanWidth/2+dx*half} y2={hit.height/2+dy*half}><stop offset="42%" stopColor="#e9f4ff" stopOpacity="0"/><stop offset="47%" stopColor="#e9f4ff" stopOpacity=".10"/><stop offset="50%" stopColor="#e9f4ff" stopOpacity=".30"/><stop offset="53%" stopColor="#e9f4ff" stopOpacity=".10"/><stop offset="58%" stopColor="#e9f4ff" stopOpacity="0"/></linearGradient></defs><g clipPath={`url(#${scan}-clip)`} pointerEvents="none"><g transform={mirrored?`translate(${hit.width} 0) scale(-1 1)`:undefined} pointerEvents="none"><rect className="vault-projection-horizontal-shine" width={scanWidth} height={hit.height} fill={`url(#${scan}-gradient)`} pointerEvents="none"/></g></g></>}</svg>;
+});
+
 export default function VaultProjection<T extends ProjectedWeapon>({source,title,banner,weapons,selectedName,detail,detailAction,onSelect,onLook,onClose,canEditLayout=false}:{source:string;canEditLayout?:boolean;title:string;banner?:string;weapons:T[];selectedName:string|null;detail:ReactNode;detailAction?:ReactNode;onSelect:(weapon:T)=>void;onLook:(weapon:T)=>void;onClose:()=>void}){
   const shineId="vault-scan-"+useId().replace(/[^a-zA-Z0-9_-]/g,"");
   const normalWeapons=weapons.filter(weapon=>weapon.tier==="normal");
@@ -66,8 +73,13 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
   },[inspecting]);
   useEffect(()=>{
     const node=stage.current;if(!node)return;
-    const measure=()=>{const {width,height}=node.getBoundingClientRect();setStageSize({width:Math.max(1,width-node.clientLeft*2),height:Math.max(1,height-node.clientTop*2)});setCompact(width<=650);};
-    measure();const observer=new ResizeObserver(measure);observer.observe(node);
+    const measure=(width:number,height:number)=>{
+      width=Math.max(1,width);height=Math.max(1,height);
+      setStageSize(old=>old.width===width&&old.height===height?old:{width,height});
+      setCompact(width<=650);
+    };
+    measure(node.clientWidth,node.clientHeight);
+    const observer=new ResizeObserver(entries=>{const rect=entries[0]?.contentRect;if(rect)measure(rect.width,rect.height);});observer.observe(node);
     return()=>observer.disconnect();
   },[]);
   useEffect(()=>{
@@ -97,7 +109,7 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
   }
   function lookAtWeapon(weapon:T){
     setHovered(weapon.name);
-    if(weapon.owned&&weapon.uninspected)onLook(weapon);
+    if(weapon.owned&&weapon.uninspected)startTransition(()=>onLook(weapon));
   }
   function cancelDrag(){drag.current=null;setDragging(null);}
   function closeDetail(restoreWeaponFocus:boolean){
@@ -128,8 +140,9 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
     event.preventDefault();
   }
   function pointerMove(event:PointerEvent<HTMLButtonElement>){
-    const current=drag.current,node=stage.current,rect=node?.getBoundingClientRect();
-    if(!moving||!current||current.pointer!==event.pointerId||!node||!rect)return;
+    const current=drag.current,node=stage.current;
+    if(!moving||!current||current.pointer!==event.pointerId||!node)return;
+    const rect=node.getBoundingClientRect();
     const pane=simulatorVariantPane(canvas,sideBySide,current.tier);
     move(current.name,{x:(event.clientX-rect.left-node.clientLeft-pane.x-current.dx)/pane.width*100,y:(event.clientY-rect.top-node.clientTop-pane.y-current.dy)/pane.height*100},current.tier);
   }
@@ -216,7 +229,7 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
           style={{"--weapon-width":shape.width+"%","--weapon-height":shape.height+"%","--weapon-x":shape.center.x+"%","--weapon-y":shape.center.y+"%","--weapon-half-width":shape.halfWidth+"%","--weapon-half-height":shape.halfHeight+"%","--weapon-rotation":point.rotation+"deg","--weapon-mirror":point.mirrored?-1:1,"--weapon-scale":shape.scale} as CSSProperties}
           tabIndex={inspecting?-1:0} aria-hidden={inspecting||undefined} aria-label={weapon.name+", "+summary+(weapon.uninspected?", uninspected":"")+(moving?", use arrow keys to move":"")} onFocus={event=>{if(inspecting)return;if(moving)setSelectedFamily(weapon.catalogName);else if(event.currentTarget.matches(":focus-visible"))lookAtWeapon(weapon);}} onBlur={()=>setHovered(old=>old===weapon.name?null:old)}
           onPointerEnter={event=>{if(event.pointerType==="mouse"&&!moving&&!inspecting)lookAtWeapon(weapon);}} onPointerLeave={event=>{if(event.pointerType==="mouse")setHovered(old=>old===weapon.name?null:old);}}
-          onPointerDown={event=>pointerDown(event,weapon)} onPointerMove={pointerMove} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}
+          onPointerDown={event=>pointerDown(event,weapon)} onPointerMove={moving?pointerMove:undefined} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}
           onClick={event=>{if(inspecting)return;if(!moving){selectedButton.current=event.currentTarget;setHovered(null);onSelect(weapon);}else setSelectedFamily(weapon.catalogName);}} onKeyDown={event=>{
             if(!moving)return;
             const directions:Record<string,[number,number]>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
@@ -226,7 +239,7 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
           {missing&&!weapon.image?<span className="vault-projection-placeholder">{weapon.name}</span>:<span className="vault-projection-art">
             {missing?<img src={weapon.image!} alt="" draggable={false} onLoad={event=>loadedArt(event,weapon.name,true)} onError={fallbackWeaponIconOnError}/>:<img src={simulatorSvgUrl(source,weapon.name)} alt="" draggable={false} onLoad={event=>loadedArt(event,weapon.name)} onError={()=>failedArt(weapon.name)}/>}
             {hit?.path&&masterworkProgress>0&&!mastered&&<span className="vault-projection-gold-progress" aria-hidden="true" style={{"--masterwork-cut":weaponOutlineCut(hit,masterworkProgress,point.mirrored),"--masterwork-aspect":hit.width/hit.height} as CSSProperties}><img src={missing?weapon.image!:simulatorSvgUrl(source,weapon.name)} alt="" draggable={false}/></span>}
-            {hit?.path&&!inspecting&&<svg className="vault-projection-hit" viewBox={`0 0 ${hit.width} ${hit.height}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path d={hit.path} fill="transparent" pointerEvents="fill"/>{weapon.uninspected&&<><defs><clipPath id={scan+"-clip"}><path d={hit.path}/></clipPath></defs><g clipPath={`url(#${scan}-clip)`} pointerEvents="none"><foreignObject x="0" y="0" width={hit.width} height={hit.height} transform={point.mirrored?`translate(${hit.width} 0) scale(-1 1)`:undefined} pointerEvents="none"><div className="vault-projection-horizontal-shine"/></foreignObject></g></>}</svg>}
+            {hit?.path&&!inspecting&&<WeaponHitOverlay hit={hit} scan={scan} uninspected={Boolean(weapon.uninspected)} mirrored={point.mirrored}/>}
           </span>}
           {missing&&<span className="vault-projection-missing">SVG unavailable</span>}
         </button>;

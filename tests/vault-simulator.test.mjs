@@ -5,7 +5,7 @@ import {Hono} from "hono";
 import {readFileSync} from "node:fs";
 import {COSMODROME_SIMULATOR_NAMES,COSMODROME_SVG_NAMES,simulatorSvgKey,defaultSimulatorLayout,readSimulatorLayout,clampSimulatorPoint,readSharedSimulatorLayouts,normalizeSimulatorRotation,normalizeSimulatorSize,simulatorWeaponGeometry,simulatorCombinedWeaponGeometry,simulatorVariantPane,toggleSimulatorFavorite,simulatorInspectionKey,readSimulatorInspections,simulatorUninspectedWeapons,simulatorUninspectedSourceCounts,simulatorCountUninspectedSources,applySimulatorAction,SIMULATOR_MAX_MASTERWORK,simulatorSvgCandidates,simulatorLayoutKey,simulatorSlotSize,buildSimulatorWeapons,buildSimulatorOverview,simulatorDisplayWeapons,SIMULATOR_SOURCES} from "../src/shared/vault-simulator.ts";
 import {removeSimulatorBackdrop,COSMODROME_BACKGROUND_PATH_HASHES} from "../src/worker/game/vault-simulator-art.ts";
-import {hitShapeFromAlpha,iconHitShape,weaponOutlineCut} from "../src/react-app/lib/weapon-hit-shape.ts";
+import {hitShapeFromAlpha,iconHitShape,weaponOutlineCut,sampleWeaponHitShape} from "../src/react-app/lib/weapon-hit-shape.ts";
 import {registerVaultSimulatorRoutes} from "../src/worker/vault-simulator.routes.ts";
 
 const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
@@ -339,7 +339,7 @@ test("alpha-derived hit regions preserve irregular edges, transparent holes and 
 test("projection uses native silhouette hit-testing rather than rectangular buttons",()=>{
  const projection=read("src/react-app/components/VaultProjection.tsx"),css=read("src/react-app/components/VaultProjection.css");
  assert.match(projection,/sampleWeaponHitShape\(image\)/);
- assert.match(projection,/hit\?\.path&&!inspecting&&<svg className="vault-projection-hit"/);
+ assert.match(projection,/hit\?\.path&&!inspecting&&<WeaponHitOverlay/);
  assert.match(projection,/preserveAspectRatio="xMidYMid meet"[^>]*><path d=\{hit.path\} fill="transparent" pointerEvents="fill"/);
  assert.match(css,/\.vault-projection-weapon\{[^}]*pointer-events:none/);
  assert.match(css,/\.vault-projection-hit\{[^}]*pointer-events:none;transform:scaleX\(var\(--weapon-mirror\)\)/);
@@ -502,17 +502,17 @@ test("simulator favorite slots retain regular weapon icons, not SVG projections"
 test("uninspected indicators display counts and retain the old horizontal scan animation",()=>{
  const vault=read("src/react-app/pages/Vault.tsx"),projection=read("src/react-app/components/VaultProjection.tsx"),css=read("src/react-app/components/VaultProjection.css");
  assert.match(vault,/title=\{label\}>\{count\}<\/span>/);
- assert.match(projection,/weapon.uninspected&&<><defs><clipPath id=\{scan\+"-clip"\}><path d=\{hit.path\}/);
- assert.match(projection,/<foreignObject[^>]*pointerEvents="none"><div className="vault-projection-horizontal-shine"\/><\/foreignObject>/);
+ assert.match(projection,/uninspected&&<><defs><clipPath id=\{scan\+"-clip"\}><path d=\{hit.path\}/);
+ assert.match(projection,/<rect className="vault-projection-horizontal-shine"[^>]*pointerEvents="none"/);
  assert.doesNotMatch(css,/simulator-weapon-scan/);
  assert.match(css,/\.vault-simulator-screen \.has-uninspected::after/);
- assert.match(css,/@keyframes simulator-navigation-scan\{[\s\S]*?background-position:140% 0[\s\S]*?background-position:-40% 0/);
+ assert.match(css,/@keyframes simulator-navigation-scan\{[\s\S]*?transform:translateX\(-86\.153846%\)[\s\S]*?transform:translateX\(24\.615385%\)/);
  assert.doesNotMatch(css,/simulator-uninspected-pulse/);
 });
 
 test("viewing a weapon tooltip clears only its inspection indicator without opening details",()=>{
  const projection=read("src/react-app/components/VaultProjection.tsx"),collection=read("src/react-app/components/SimulatorCollection.tsx");
- assert.match(projection,/function lookAtWeapon\(weapon:T\)\{\s*setHovered\(weapon.name\);\s*if\(weapon.owned&&weapon.uninspected\)onLook\(weapon\)/);
+ assert.match(projection,/function lookAtWeapon\(weapon:T\)\{\s*setHovered\(weapon.name\);\s*if\(weapon.owned&&weapon.uninspected\)startTransition\(\(\)=>onLook\(weapon\)\)/);
  assert.match(projection,/onPointerEnter=\{event=>\{if\(event.pointerType==="mouse"&&!moving&&!inspecting\)lookAtWeapon\(weapon\)/);
  assert.match(projection,/else if\(event.currentTarget.matches\(":focus-visible"\)\)lookAtWeapon\(weapon\)/);
  assert.match(collection,/onLook=\{weapon=>onInspect\(weapon.name,weapon.source\)\}/);
@@ -562,10 +562,10 @@ test("all simulator glints share a timeline, and a fresh inspection key resets e
  assert.match(vault,/discordiny-vault-inspected-v2-/);
  assert.doesNotMatch(vault,/discordiny-vault-inspected-v1-/);
  assert.match(vault,/onAnimationStart=\{simulator\?syncSimulatorGlint:undefined\}/);
- assert.match(vault,/event.target.getAnimations\(\{subtree:true\}\)/);
+ assert.match(vault,/root.getAnimations\(\{subtree:true\}\)/);
  assert.match(vault,/animation.animationName==="simulator-navigation-scan"&&animation.startTime!==0\)animation.startTime=0/);
- assert.match(css,/\.vault-projection-horizontal-shine,\s*\.vault-simulator-screen \.has-uninspected::after,[^{}]*\{\s*background:linear-gradient\(104deg,[^{}]*animation:simulator-navigation-scan 7s ease-in-out infinite/);
- assert.match(projection,/transform=\{point.mirrored\?`translate\(\$\{hit.width\} 0\) scale\(-1 1\)`:undefined\}/);
+ assert.match(css,/\.vault-projection-horizontal-shine,\s*\.vault-simulator-screen \.has-uninspected::after,[^{}]*\{\s*animation:simulator-navigation-scan 7s ease-in-out infinite/);
+ assert.match(projection,/transform=\{mirrored\?`translate\(\$\{hit.width\} 0\) scale\(-1 1\)`:undefined\}/);
 });
 
 test("mark all as seen clears every acquired unseen identity and leaves future acquisitions eligible",()=>{
@@ -589,4 +589,39 @@ test("Vault weapon collections grow with the main document and have no nested ve
  }
  assert.match(css,/\.collections-weapon-content \.vault-embedded-collection\{[^}]*height:auto;max-height:none;overflow:visible/);
  assert.match(css,/\.collections-weapon-content \.weapon-vault-grid\{[^}]*overflow:visible!important;overscroll-behavior:auto/);
+});
+
+test("mobile destination and activity count badges participate in layout rather than covering names",()=>{
+ const css=read("src/react-app/components/VaultProjection.css");
+ assert.match(css,/@media\(max-width:800px\)\{[^}]*\.collections-category\.has-uninspected[\s\S]*?\.collections-subcategory\.has-uninspected,\s*\.vault-simulator-screen \.collections-group-tabs button\.has-uninspected\{[^}]*display:flex;flex-direction:row;align-items:center;[^}]*gap:6px/);
+ assert.match(css,/\.collections-subcategory\.has-uninspected \.collections-short-name,\s*\.vault-simulator-screen \.collections-group-tabs button\.has-uninspected \.collections-short-name\{min-width:0;overflow-wrap:anywhere;white-space:normal\}/);
+ assert.match(css,/\.collections-subcategory\.has-uninspected \.simulator-uninspected-marker,\s*\.vault-simulator-screen \.collections-group-tabs button\.has-uninspected \.simulator-uninspected-marker\{position:static;flex:0 0 auto/);
+});
+
+test("ordinary weapon interaction avoids forced layout, glints animate transforms, and inspection writes are deferred",()=>{
+ const projection=read("src/react-app/components/VaultProjection.tsx"),css=read("src/react-app/components/VaultProjection.css"),vault=read("src/react-app/pages/Vault.tsx"),collection=read("src/react-app/components/SimulatorCollection.tsx");
+ assert.match(projection,/onPointerMove=\{moving\?pointerMove:undefined\}/);
+ assert.match(projection,/function pointerMove[\s\S]*?if\(!moving\|\|!current\|\|current.pointer!==event.pointerId\|\|!node\)return;\s*const rect=node.getBoundingClientRect\(\)/);
+ assert.match(projection,/new ResizeObserver\(entries=>\{const rect=entries\[0\]\?\.contentRect/);
+ assert.match(projection,/const WeaponHitOverlay=memo/);
+ assert.doesNotMatch(projection,/<foreignObject/);
+ assert.match(projection,/stop offset="50%" stopColor="#e9f4ff" stopOpacity="\.30"/);
+ assert.doesNotMatch(css,/@keyframes simulator-navigation-scan\{[^]*?background-position:/);
+ assert.match(vault,/if\(pendingGlintSync.has\(root\)\)return;\s*pendingGlintSync.add\(root\);\s*requestAnimationFrame/);
+ assert.match(vault,/setTimeout\(\(\)=>persistSimulatorInspections\(inspectionStorageKey,inspected,realOwnedKeys\),250\)/);
+ assert.match(vault,/window.addEventListener\("pagehide",save\)/);
+ assert.match(collection,/const visible=useMemo/);
+});
+test("weapon hit-shape sampling bounds canvas work and reuses sampled artwork across visits",()=>{
+ const original=globalThis.document;
+ let reads=0,draws=0;
+ globalThis.document={createElement:()=>({width:0,height:0,getContext:()=>({drawImage:()=>{draws++},getImageData:(_x,_y,width,height)=>{reads++;return {data:new Uint8ClampedArray(width*height*4).fill(255)};}})})};
+ try{
+   const image={src:"/test/perf-shape.svg",naturalWidth:2000,naturalHeight:1000};
+   const first=sampleWeaponHitShape(image),second=sampleWeaponHitShape({...image});
+   assert.equal(first.width,640);assert.equal(first.height,320);
+   assert.equal(first,second);assert.equal(reads,1);assert.equal(draws,1);
+   sampleWeaponHitShape({...image,src:"/test/perf-shape-2.svg"});
+   assert.equal(reads,2);
+ }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });

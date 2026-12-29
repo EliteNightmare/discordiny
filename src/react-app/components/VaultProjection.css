@@ -17,7 +17,7 @@
 .vault-projection-stage{position:relative;isolation:isolate;width:100%;aspect-ratio:16/9;min-height:320px;max-height:70dvh;border:1px solid #677b8a80;border-radius:9px;overflow:hidden;background-color:#111a24;background-size:cover;background-position:center;box-sizing:border-box;box-shadow:0 12px 40px #0007;--weapon-width:30%;--weapon-height:34%}
 .vault-projection-stage.editing{outline:1px solid #85b4cd;outline-offset:3px}
 .vault-projection-weapon{position:absolute;box-sizing:border-box;left:clamp(var(--weapon-half-width),var(--weapon-x),calc(100% - var(--weapon-half-width)));top:clamp(var(--weapon-half-height),var(--weapon-y),calc(100% - var(--weapon-half-height)));width:var(--weapon-width);height:var(--weapon-height);transform:translate(-50%,-50%) rotate(var(--weapon-rotation)) scale(var(--weapon-scale));display:flex;justify-content:center;align-items:center;appearance:none;-webkit-appearance:none;background:none;border:0;border-radius:0;box-shadow:none;padding:5px;cursor:pointer;pointer-events:none;z-index:2;user-select:none;-webkit-user-select:none;outline:0}
-.vault-projection-weapon img{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;display:block;pointer-events:none;transform:scaleX(var(--weapon-mirror));filter:drop-shadow(0 6px 7px #0008);transition:filter .15s,opacity .15s,transform .15s}
+.vault-projection-weapon img{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;display:block;pointer-events:none;transform:scaleX(var(--weapon-mirror));filter:drop-shadow(0 6px 7px #0008);transition:opacity .15s,transform .15s}
 .vault-projection-weapon.locked img{opacity:.78;filter:brightness(.26) saturate(.35) drop-shadow(0 5px 7px #000b)}
 .vault-projection-weapon.selected,.vault-projection-weapon:focus-visible{z-index:4}
 .vault-projection-weapon.selected img,.vault-projection-weapon:focus-visible img{opacity:1;filter:url("#vault-projection-silhouette")}
@@ -192,24 +192,27 @@
 
 /* Identical gradient and timing for weapons and all navigation notices.
    SVG clip paths preserve the irregular silhouette without intercepting input. */
-.vault-projection-horizontal-shine{width:100%;height:100%;pointer-events:none}
+.vault-projection-horizontal-shine{pointer-events:none;transform-box:fill-box;transform-origin:center}
 .vault-simulator-screen .has-uninspected{position:relative;padding-right:36px!important;overflow:hidden}
 .vault-simulator-screen .has-uninspected::after,
 .vault-projection-stage:not(.inspecting) .vault-projection-weapon.uninspected .vault-projection-placeholder::after{
-  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+  content:"";position:absolute;top:0;bottom:0;left:0;width:260%;border-radius:inherit;pointer-events:none;z-index:0;
 }
 .vault-projection-horizontal-shine,
 .vault-simulator-screen .has-uninspected::after,
 .vault-projection-stage:not(.inspecting) .vault-projection-weapon.uninspected .vault-projection-placeholder::after{
+  animation:simulator-navigation-scan 7s ease-in-out infinite;
+}
+.vault-simulator-screen .has-uninspected::after,
+.vault-projection-stage:not(.inspecting) .vault-projection-weapon.uninspected .vault-projection-placeholder::after{
   background:linear-gradient(104deg,transparent 42%,rgba(233,244,255,.10) 47%,rgba(233,244,255,.30) 50%,rgba(233,244,255,.10) 53%,transparent 58%);
-  background-size:260% 100%;background-position:140% 0;animation:simulator-navigation-scan 7s ease-in-out infinite;
 }
 .vault-projection-stage:not(.inspecting) .vault-projection-weapon.uninspected .vault-projection-placeholder{position:relative;overflow:hidden}
 @keyframes simulator-navigation-scan{
-  0%,12%{background-position:140% 0;opacity:0}
+  0%,12%{transform:translateX(-86.153846%);opacity:0}
   22%{opacity:1}
-  62%{background-position:-40% 0;opacity:.8}
-  63%,100%{background-position:-40% 0;opacity:0}
+  62%{transform:translateX(24.615385%);opacity:.8}
+  63%,100%{transform:translateX(24.615385%);opacity:0}
 }
 @media(prefers-reduced-motion:reduce){
   .vault-projection-horizontal-shine,.vault-simulator-screen .has-uninspected::after,
@@ -218,7 +221,20 @@
   .vault-projection-stage:not(.inspecting) .vault-projection-weapon.uninspected .vault-projection-placeholder{filter:drop-shadow(0 0 7px #e7f2ffdd)}
 }
 .simulator-uninspected-marker{position:absolute;z-index:1;top:5px;right:5px;min-width:18px;height:18px;padding:0 4px;display:grid;place-items:center;box-sizing:border-box;border:1px solid #a9d8ee80;border-radius:999px;background:#213b4d;color:#d9f5ff;font-size:11px;font-weight:850;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1;text-shadow:0 0 6px #bdeaff8c;pointer-events:none}
-@media(max-width:800px){.vault-simulator-screen .collections-category.has-uninspected{padding:22px 3px 5px!important}.simulator-uninspected-marker{top:3px;right:3px}}
+@media(max-width:800px){
+  .vault-simulator-screen .collections-category.has-uninspected{padding:22px 3px 5px!important}
+  .simulator-uninspected-marker{top:3px;right:3px}
+  /* Allocate actual layout space for destination/activity names and their counts.
+     Mobile padding overrides must never leave the badge sitting on the text. */
+  .vault-simulator-screen .collections-subcategory.has-uninspected,
+  .vault-simulator-screen .collections-group-tabs button.has-uninspected{
+    display:flex;flex-direction:row;align-items:center;justify-content:center;gap:6px;padding:7px 8px!important;white-space:normal;
+  }
+  .vault-simulator-screen .collections-subcategory.has-uninspected .collections-short-name,
+  .vault-simulator-screen .collections-group-tabs button.has-uninspected .collections-short-name{min-width:0;overflow-wrap:anywhere;white-space:normal}
+  .vault-simulator-screen .collections-subcategory.has-uninspected .simulator-uninspected-marker,
+  .vault-simulator-screen .collections-group-tabs button.has-uninspected .simulator-uninspected-marker{position:static;flex:0 0 auto;margin-left:0}
+}
 /* The favourite control belongs to the entire inspect banner, independent of the upgrade panel. */
 .vault-projection-favourite{position:absolute;z-index:8;top:clamp(12px,2vw,24px);right:clamp(12px,2vw,24px);display:grid;place-items:center;width:42px;height:42px;box-sizing:border-box;padding:0;border:1px solid #91afc278;border-radius:4px;background:#0d1925e8;color:#e4edf5;font:inherit;font-size:28px;line-height:1;cursor:pointer;pointer-events:auto}
 .vault-projection-favourite[aria-pressed=true]{color:#ffdc84;border-color:#e9bb60;background:#41351ee8;box-shadow:0 0 12px #e9bb6033}

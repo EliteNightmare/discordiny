@@ -63,11 +63,24 @@ function readSavedInspections(key:string|null){
 }
 // A single document-timeline origin makes newly mounted pools, late-loaded
 // artwork and existing navigation indicators join the same seven-second sweep.
+const pendingGlintSync=new WeakSet<HTMLDivElement>();
 function syncSimulatorGlint(event:AnimationEvent<HTMLDivElement>){
-  if(event.animationName!=="simulator-navigation-scan"||!(event.target instanceof Element))return;
-  for(const animation of event.target.getAnimations({subtree:true})){
-    if("animationName" in animation&&animation.animationName==="simulator-navigation-scan"&&animation.startTime!==0)animation.startTime=0;
-  }
+  if(event.animationName!=="simulator-navigation-scan")return;
+  const root=event.currentTarget;
+  if(pendingGlintSync.has(root))return;
+  pendingGlintSync.add(root);
+  requestAnimationFrame(()=>{
+    pendingGlintSync.delete(root);
+    if(!root.isConnected)return;
+    for(const animation of root.getAnimations({subtree:true})){
+      if("animationName" in animation&&animation.animationName==="simulator-navigation-scan"&&animation.startTime!==0)animation.startTime=0;
+    }
+  });
+}
+function persistSimulatorInspections(key:string,inspected:ReadonlySet<string>,realOwnedKeys:ReadonlySet<string>){
+  const saved=readSavedInspections(key);
+  for(const key of inspected)if(realOwnedKeys.has(key))saved.add(key);
+  try{localStorage.setItem(key,JSON.stringify([...saved]));}catch{/* Storage is optional. */}
 }
 function UninspectedMarker({count}:{count:number}){const label=count+" unviewed weapon"+(count===1?"":"s");return <span className="simulator-uninspected-marker" role="img" aria-label={label} title={label}>{count}</span>;}
 
@@ -81,11 +94,17 @@ function Vault({simulator}:{simulator?:VaultSimulatorSnapshot}={}) {
   const uninspected=useMemo(()=>simulatorUninspectedWeapons(simulatorWeapons,inspected),[simulatorWeapons,inspected]);
   const uninspectedKeys=useMemo(()=>new Set(uninspected.map(w=>simulatorInspectionKey(w.source,w.name))),[uninspected]);
   const uninspectedCounts=useMemo(()=>simulatorUninspectedSourceCounts(uninspected),[uninspected]);
+  const latestInspected=useRef(inspected);latestInspected.current=inspected;
   useEffect(()=>{
     if(!inspectionStorageKey)return;
-    const saved=readSavedInspections(inspectionStorageKey);
-    for(const key of inspected)if(realOwnedKeys.has(key))saved.add(key);
-    try{localStorage.setItem(inspectionStorageKey,JSON.stringify([...saved]));}catch{/* Storage is optional. */}
+    const save=()=>persistSimulatorInspections(inspectionStorageKey,latestInspected.current,realOwnedKeys);
+    window.addEventListener("pagehide",save);
+    return()=>{save();window.removeEventListener("pagehide",save);};
+  },[inspectionStorageKey,realOwnedKeys]);
+  useEffect(()=>{
+    if(!inspectionStorageKey)return;
+    const timer=window.setTimeout(()=>persistSimulatorInspections(inspectionStorageKey,inspected,realOwnedKeys),250);
+    return()=>window.clearTimeout(timer);
   },[inspectionStorageKey,inspected,realOwnedKeys]);
   const [simulatorFavorites,setSimulatorFavorites]=useState<SimulatorFavorite[]>(()=>simulator?buildSimulatorOverview(simulator.weapons,[],simulator.favorites??[]).favoriteWeapons.map(({name,source})=>({name,source})):[]);
   const simulatedOverview=useMemo(()=>simulator?buildSimulatorOverview(simulatorWeapons,[],simulatorFavorites):null,[simulator,simulatorWeapons,simulatorFavorites]);
@@ -282,6 +301,7 @@ function Vault({simulator}:{simulator?:VaultSimulatorSnapshot}={}) {
   const adeptFavorites = overview?.favoriteWeapons.filter(weapon=>isAdeptFavorite(weapon.name)) ?? [];
   const selectedActivity = category.activities?.find((item) => item.slug === activitySlug);
   const selectedSource = selectedActivity?.weaponSource ?? category.directSource;
+  const selectedSimulatorWeapons=useMemo(()=>selectedSource?simulatorWeapons.filter(weapon=>weapon.source===selectedSource.toLowerCase()):[],[simulatorWeapons,selectedSource]);
   const selectedSourceStats = selectedSource ? overview?.sources[selectedSource.toLowerCase()] : undefined;
   const selectedStats = selectedSourceStats ? { total: selectedSourceStats.normal.total + selectedSourceStats.adept.total, owned: selectedSourceStats.normal.owned + selectedSourceStats.adept.owned, maxed: selectedSourceStats.normal.maxed + selectedSourceStats.adept.maxed } : undefined;
   const hasCollection = Boolean(category.directSource || selectedActivity);
@@ -400,7 +420,7 @@ function Vault({simulator}:{simulator?:VaultSimulatorSnapshot}={}) {
                       {category.slug==="events" && selectedActivity?.weaponSource==="plaguelands" && <p className="collections-empty">This event is currently unavailable. Previously unlocked weapons remain in your collection.</p>}
                       {!simulator && selectedStats && selectedStats.total > 0 && <div className="collections-progress">{selectedStats.owned >= selectedStats.total ? `${selectedStats.maxed}/${selectedStats.total} MAXED` : `${selectedStats.owned}/${selectedStats.total} UNLOCKED`}</div>}
                       {hasCollection && (selectedActivity || category.directSource) ? <div key={`${category.slug}-${animationKey}`} className="collections-weapon-content">
-                        {simulator&&selectedSource?<SimulatorCollection key={selectedSource} canEditLayout={simulator.canEditLayout===true} source={selectedSource} title={selectedActivity?.name??category.name} weapons={simulatorWeapons.filter(weapon=>weapon.source===selectedSource.toLowerCase())} focusWeapon={focusWeapon} uninspected={uninspectedKeys} onInspect={inspectSimulatorWeapon} favorites={simulatorFavorites} onToggleFavorite={(name,source)=>void toggleFavorite(name,source)} onAction={simulateAction}/>:<WeaponVault embedded tokenBalance={overview?.weaponTokens} onTokenPurchase={updateTokenBalance} focusWeapon={focusWeapon} favorites={overview?.favorites ?? []} onToggleFavorite={toggleFavorite} selectedTier={tier} onTierChange={setTier} categorySlug={category.slug} activitySlug={selectedActivity?.slug} />}
+                        {simulator&&selectedSource?<SimulatorCollection key={selectedSource} canEditLayout={simulator.canEditLayout===true} source={selectedSource} title={selectedActivity?.name??category.name} weapons={selectedSimulatorWeapons} focusWeapon={focusWeapon} uninspected={uninspectedKeys} onInspect={inspectSimulatorWeapon} favorites={simulatorFavorites} onToggleFavorite={(name,source)=>void toggleFavorite(name,source)} onAction={simulateAction}/>:<WeaponVault embedded tokenBalance={overview?.weaponTokens} onTokenPurchase={updateTokenBalance} focusWeapon={focusWeapon} favorites={overview?.favorites ?? []} onToggleFavorite={toggleFavorite} selectedTier={tier} onTierChange={setTier} categorySlug={category.slug} activitySlug={selectedActivity?.slug} />}
                       </div> : <div className="collections-empty">No weapon collections configured yet.</div>}
                     </div>
                   </div>
