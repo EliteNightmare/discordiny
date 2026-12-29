@@ -569,3 +569,22 @@ test("weekly cache polling avoids schema scans and only refreshes eligible names
   assert.equal(names(),2);
   sqlite.close();
 });
+
+test("weekly cache claims use the daily charge animation and shared reward reveal",()=>{
+  const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
+  const weekly=read("src/react-app/components/WeeklyCaches.tsx");
+  const director=read("src/react-app/pages/Activities.tsx");
+  const css=read("src/react-app/pages/Activities.css");
+  assert.match(weekly,/busy===cache\.kind\+cache\.weekStart\?" cache-opening":""/);
+  assert.match(weekly,/<div className="weekly-cache-card-title"><img className="director-cache-icon"/);
+  assert.match(weekly,/if\(!response\.ok\|\|!result\.result\)throw Error[^\n]*\n\s*onReward\(kind,result\.result\)/);
+  assert.match(director,/setCacheReveal\(\{kind,weekly:true,leaves,weapons:receipt\.weapons\.map\(w=>w\.name\),weaponSources:Object\.fromEntries\(receipt\.weapons\.map\(w=>\[w\.name,w\.source\]\)\),materials,xp:receipt\.xp\}\)/);
+  assert.match(director,/cacheReveal\.weekly\?"&weekly=1":""/);
+  assert.match(director,/cacheReveal\.weekly\?WEEKLY_DEFINITIONS:CACHE_DEFINITIONS/);
+  assert.match(director,/cacheReveal\.weekly\?WEEKLY_WEAPON_COUNT:CACHE_DEFINITIONS/);
+  assert.match(director,/missingCacheRolls\*EMPTY_WEAPON_SLOT_TOKENS/);
+  assert.match(director,/cacheReveal && createPortal\(<dialog className="director-cache-reveal-toplayer"/);
+  assert.match(css,/\.cache-opening \.director-cache-icon\{animation:cache-charge/);
+  assert.match(css,/\.director-cache-reveal\{[^}]*animation:cache-reveal/);
+  assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.cache-opening \.director-cache-icon,\.director-cache-reveal\{animation:none\}/);
+});

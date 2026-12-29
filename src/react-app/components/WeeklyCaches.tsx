@@ -52,11 +52,12 @@ function RewardPreview({kind}:{kind:CacheKind}){
     </div>
   </section>;
 }
-export default function WeeklyCaches({onClose,onReward,pinnedKind,onPin,onStatus}:{onClose:()=>void;onReward:()=>void;pinnedKind:CacheKind|null;onPin:(cache:WeeklyProgress)=>void;onStatus:(status:WeeklyStatus)=>void}){
+export default function WeeklyCaches({onClose,onReward,pinnedKind,onPin,onStatus}:{onClose:()=>void;onReward:(kind:CacheKind,receipt:WeeklyReward)=>void;pinnedKind:CacheKind|null;onPin:(cache:WeeklyProgress)=>void;onStatus:(status:WeeklyStatus)=>void}){
   const receiptPanel=useRef<HTMLElement>(null);
   const dialog=useRef<HTMLDialogElement>(null),refreshGeneration=useRef(0),mounted=useRef(true);
   const [status,setStatus]=useState<WeeklyStatus|null>(null);
   const [busy,setBusy]=useState("");
+  const claimInFlight=useRef(false);
   const [error,setError]=useState("");
   const [initial,setInitial]=useState(true);
   const [receiptKind,setReceiptKind]=useState<CacheKind|null>(null);
@@ -82,17 +83,18 @@ export default function WeeklyCaches({onClose,onReward,pinnedKind,onPin,onStatus
   useEffect(()=>{if(status)onStatus(status);},[status,onStatus]);
   useEffect(()=>{if(openedCache?.kind)receiptPanel.current?.scrollIntoView({block:"nearest"});},[openedCache?.kind]);
   async function submit(kind:CacheKind,weekStart:number){
-    if(busy)return;
+    if(claimInFlight.current)return;
+    claimInFlight.current=true;
     setBusy(kind+weekStart);setError("");
     try{
       const response=await fetch("/api/game/weekly-cache/claim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({kind,weekStart,action:"open"})});
-      const result=await response.json() as {error?:string};
-      if(!response.ok)throw Error(result.error??"Unable to claim weekly cache.");
-      onReward();
+      const result=await response.json() as {error?:string;result?:WeeklyReward};
+      if(!response.ok||!result.result)throw Error(result.error??"Unable to claim weekly cache.");
+      onReward(kind,result.result);
       if(mounted.current)setReceiptKind(kind);
       await refresh();
     }catch(e){await refresh();if(mounted.current)setError(e instanceof Error?e.message:"Unable to claim weekly cache.");}
-    finally{if(mounted.current)setBusy("");}
+    finally{claimInFlight.current=false;if(mounted.current)setBusy("");}
   }
   return createPortal(<dialog ref={dialog} className="weekly-caches-dialog" onCancel={e=>{e.preventDefault();if(!busy)onClose();}} onClick={e=>{if(e.target===e.currentTarget&&!busy)onClose();}}>
     <div className="weekly-caches-content">
@@ -101,8 +103,8 @@ export default function WeeklyCaches({onClose,onReward,pinnedKind,onPin,onStatus
       {initial&&!status&&<p>Loading weekly cache progress…</p>}
       {status&&<>
 
-        <div className="weekly-caches-grid">{status.caches.map(cache=><article className={`weekly-cache-card cache-${cache.kind}`} key={cache.kind}>
-          <div className="weekly-cache-card-title"><img src={image(cache.kind)} alt=""/><div><h3>{WEEKLY_DEFINITIONS[cache.kind].name}</h3><small>{cache.receipt?"OPENED":cache.ready?"READY TO OPEN":"IN PROGRESS"}</small></div><CachePinButton active={pinnedKind===cache.kind} label={WEEKLY_DEFINITIONS[cache.kind].name} onClick={()=>onPin(cache)}/></div>
+        <div className="weekly-caches-grid">{status.caches.map(cache=><article className={`weekly-cache-card cache-${cache.kind}${busy===cache.kind+cache.weekStart?" cache-opening":""}`} key={cache.kind}>
+          <div className="weekly-cache-card-title"><img className="director-cache-icon" src={image(cache.kind)} alt=""/><div><h3>{WEEKLY_DEFINITIONS[cache.kind].name}</h3><small>{cache.receipt?"OPENED":cache.ready?"READY TO OPEN":"IN PROGRESS"}</small></div><CachePinButton active={pinnedKind===cache.kind} label={WEEKLY_DEFINITIONS[cache.kind].name} onClick={()=>onPin(cache)}/></div>
           <div className="weekly-objectives">
             <section className="weekly-website-objectives"><h4>Discordiny</h4><div className="weekly-objective-rows">{cache.website.map(o=><ProgressLine key={o.key+":"+o.count} label={o.label} completed={o.completed} required={o.required} completedActivities={o.completedActivities}/>)}</div></section>
             <section className="weekly-ingame-objectives"><h4>Destiny 2</h4><div className="weekly-objective-rows">{cache.inGame.map(o=><ProgressLine key={o.key} label={o.label} completed={o.completed} required={o.required} eligibleActivities={o.eligibleActivities??[]}/>)}</div></section>
