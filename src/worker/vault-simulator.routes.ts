@@ -14,7 +14,7 @@ function simulatorCatalog(db:D1Database){
     .bind(...SIMULATOR_SOURCES).all<CatalogRow>().then(result=>result.results).catch(error=>{cache.delete(db);throw error;});
   cache.set(db,{expires:Date.now()+300000,data});return data;
 }
-export function registerVaultSimulatorRoutes(app:Hono<{Bindings:Env}>,getPlayer:(request:Request)=>number|null,_legacyOwnerCheck?:(request:Request)=>boolean){
+export function registerVaultSimulatorRoutes(app:Hono<{Bindings:Env}>,getPlayer:(request:Request)=>number|null,isOwner:(request:Request)=>boolean=()=>false){
   const gate:MiddlewareHandler<{Bindings:Env}>=async(c,next)=>{
     if(c.env.DISCORDINY_ENV!=="beta")return c.json({error:"Unavailable"},404);
     // The global Beta middleware has already verified the session and invitation.
@@ -31,7 +31,7 @@ export function registerVaultSimulatorRoutes(app:Hono<{Bindings:Env}>,getPlayer:
       readVaultRecentHistory(c.env.DB,uid).catch(()=>[]),
       c.env.DB.prepare("SELECT weapon_name FROM vault_weapon_favorites WHERE user_id=? ORDER BY created_at ASC").bind(uid).all<{weapon_name:string}>().then(rows=>rows.results.map(row=>row.weapon_name)).catch(()=>[]),
     ]);
-    const snapshot:VaultSimulatorSnapshot={authenticated:true,weapons:buildSimulatorWeapons(catalog,owned.results),recent:recentVaultWeapons(history,catalog,owned.results),favorites};
+    const snapshot:VaultSimulatorSnapshot={authenticated:true,canEditLayout:isOwner(c.req.raw)===true,weapons:buildSimulatorWeapons(catalog,owned.results),recent:recentVaultWeapons(history,catalog,owned.results),favorites};
     return c.json(snapshot);
   });
   app.get(PREFIX+"/weapon",async c=>{

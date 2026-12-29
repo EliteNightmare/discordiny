@@ -18,7 +18,7 @@ export type SimulatorOwnership={owned:boolean;masterwork:number};
 export const SIMULATOR_MAX_MASTERWORK=77;
 export type SimulatorWeapon={name:string;rarity:string|null;source:string;activityType:string|null;variantSuffix:SimulatorSuffix;normal:SimulatorOwnership;adept:SimulatorOwnership};
 export type SimulatorRecent={name:string;source:string;masterwork:number;acquiredAt:string};
-export type VaultSimulatorSnapshot={authenticated:true;weapons:SimulatorWeapon[];recent?:SimulatorRecent[];favorites?:string[]};
+export type VaultSimulatorSnapshot={authenticated:true;canEditLayout:boolean;weapons:SimulatorWeapon[];recent?:SimulatorRecent[];favorites?:string[]};
 export const COSMODROME_SVG_NAMES=COSMODROME_SIMULATOR_NAMES.flatMap(name=>[name,name+" (Adept)"]);
 export const SIMULATOR_SOURCES=VAULT_CATEGORIES.flatMap(category=>category.directSource?[category.directSource]:(category.activities??[]).map(activity=>activity.weaponSource));
 const sourceSet=new Set<string>(SIMULATOR_SOURCES);

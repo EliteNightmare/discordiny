@@ -8,7 +8,7 @@ import {getPinnacleBanner,getPinnacleImage} from "../lib/pinnacleBanners";
 import {getDestinationBanner} from "../lib/destinationBanners";
 import {simulatorDisplayWeapons,simulatorVariantSuffix,SIMULATOR_MAX_MASTERWORK,type SimulatorWeapon,type SimulatorTier} from "../../shared/vault-simulator";
 
-export default function SimulatorCollection({weapons,source,title,tier,onTierChange,focusWeapon,favorites,onToggleFavorite,onAction}:{weapons:SimulatorWeapon[];source:string;title:string;tier:SimulatorTier;onTierChange:(tier:SimulatorTier)=>void;focusWeapon?:string;favorites:string[];onToggleFavorite:(name:string)=>void;onAction:(name:string,action:"unlock"|number,source:string)=>void}){
+export default function SimulatorCollection({weapons,source,title,tier,onTierChange,focusWeapon,favorites,onToggleFavorite,onAction,canEditLayout}:{weapons:SimulatorWeapon[];canEditLayout:boolean;source:string;title:string;tier:SimulatorTier;onTierChange:(tier:SimulatorTier)=>void;focusWeapon?:string;favorites:string[];onToggleFavorite:(name:string)=>void;onAction:(name:string,action:"unlock"|number,source:string)=>void}){
   const [selectedName,setSelectedName]=useState<string|null>(focusWeapon??null);
   const [requestedRanks,setRequestedRanks]=useState(1);
   const visible=simulatorDisplayWeapons(weapons).map(weapon=>({...weapon,image:findWeaponIcon(weapon.source,weapon.name)??findWeaponIcon(weapon.source,weapon.catalogName)??null}));
@@ -41,5 +41,5 @@ export default function SimulatorCollection({weapons,source,title,tier,onTierCha
     </>}
   </div>;
   if(!visible.length)return <p className="collections-empty">No weapons in this collection yet.</p>;
-  return <VaultProjection source={source} title={title} banner={banner} tier={tier} onTierChange={onTierChange} weapons={visible} selectedName={selectedName} detail={detail} onSelect={weapon=>select(weapon.name)} onClose={()=>setSelectedName(null)}/>;
+  return <VaultProjection canEditLayout={canEditLayout} source={source} title={title} banner={banner} tier={tier} onTierChange={onTierChange} weapons={visible} selectedName={selectedName} detail={detail} onSelect={weapon=>select(weapon.name)} onClose={()=>setSelectedName(null)}/>;
 }

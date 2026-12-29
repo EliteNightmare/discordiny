@@ -36,7 +36,7 @@ test("preview route checks authenticated Beta access and exposes all configured 
  assert.equal((await request("weapon?name="+encodeURIComponent(COSMODROME_SVG_NAMES[0]),0)).status,403);
  assert.equal(queries.length,0);assert.equal(objects.length,0);
  const response=await request("preview");assert.equal(response.status,200);assert.match(response.headers.get("cache-control"),/no-store/);
- const data=await response.json();assert.equal(data.weapons.length,11);
+ const data=await response.json();assert.equal(data.canEditLayout,true);assert.equal(data.weapons.length,11);
  assert.equal(data.weapons.filter(w=>w.source==="cosmodrome").length,6);
  assert.equal(data.weapons.find(w=>w.source==="vog").variantSuffix,"Timelost");
  assert.deepEqual(data.weapons.find(w=>w.source==="vog").adept,{owned:true,masterwork:33});
@@ -48,7 +48,7 @@ test("preview route checks authenticated Beta access and exposes all configured 
  assert.deepEqual(data.weapons[0].normal,{owned:true,masterwork:14});
  assert.deepEqual(data.weapons[0].adept,{owned:false,masterwork:0});
  const playerResponse=await request("preview",1);assert.equal(playerResponse.status,200);
- const player=await playerResponse.json();
+ const player=await playerResponse.json();assert.equal(player.canEditLayout,false);
  assert.deepEqual(player.weapons[0].normal,{owned:false,masterwork:0});
  assert.deepEqual(player.weapons[0].adept,{owned:true,masterwork:77});
  assert.deepEqual(player.favorites,[]);assert.deepEqual(player.recent,[]);
@@ -348,4 +348,21 @@ test("projection uses native silhouette hit-testing rather than rectangular butt
  assert.match(projection,/tabIndex=\{inspecting\?-1:0\}/);
  assert.match(projection,/onPointerDown=\{event=>pointerDown\(event,weapon\)\}/);
  assert.match(projection,/setPointerCapture\(event.pointerId\)/);
+});
+
+test("layout editing is owner-only while public Beta simulation and preview remain available",()=>{
+ const route=read("src/worker/vault-simulator.routes.ts"),vault=read("src/react-app/pages/Vault.tsx"),collection=read("src/react-app/components/SimulatorCollection.tsx"),projection=read("src/react-app/components/VaultProjection.tsx");
+ assert.match(route,/canEditLayout:isOwner\(c.req.raw\)===true/);
+ assert.match(vault,/canEditLayout=\{simulator.canEditLayout===true\}/);
+ assert.match(collection,/<VaultProjection canEditLayout=\{canEditLayout\}/);
+ assert.match(projection,/const moving=canEditLayout===true&&editMode/);
+ assert.match(projection,/\{canEditLayout&&<label className="vault-projection-move"/);
+ assert.match(projection,/\{moving&&<div className="vault-projection-transform"/);
+ assert.match(projection,/\{moving&&<button type="button" className="vault-projection-reset"/);
+ assert.match(projection,/function move\([^\n]*\n\s*if\(!moving\|\|!stage.current\)return/);
+ assert.match(projection,/function reset\(\)\{\s*if\(!moving\)return/);
+ assert.match(projection,/function orient\([^\n]*\n\s*if\(!moving\|\|!edited\)return/);
+ assert.match(projection,/if\(!canEditLayout\)return;\s*const save=/);
+ assert.match(projection,/if\(!canEditLayout\)return;\s*const timer=/);
+ assert.match(projection,/if\(!moving\)\{selectedButton.current=event.currentTarget;setHovered\(null\);onSelect\(weapon\)/);
 });

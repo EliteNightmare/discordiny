@@ -14,10 +14,11 @@ function initialLayouts(source:string,names:readonly string[]):SimulatorLayouts{
   return readSharedSimulatorLayouts(saved,legacy,names);
 }
 type Drag={pointer:number;name:string;dx:number;dy:number};
-export default function VaultProjection<T extends ProjectedWeapon>({source,title,banner,tier,onTierChange,weapons,selectedName,detail,onSelect,onClose}:{source:string;title:string;banner?:string;tier:SimulatorTier;onTierChange:(tier:SimulatorTier)=>void;weapons:T[];selectedName:string|null;detail:ReactNode;onSelect:(weapon:T)=>void;onClose:()=>void}){
+export default function VaultProjection<T extends ProjectedWeapon>({source,title,banner,tier,onTierChange,weapons,selectedName,detail,onSelect,onClose,canEditLayout=false}:{source:string;canEditLayout?:boolean;title:string;banner?:string;tier:SimulatorTier;onTierChange:(tier:SimulatorTier)=>void;weapons:T[];selectedName:string|null;detail:ReactNode;onSelect:(weapon:T)=>void;onClose:()=>void}){
   const families=weapons.filter(weapon=>weapon.tier==="normal").map(weapon=>weapon.catalogName);
   const STORE=simulatorLayoutKey(source);
-  const [moving,setMoving]=useState(false);
+  const [editMode,setMoving]=useState(false);
+  const moving=canEditLayout===true&&editMode;
   const [compact,setCompact]=useState(()=>window.matchMedia(MOBILE).matches);
   const [layouts,setLayouts]=useState(()=>initialLayouts(source,families));
   const latestLayouts=useRef(layouts);
@@ -66,14 +67,16 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
     return()=>observer.disconnect();
   },[]);
   useEffect(()=>{
+    if(!canEditLayout)return;
     const save=()=>{try{localStorage.setItem(STORE,JSON.stringify(latestLayouts.current));}catch{/* Storage is optional. */}};
     window.addEventListener("pagehide",save);
     return()=>{save();window.removeEventListener("pagehide",save);};
-  },[STORE]);
+  },[STORE,canEditLayout]);
   useEffect(()=>{
+    if(!canEditLayout)return;
     const timer=window.setTimeout(()=>{try{localStorage.setItem(STORE,JSON.stringify(latestLayouts.current));}catch{/* Storage is optional. */}},180);
     return()=>window.clearTimeout(timer);
-  },[layouts,STORE]);
+  },[layouts,STORE,canEditLayout]);
   function loadedArt(event:SyntheticEvent<HTMLImageElement>,name:string,fallback=false){
     const image=event.currentTarget,src=image.currentSrc||image.src;
     if(hitShapes[name]?.src===src)return;
@@ -96,7 +99,7 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
     window.requestAnimationFrame(()=>target?.focus({preventScroll:true}));
   }
   function move(name:string,point:{x:number;y:number},element:HTMLElement){
-    if(!stage.current)return;
+    if(!moving||!stage.current)return;
     const canvas=stage.current.getBoundingClientRect(),size=element.getBoundingClientRect();
     const next=clampSimulatorPoint(point,canvas,size);
     setLayouts(old=>({...old,[key]:{...old[key],[name]:{...old[key][name],...next}}}));
@@ -121,6 +124,7 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
     if(event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.releasePointerCapture(event.pointerId);
   }
   function reset(){
+    if(!moving)return;
     cancelDrag();setHovered(null);setLayouts(old=>({...old,[key]:defaultSimulatorLayout(compact,families)}));
   }
   function orient(changes:Partial<Pick<SimulatorPlacement,"rotation"|"mirrored"|"size">>){
@@ -159,7 +163,7 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
       <div className="vault-projection-title"><p>{visible.filter(w=>w.owned).length} / {visible.length} obtained · {visible.filter(w=>w.owned&&w.masterwork>=SIMULATOR_MAX_MASTERWORK).length} masterworked</p></div>
       <div className="vault-projection-settings">
         <div className="vault-projection-tier" role="group" aria-label="Weapon variant"><button type="button" aria-pressed={tier==="normal"} onClick={()=>switchTier("normal")}>Normal</button><button type="button" aria-pressed={tier==="adept"} onClick={()=>switchTier("adept")}>Adept</button></div>
-        <label className="vault-projection-move"><input type="checkbox" checked={moving} onChange={event=>{cancelDrag();setHovered(null);onClose();setMoving(event.target.checked);if(event.target.checked)setSelectedFamily(old=>visible.some(weapon=>weapon.catalogName===old)?old:visible[0]?.catalogName??null);}}/><span>Move / resize weapons</span></label>
+        {canEditLayout&&<label className="vault-projection-move"><input type="checkbox" checked={moving} onChange={event=>{if(!canEditLayout)return;cancelDrag();setHovered(null);onClose();setMoving(event.target.checked);if(event.target.checked)setSelectedFamily(old=>visible.some(weapon=>weapon.catalogName===old)?old:visible[0]?.catalogName??null);}}/><span>Move / resize weapons</span></label>}
         {moving&&<button type="button" className="vault-projection-reset" onClick={reset}>Reset layout</button>}
       </div>
     </div>
