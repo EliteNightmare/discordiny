@@ -192,7 +192,7 @@
   62%{transform:translateX(-200%);opacity:.8}
   63%,100%{transform:translateX(-200%);opacity:0}
 }
-.vault-simulator-screen .has-uninspected{position:relative;padding-right:25px!important;overflow:hidden}
+.vault-simulator-screen .has-uninspected{position:relative;padding-right:36px!important;overflow:hidden}
 .vault-simulator-screen .has-uninspected::after,
 .vault-projection-stage:not(.inspecting) .vault-projection-weapon.uninspected .vault-projection-placeholder::after{
   content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
@@ -212,8 +212,8 @@
   .vault-projection-stage:not(.inspecting) .vault-projection-weapon.uninspected .vault-projection-art,
   .vault-projection-stage:not(.inspecting) .vault-projection-weapon.uninspected .vault-projection-placeholder{filter:drop-shadow(0 0 7px #e7f2ffdd)}
 }
-.simulator-uninspected-marker{position:absolute;z-index:1;top:5px;right:5px;width:16px;height:16px;display:grid;place-items:center;box-sizing:border-box;border:1px solid #a9d8ee80;border-radius:50%;background:#213b4d;color:#d9f5ff;font-size:11px;font-weight:850;line-height:1;text-shadow:0 0 6px #bdeaff8c;pointer-events:none}
-@media(max-width:800px){.vault-simulator-screen .collections-category.has-uninspected{padding:18px 3px 5px!important}.simulator-uninspected-marker{top:3px;right:3px}}
+.simulator-uninspected-marker{position:absolute;z-index:1;top:5px;right:5px;min-width:18px;height:18px;padding:0 4px;display:grid;place-items:center;box-sizing:border-box;border:1px solid #a9d8ee80;border-radius:999px;background:#213b4d;color:#d9f5ff;font-size:11px;font-weight:850;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1;text-shadow:0 0 6px #bdeaff8c;pointer-events:none}
+@media(max-width:800px){.vault-simulator-screen .collections-category.has-uninspected{padding:22px 3px 5px!important}.simulator-uninspected-marker{top:3px;right:3px}}
 /* The favourite control belongs to the entire inspect banner, independent of the upgrade panel. */
 .vault-projection-favourite{position:absolute;z-index:8;top:clamp(12px,2vw,24px);right:clamp(12px,2vw,24px);display:grid;place-items:center;width:42px;height:42px;box-sizing:border-box;padding:0;border:1px solid #91afc278;border-radius:4px;background:#0d1925e8;color:#e4edf5;font:inherit;font-size:28px;line-height:1;cursor:pointer;pointer-events:auto}
 .vault-projection-favourite[aria-pressed=true]{color:#ffdc84;border-color:#e9bb60;background:#41351ee8;box-shadow:0 0 12px #e9bb6033}

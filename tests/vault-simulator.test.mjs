@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {Hono} from "hono";
 import {readFileSync} from "node:fs";
-import {COSMODROME_SIMULATOR_NAMES,COSMODROME_SVG_NAMES,simulatorSvgKey,defaultSimulatorLayout,readSimulatorLayout,clampSimulatorPoint,readSharedSimulatorLayouts,normalizeSimulatorRotation,normalizeSimulatorSize,simulatorWeaponGeometry,simulatorCombinedWeaponGeometry,simulatorVariantPane,toggleSimulatorFavorite,simulatorInspectionKey,readSimulatorInspections,simulatorUninspectedWeapons,applySimulatorAction,SIMULATOR_MAX_MASTERWORK,simulatorSvgCandidates,simulatorLayoutKey,simulatorSlotSize,buildSimulatorWeapons,buildSimulatorOverview,simulatorDisplayWeapons,SIMULATOR_SOURCES} from "../src/shared/vault-simulator.ts";
+import {COSMODROME_SIMULATOR_NAMES,COSMODROME_SVG_NAMES,simulatorSvgKey,defaultSimulatorLayout,readSimulatorLayout,clampSimulatorPoint,readSharedSimulatorLayouts,normalizeSimulatorRotation,normalizeSimulatorSize,simulatorWeaponGeometry,simulatorCombinedWeaponGeometry,simulatorVariantPane,toggleSimulatorFavorite,simulatorInspectionKey,readSimulatorInspections,simulatorUninspectedWeapons,simulatorUninspectedSourceCounts,simulatorCountUninspectedSources,applySimulatorAction,SIMULATOR_MAX_MASTERWORK,simulatorSvgCandidates,simulatorLayoutKey,simulatorSlotSize,buildSimulatorWeapons,buildSimulatorOverview,simulatorDisplayWeapons,SIMULATOR_SOURCES} from "../src/shared/vault-simulator.ts";
 import {removeSimulatorBackdrop,COSMODROME_BACKGROUND_PATH_HASHES} from "../src/worker/game/vault-simulator-art.ts";
 import {hitShapeFromAlpha,iconHitShape} from "../src/react-app/lib/weapon-hit-shape.ts";
 import {registerVaultSimulatorRoutes} from "../src/worker/vault-simulator.routes.ts";
@@ -454,10 +454,10 @@ test("inspection indicators reach categories, groups, pools and silhouettes unti
  const vault=read("src/react-app/pages/Vault.tsx"),collection=read("src/react-app/components/SimulatorCollection.tsx"),projection=read("src/react-app/components/VaultProjection.tsx"),css=read("src/react-app/components/VaultProjection.css");
  assert.match(vault,/discordiny-vault-inspected-v1-"\+simulator.playerId/);
  assert.match(vault,/if\(realOwnedKeys.has\(key\)\)saved.add\(key\)/);
- assert.match(vault,/sources.some\(source=>uninspectedSources.has/);
- assert.match(vault,/activity.group===group&&uninspectedSources.has/);
- assert.match(vault,/const hasUninspected=uninspectedSources.has\(activity.weaponSource.toLowerCase\(\)\)/);
- assert.equal((vault.match(/hasUninspected&&<UninspectedMarker\/>/g)??[]).length,3);
+ assert.match(vault,/simulatorCountUninspectedSources\(uninspectedCounts,sources\)/);
+ assert.match(vault,/simulatorCountUninspectedSources\(uninspectedCounts,\(category.activities\?\?\[\]\).filter\(activity=>activity.group===group\).map\(activity=>activity.weaponSource\)\)/);
+ assert.match(vault,/const newCount=simulatorCountUninspectedSources\(uninspectedCounts,\[activity.weaponSource\]\)/);
+ assert.equal((vault.match(/newCount>0&&<UninspectedMarker count=\{newCount\}\/>/g)??[]).length,3);
  assert.match(collection,/onInspect\(name,source\);setSelectedName/);
  assert.match(collection,/if\(focusWeapon\)onInspect\(focusWeapon,source\)/);
  assert.match(vault,/if\(!uninspectedKeys.has\(key\)\)return/);
@@ -499,9 +499,9 @@ test("simulator favorite slots retain regular weapon icons, not SVG projections"
  assert.match(slots,/weapon && jumpToWeapon\(weapon\)/);
 });
 
-test("uninspected indicators use exclamation marks and the old horizontal scan animation",()=>{
+test("uninspected indicators display counts and retain the old horizontal scan animation",()=>{
  const vault=read("src/react-app/pages/Vault.tsx"),projection=read("src/react-app/components/VaultProjection.tsx"),css=read("src/react-app/components/VaultProjection.css");
- assert.match(vault,/title="Uninspected weapons">!<\/span>/);
+ assert.match(vault,/title=\{label\}>\{count\}<\/span>/);
  assert.match(projection,/weapon.uninspected&&<><defs><clipPath id=\{scan\+"-clip"\}><path d=\{hit.path\}/);
  assert.match(projection,/<rect className="vault-projection-horizontal-shine"[^>]*pointerEvents="none"/);
  assert.match(css,/@keyframes simulator-weapon-scan\{[\s\S]*?transform:translateX\(-200%\)/);
@@ -517,4 +517,20 @@ test("viewing a weapon tooltip clears only its inspection indicator without open
  assert.match(projection,/else if\(event.currentTarget.matches\(":focus-visible"\)\)lookAtWeapon\(weapon\)/);
  assert.match(collection,/onLook=\{weapon=>onInspect\(weapon.name,weapon.source\)\}/);
  assert.match(collection,/onSelect=\{weapon=>select\(weapon.name\)\}/);
+});
+
+test("new weapon badge totals count unviewed variants once per loot pool and decrease to zero",()=>{
+ const catalog=[{name:"Example",source:"cosmodrome"},{name:"Other",source:"cosmodrome"},{name:"Third",source:"strike"}].map(w=>({...w,rarity:null,activity_type:null}));
+ const weapons=buildSimulatorWeapons(catalog,["Example","Example (Adept)","Other (Adept)","Third"].map(weapon_name=>({weapon_name,masterwork:0})));
+ const seen=new Set();
+ const counts=()=>simulatorUninspectedSourceCounts(simulatorUninspectedWeapons(weapons,seen));
+ assert.equal(simulatorCountUninspectedSources(counts(),["cosmodrome"]),3);
+ assert.equal(simulatorCountUninspectedSources(counts(),["strike"]),1);
+ assert.equal(simulatorCountUninspectedSources(counts(),["cosmodrome","strike","Cosmodrome"]),4);
+ seen.add(simulatorInspectionKey("cosmodrome","Example (Adept)"));
+ assert.equal(simulatorCountUninspectedSources(counts(),["cosmodrome","strike"]),3);
+ seen.add(simulatorInspectionKey("cosmodrome","Example"));
+ seen.add(simulatorInspectionKey("cosmodrome","Other (Adept)"));
+ assert.equal(simulatorCountUninspectedSources(counts(),["cosmodrome"]),0);
+ assert.equal(simulatorCountUninspectedSources(counts(),["strike","unknown"]),1);
 });

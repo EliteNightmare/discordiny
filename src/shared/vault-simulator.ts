@@ -84,6 +84,17 @@ export function readSimulatorInspections(value:unknown):Set<string>{
 export function simulatorUninspectedWeapons(weapons:readonly SimulatorWeapon[],inspected:ReadonlySet<string>){
   return simulatorDisplayWeapons(weapons).filter(weapon=>weapon.owned&&!inspected.has(simulatorInspectionKey(weapon.source,weapon.name)));
 }
+export function simulatorUninspectedSourceCounts(uninspected:readonly {source:string}[]){
+  const counts=new Map<string,number>();
+  for(const weapon of uninspected){
+    const source=weapon.source.trim().toLowerCase();
+    counts.set(source,(counts.get(source)??0)+1);
+  }
+  return counts;
+}
+export function simulatorCountUninspectedSources(counts:ReadonlyMap<string,number>,sources:readonly string[]){
+  return [...new Set(sources.map(source=>source.trim().toLowerCase()))].reduce((total,source)=>total+(counts.get(source)??0),0);
+}
 export function buildSimulatorOverview(weapons:readonly SimulatorWeapon[],recent:readonly SimulatorRecent[],favorites:readonly (string|SimulatorFavorite)[]){
   const sources:Record<string,{normal:{owned:number;total:number;maxed:number};adept:{owned:number;total:number;maxed:number}}>={};
   const display=simulatorDisplayWeapons(weapons);

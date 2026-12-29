@@ -5,7 +5,7 @@ import ArsenalIcon from "../components/arsenal/ArsenalIcon";
 import { findWeaponIcon, fallbackWeaponIconOnError } from "../lib/weaponIcons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import SimulatorCollection from "../components/SimulatorCollection";
-import {applySimulatorAction,buildSimulatorOverview,simulatorDisplayWeapons,simulatorSvgUrl,toggleSimulatorFavorite,simulatorInspectionKey,readSimulatorInspections,simulatorUninspectedWeapons,type VaultSimulatorSnapshot,type SimulatorFavorite} from "../../shared/vault-simulator";
+import {applySimulatorAction,buildSimulatorOverview,simulatorDisplayWeapons,simulatorSvgUrl,toggleSimulatorFavorite,simulatorInspectionKey,readSimulatorInspections,simulatorUninspectedWeapons,simulatorUninspectedSourceCounts,simulatorCountUninspectedSources,type VaultSimulatorSnapshot,type SimulatorFavorite} from "../../shared/vault-simulator";
 import TopBar from "../components/TopBar";
 import { fetchProfileSnapshot, invalidateProfileSnapshot } from "../lib/profileRequest";
 import ArsenalLayout from "../components/arsenal/ArsenalLayout";
@@ -61,7 +61,7 @@ function readSavedInspections(key:string|null){
   if(!key)return new Set<string>();
   try{return readSimulatorInspections(JSON.parse(localStorage.getItem(key)??"[]"));}catch{return new Set<string>();}
 }
-function UninspectedMarker(){return <span className="simulator-uninspected-marker" role="img" aria-label="Uninspected weapons" title="Uninspected weapons">!</span>;}
+function UninspectedMarker({count}:{count:number}){const label=count+" unviewed weapon"+(count===1?"":"s");return <span className="simulator-uninspected-marker" role="img" aria-label={label} title={label}>{count}</span>;}
 
 function Vault({simulator}:{simulator?:VaultSimulatorSnapshot}={}) {
   const tokenRevision=useRef(0);
@@ -72,7 +72,7 @@ function Vault({simulator}:{simulator?:VaultSimulatorSnapshot}={}) {
   const [inspected,setInspected]=useState(()=>new Set([...readSavedInspections(inspectionStorageKey)].filter(key=>realOwnedKeys.has(key))));
   const uninspected=useMemo(()=>simulatorUninspectedWeapons(simulatorWeapons,inspected),[simulatorWeapons,inspected]);
   const uninspectedKeys=useMemo(()=>new Set(uninspected.map(w=>simulatorInspectionKey(w.source,w.name))),[uninspected]);
-  const uninspectedSources=useMemo(()=>new Set(uninspected.map(w=>w.source.toLowerCase())),[uninspected]);
+  const uninspectedCounts=useMemo(()=>simulatorUninspectedSourceCounts(uninspected),[uninspected]);
   useEffect(()=>{
     if(!inspectionStorageKey)return;
     const saved=readSavedInspections(inspectionStorageKey);
@@ -346,14 +346,14 @@ function Vault({simulator}:{simulator?:VaultSimulatorSnapshot}={}) {
                   <span className="collections-label">CATEGORIES</span>
                   {VAULT_CATEGORIES.map(item => {
                     const sources = item.directSource ? [item.directSource] : (item.activities ?? []).map(a => a.weaponSource);
-                    const hasUninspected=sources.some(source=>uninspectedSources.has(source.toLowerCase()));
+                    const newCount=simulatorCountUninspectedSources(uninspectedCounts,sources);
                     const rows = sources.map(source => overview?.sources[source.toLowerCase()]).filter((row): row is NonNullable<typeof row> => Boolean(row));
                     const total = rows.reduce((n,row) => n + row.normal.total + row.adept.total, 0);
                     const owned = rows.reduce((n,row) => n + row.normal.owned + row.adept.owned, 0);
                     const maxed = rows.reduce((n,row) => n + row.normal.maxed + row.adept.maxed, 0);
                     return <button key={item.slug} type="button" aria-current={category.slug === item.slug ? "page" : undefined}
-                      className={`collections-category${category.slug === item.slug ? " selected" : ""}${total > 0 && maxed >= total && rows.length === sources.length ? " mastered" : ""}${hasUninspected?" has-uninspected":""}`}
-                      onClick={() => openCategory(item)}><strong>{item.name.toUpperCase()}</strong>{hasUninspected&&<UninspectedMarker/>}
+                      className={`collections-category${category.slug === item.slug ? " selected" : ""}${total > 0 && maxed >= total && rows.length === sources.length ? " mastered" : ""}${newCount>0?" has-uninspected":""}`}
+                      onClick={() => openCategory(item)}><strong>{item.name.toUpperCase()}</strong>{newCount>0&&<UninspectedMarker count={newCount}/>}
                       {overview && total > 0 && <small>{owned >= total ? `${maxed}/${total} MAXED` : `${owned}/${total} UNLOCKED`}</small>}
                     </button>;
                   })}
@@ -362,27 +362,27 @@ function Vault({simulator}:{simulator?:VaultSimulatorSnapshot}={}) {
                   <header className="collections-heading">
                     <div className="collections-source-title"><span className="vault-eyebrow">{category.name.toUpperCase()}</span><h2>{selectedActivity?.name ?? category.name}</h2></div>
                     {groups.length > 0 && <nav className="collections-group-tabs" aria-label={`${category.name} activity types`}>
-                      {groups.map(group => {const hasUninspected=category.activities?.some(activity=>activity.group===group&&uninspectedSources.has(activity.weaponSource.toLowerCase()));return <button type="button" key={group} className={(group === (activeGroup ?? groups[0]) ? "selected" : "")+(hasUninspected?" has-uninspected":"")} aria-pressed={group === (activeGroup ?? groups[0])} onClick={() => {
+                      {groups.map(group => {const newCount=simulatorCountUninspectedSources(uninspectedCounts,(category.activities??[]).filter(activity=>activity.group===group).map(activity=>activity.weaponSource));return <button type="button" key={group} className={(group === (activeGroup ?? groups[0]) ? "selected" : "")+(newCount>0?" has-uninspected":"")} aria-pressed={group === (activeGroup ?? groups[0])} onClick={() => {
                         if (group === activeGroup) return;
                         pendingScrollY.current = window.scrollY;
                         setActiveGroup(group);
                         const first = category.activities?.find(activity => activity.group === group);
                         if (first) { setActivitySlug(first.slug); setFocusWeapon(undefined); setAnimationKey(value => value + 1); }
-                      }}><span className="collections-full-name">{group}</span><span className="collections-short-name">{shortName(group)}</span>{hasUninspected&&<UninspectedMarker/>}</button>;})}
+                      }}><span className="collections-full-name">{group}</span><span className="collections-short-name">{shortName(group)}</span>{newCount>0&&<UninspectedMarker count={newCount}/>}</button>;})}
                     </nav>}
                   </header>
                   <div className="collections-workspace">
                     <nav className="collections-subnav" aria-label={`${category.name} loot pools`}>
                       <span className="collections-label">{category.name.toUpperCase()}</span>
                       {visibleActivities?.map(activity => {
-                        const hasUninspected=uninspectedSources.has(activity.weaponSource.toLowerCase());
+                        const newCount=simulatorCountUninspectedSources(uninspectedCounts,[activity.weaponSource]);
                         const sourceStats = overview?.sources[activity.weaponSource.toLowerCase()];
                         const stats = sourceStats ? { total: sourceStats.normal.total + sourceStats.adept.total, owned: sourceStats.normal.owned + sourceStats.adept.owned, maxed: sourceStats.normal.maxed + sourceStats.adept.maxed } : undefined;
                         const complete = Boolean(stats && stats.total > 0 && stats.owned >= stats.total);
                         const mastered = Boolean(complete && stats && stats.maxed >= stats.total);
                         return <button key={activity.slug} type="button" aria-pressed={activity.slug === activitySlug}
-                          className={`collections-subcategory${activity.slug === activitySlug ? " selected" : ""}${mastered ? " mastered" : complete ? " complete" : ""}${hasUninspected?" has-uninspected":""}`}
-                          onClick={() => selectActivity(activity.slug)}><span className="collections-full-name">{activity.name}</span><span className="collections-short-name">{shortName(activity.name)}</span>{hasUninspected&&<UninspectedMarker/>}
+                          className={`collections-subcategory${activity.slug === activitySlug ? " selected" : ""}${mastered ? " mastered" : complete ? " complete" : ""}${newCount>0?" has-uninspected":""}`}
+                          onClick={() => selectActivity(activity.slug)}><span className="collections-full-name">{activity.name}</span><span className="collections-short-name">{shortName(activity.name)}</span>{newCount>0&&<UninspectedMarker count={newCount}/>}
                           {stats && stats.total > 0 && <small>{complete ? `${stats.maxed}/${stats.total} MAXED` : `${stats.owned}/${stats.total} UNLOCKED`}</small>}
                         </button>;
                       })}
