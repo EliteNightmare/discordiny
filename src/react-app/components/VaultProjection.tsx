@@ -1,5 +1,6 @@
-import {useEffect,useRef,useState,type CSSProperties,type PointerEvent,type ReactNode} from "react";
+import {useEffect,useRef,useState,type CSSProperties,type PointerEvent,type ReactNode,type SyntheticEvent} from "react";
 import {fallbackWeaponIconOnError} from "../lib/weaponIcons";
+import {sampleWeaponHitShape,iconHitShape,type WeaponHitShape} from "../lib/weapon-hit-shape";
 import {clampSimulatorPoint,defaultSimulatorLayout,readSharedSimulatorLayouts,normalizeSimulatorRotation,normalizeSimulatorSize,simulatorWeaponGeometry,simulatorSlotSize,simulatorLayoutKey,simulatorSvgUrl,SIMULATOR_MAX_MASTERWORK,SIMULATOR_SIZE_MIN,SIMULATOR_SIZE_MAX,SIMULATOR_SIZE_DEFAULT,type SimulatorLayouts,type SimulatorPlacement,type SimulatorTier} from "../../shared/vault-simulator";
 import "./VaultProjection.css";
 
@@ -26,6 +27,7 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
   const [hovered,setHovered]=useState<string|null>(null);
   const [dragging,setDragging]=useState<string|null>(null);
   const [failed,setFailed]=useState<Record<string,boolean>>({});
+  const [hitShapes,setHitShapes]=useState<Record<string,{src:string;shape:WeaponHitShape|null}>>({});
   const stage=useRef<HTMLDivElement>(null);
   const backButton=useRef<HTMLButtonElement>(null);
   const selectedButton=useRef<HTMLButtonElement|null>(null);
@@ -72,6 +74,20 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
     const timer=window.setTimeout(()=>{try{localStorage.setItem(STORE,JSON.stringify(latestLayouts.current));}catch{/* Storage is optional. */}},180);
     return()=>window.clearTimeout(timer);
   },[layouts,STORE]);
+  function loadedArt(event:SyntheticEvent<HTMLImageElement>,name:string,fallback=false){
+    const image=event.currentTarget,src=image.currentSrc||image.src;
+    if(hitShapes[name]?.src===src)return;
+    const sampled=sampleWeaponHitShape(image);
+    // Fallback PNG cards are selectable only over their visible icon, even
+    // if its external origin prevents extracting the alpha channel.
+    const shape=sampled??(fallback?iconHitShape(image):null);
+    setHitShapes(old=>({...old,[name]:{src,shape}}));
+  }
+  function failedArt(name:string){
+    setFailed(old=>({...old,[name]:true}));
+    setHitShapes(old=>{const next={...old};delete next[name];return next;});
+    setHovered(old=>old===name?null:old);
+  }
   function cancelDrag(){drag.current=null;setDragging(null);}
   function switchTier(next:SimulatorTier){if(next===tier)return;cancelDrag();onClose();onTierChange(next);setHovered(null);}
   function closeDetail(){
@@ -162,6 +178,7 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
         const point=placement(weapon),shape=geometry(weapon),missing=failed[weapon.name],selected=moving?edited?.catalogName===weapon.catalogName:hovered===weapon.name;
         const summary=weapon.owned?`Masterwork ${weapon.masterwork}/${SIMULATOR_MAX_MASTERWORK}`:"Not obtained";
         const focused=inspecting&&weapon.name===selectedName,mastered=weapon.owned&&weapon.masterwork>=SIMULATOR_MAX_MASTERWORK;
+        const hit=hitShapes[weapon.name]?.shape;
         return <button type="button" key={weapon.name} data-weapon-name={weapon.name} className={"vault-projection-weapon"+(selected?" selected":"")+(dragging===weapon.name?" dragging":"")+(!weapon.owned?" locked":"")+(missing?" missing":"")+(mastered?" mastered":"")+(focused?" inspected":"")}
           style={{"--weapon-x":shape.center.x+"%","--weapon-y":shape.center.y+"%","--weapon-half-width":shape.halfWidth+"%","--weapon-half-height":shape.halfHeight+"%","--weapon-rotation":point.rotation+"deg","--weapon-mirror":point.mirrored?-1:1,"--weapon-scale":shape.scale} as CSSProperties}
           tabIndex={inspecting?-1:0} aria-hidden={inspecting||undefined} aria-label={weapon.name+", "+summary+(moving?", use arrow keys to move":"")} onFocus={()=>{if(inspecting)return;if(moving)setSelectedFamily(weapon.catalogName);else setHovered(weapon.name);}} onBlur={()=>setHovered(old=>old===weapon.name?null:old)}
@@ -173,7 +190,10 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
             const delta=directions[event.key];if(!delta)return;
             event.preventDefault();const step=event.shiftKey?5:1;move(weapon.catalogName,{x:shape.center.x+delta[0]*step,y:shape.center.y+delta[1]*step},event.currentTarget);
           }}>
-          {missing?(weapon.image?<img src={weapon.image} alt="" draggable={false} onError={fallbackWeaponIconOnError}/>:<span className="vault-projection-placeholder">{weapon.name}</span>):<img src={simulatorSvgUrl(source,weapon.name)} alt="" draggable={false} onError={()=>setFailed(old=>({...old,[weapon.name]:true}))}/>}
+          {missing&&!weapon.image?<span className="vault-projection-placeholder">{weapon.name}</span>:<span className="vault-projection-art">
+            {missing?<img src={weapon.image!} alt="" draggable={false} onLoad={event=>loadedArt(event,weapon.name,true)} onError={fallbackWeaponIconOnError}/>:<img src={simulatorSvgUrl(source,weapon.name)} alt="" draggable={false} onLoad={event=>loadedArt(event,weapon.name)} onError={()=>failedArt(weapon.name)}/>}
+            {hit?.path&&!inspecting&&<svg className="vault-projection-hit" viewBox={`0 0 ${hit.width} ${hit.height}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path d={hit.path} fill="transparent" pointerEvents="fill"/></svg>}
+          </span>}
           {missing&&<span className="vault-projection-missing">SVG unavailable</span>}
         </button>;
       })}

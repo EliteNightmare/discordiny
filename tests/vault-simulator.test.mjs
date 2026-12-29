@@ -5,6 +5,7 @@ import {Hono} from "hono";
 import {readFileSync} from "node:fs";
 import {COSMODROME_SIMULATOR_NAMES,COSMODROME_SVG_NAMES,simulatorSvgKey,defaultSimulatorLayout,readSimulatorLayout,clampSimulatorPoint,readSharedSimulatorLayouts,normalizeSimulatorRotation,normalizeSimulatorSize,simulatorWeaponGeometry,applySimulatorAction,SIMULATOR_MAX_MASTERWORK,simulatorSvgCandidates,simulatorLayoutKey,simulatorSlotSize,buildSimulatorWeapons,buildSimulatorOverview,simulatorDisplayWeapons,SIMULATOR_SOURCES} from "../src/shared/vault-simulator.ts";
 import {removeSimulatorBackdrop,COSMODROME_BACKGROUND_PATH_HASHES} from "../src/worker/game/vault-simulator-art.ts";
+import {hitShapeFromAlpha,iconHitShape} from "../src/react-app/lib/weapon-hit-shape.ts";
 import {registerVaultSimulatorRoutes} from "../src/worker/vault-simulator.routes.ts";
 
 const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
@@ -305,4 +306,46 @@ test("Last Foray-style compound export closes the background implicitly at the n
  assert.equal(await removeSimulatorBackdrop("Other export",root+implicit+detail),root+detail);
  const partial='<path fill="#333" d="M0 0 L1847 697 H0 M100 200 L150 300 L100 400Z"/>';
  assert.equal(await removeSimulatorBackdrop("Other export",root+partial+detail),root+partial+detail);
+});
+
+test("alpha-derived hit regions preserve irregular edges, transparent holes and separate details",()=>{
+ // A compact silhouette with a hole, detached sight and antialiased noise.
+ const grid=[
+   "00100000",
+   "01110000",
+   "11111100",
+   "11001100",
+   "11111100",
+   "00001100",
+   "00001001",
+   "00000000",
+ ];
+ const width=grid[0].length,height=grid.length;
+ const pixels=new Uint8ClampedArray(width*height*4);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++)pixels[(y*width+x)*4+3]=grid[y][x]==="1"?255:0;
+ pixels[(7*width+6)*4+3]=3; // Nearly invisible export noise is not interactive.
+ const shape=hitShapeFromAlpha(pixels,width,height);
+ assert.equal(shape.width,width);assert.equal(shape.height,height);
+ const rectangles=[...shape.path.matchAll(/M(\d+) (\d+)h(\d+)v(\d+)h-(\d+)Z/g)].map(([,left,top,w,h])=>[+left,+top,+w,+h]);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+   const hit=rectangles.some(([left,top,w,h])=>x+.5>=left&&x+.5<left+w&&y+.5>=top&&y+.5<top+h);
+   assert.equal(hit,grid[y][x]==="1",`hit at ${x},${y}`);
+ }
+ assert.equal(hitShapeFromAlpha(new Uint8ClampedArray(16),2,2).path,"");
+ assert.equal(hitShapeFromAlpha(new Uint8ClampedArray(4*6).fill(255),3,2).path,"M0 0h3v2h-3Z","merge identical adjacent rows");
+ assert.deepEqual(iconHitShape({naturalWidth:80,naturalHeight:40}),{width:80,height:40,path:"M0 0H80V40H0Z"});
+});
+test("projection uses native silhouette hit-testing rather than rectangular buttons",()=>{
+ const projection=read("src/react-app/components/VaultProjection.tsx"),css=read("src/react-app/components/VaultProjection.css");
+ assert.match(projection,/sampleWeaponHitShape\(image\)/);
+ assert.match(projection,/hit\?\.path&&!inspecting&&<svg className="vault-projection-hit"/);
+ assert.match(projection,/preserveAspectRatio="xMidYMid meet"[^>]*><path d=\{hit.path\} fill="transparent" pointerEvents="fill"/);
+ assert.match(css,/\.vault-projection-weapon\{[^}]*pointer-events:none/);
+ assert.match(css,/\.vault-projection-hit\{[^}]*pointer-events:none;transform:scaleX\(var\(--weapon-mirror\)\)/);
+ assert.match(css,/\.vault-projection-hit path\{pointer-events:fill/);
+ assert.match(css,/\.vault-projection-stage\.inspecting \.vault-projection-hit path\{pointer-events:none/);
+ // Keep real keyboard buttons and the existing pointer-capture drag flow.
+ assert.match(projection,/tabIndex=\{inspecting\?-1:0\}/);
+ assert.match(projection,/onPointerDown=\{event=>pointerDown\(event,weapon\)\}/);
+ assert.match(projection,/setPointerCapture\(event.pointerId\)/);
 });

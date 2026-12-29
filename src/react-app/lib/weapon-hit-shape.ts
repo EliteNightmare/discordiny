@@ -1,0 +1,62 @@
+/** A hit region in the same intrinsic coordinate space as displayed artwork. */
+export type WeaponHitShape={width:number;height:number;path:string};
+
+// High enough for fine sights, barrels and trigger gaps, while bounding CPU
+// and memory when a collection contains many very large SVG exports.
+const MAX_DIMENSION=1024;
+const ALPHA_THRESHOLD=16;
+
+export function hitShapeFromAlpha(data:ArrayLike<number>,width:number,height:number,threshold=ALPHA_THRESHOLD):WeaponHitShape{
+  // Merge identical horizontal opaque runs on adjacent rows into rectangles.
+  // Nonzero fill of their union preserves holes and detached weapon details.
+  type Run={left:number;right:number;top:number;bottom:number};
+  let active=new Map<string,Run>();
+  const commands:string[]=[];
+  const flush=({left,right,top,bottom}:Run)=>{
+    const span=right-left;
+    commands.push("M"+left+" "+top+"h"+span+"v"+(bottom-top)+"h-"+span+"Z");
+  };
+  for(let y=0;y<height;y++){
+    const next=new Map<string,Run>();
+    for(let x=0;x<width;){
+      while(x<width&&data[(y*width+x)*4+3]<threshold)x++;
+      const left=x;
+      while(x<width&&data[(y*width+x)*4+3]>=threshold)x++;
+      if(left===x)break;
+      const key=left+":"+x;
+      const previous=active.get(key);
+      if(previous){previous.bottom=y+1;next.set(key,previous);active.delete(key);}
+      else next.set(key,{left,right:x,top:y,bottom:y+1});
+    }
+    for(const run of active.values())flush(run);
+    active=next;
+  }
+  for(const run of active.values())flush(run);
+  return {width,height,path:commands.join("")};
+}
+
+/** Sample the already loaded image, without a second SVG request. */
+export function sampleWeaponHitShape(image:HTMLImageElement):WeaponHitShape|null{
+  const {naturalWidth,naturalHeight}=image;
+  if(!naturalWidth||!naturalHeight)return null;
+  const scale=Math.min(1,MAX_DIMENSION/Math.max(naturalWidth,naturalHeight));
+  const width=Math.max(1,Math.round(naturalWidth*scale)),height=Math.max(1,Math.round(naturalHeight*scale));
+  const canvas=document.createElement("canvas");
+  canvas.width=width;canvas.height=height;
+  try{
+    const context=canvas.getContext("2d",{willReadFrequently:true});
+    if(!context)return null;
+    context.drawImage(image,0,0,width,height);
+    return hitShapeFromAlpha(context.getImageData(0,0,width,height).data,width,height);
+  }catch{
+    // Cross-origin fallback icons may not allow canvas reads. SVG artwork is
+    // same-origin, and must never silently become a rectangular hit area.
+    return null;
+  }finally{canvas.width=0;canvas.height=0;}
+}
+
+/** An opaque fallback icon can be selected within its displayed image only. */
+export function iconHitShape(image:HTMLImageElement):WeaponHitShape|null{
+  const width=image.naturalWidth,height=image.naturalHeight;
+  return width>0&&height>0?{width,height,path:"M0 0H"+width+"V"+height+"H0Z"}:null;
+}
