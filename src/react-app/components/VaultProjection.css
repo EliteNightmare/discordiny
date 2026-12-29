@@ -155,7 +155,6 @@
 .vault-projection-stage.compact .vault-projection-masterwork h2{font-size:18px;margin:6px 0 10px}
 .vault-projection-stage.compact .vault-projection-rank strong{font-size:30px}
 .vault-projection-stage.compact .vault-projection-detail-track{margin:8px 0 12px}
-.vault-simulator-screen .collections-grid-panel{max-height:none!important;overflow:visible!important}
 .vault-simulator-screen .collections-weapon-content{min-width:0}
 .vault-simulator-screen .collections-recent-tile img,.vault-simulator-screen .collections-favorite-slot img{object-fit:contain}
 @media(prefers-reduced-motion:reduce){.vault-projection-stage.compact .vault-projection-detail-content{animation:none}}

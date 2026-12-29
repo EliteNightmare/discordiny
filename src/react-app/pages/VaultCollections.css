@@ -36,14 +36,15 @@
 .collections-subnav>div{min-width:0;display:contents}
 .collections-subgroup{flex-basis:100%;margin:10px 0 1px;color:#cbb681;letter-spacing:.1em;font-size:10px;font-weight:750;text-transform:uppercase}
 .collections-subcategory{width:auto;flex:0 1 auto;min-height:37px;max-width:100%;margin:0;font-size:11px;padding:7px 10px;white-space:normal}
-.collections-grid-panel{min-width:0;max-height:min(72vh,770px);overflow-y:auto;overflow-x:hidden;scrollbar-width:none;-ms-overflow-style:none;background:#00000021;border:1px solid #ffffff0e;padding:10px}
-.collections-grid-panel::-webkit-scrollbar,.collections-main-nav::-webkit-scrollbar,.collections-subnav::-webkit-scrollbar{display:none}
+/* The collection grows in the document flow; never trap vertical gestures in a nested scroller. */
+.collections-grid-panel{min-width:0;height:auto;max-height:none;overflow:visible;overscroll-behavior:auto;background:#00000021;border:1px solid #ffffff0e;padding:10px}
+.collections-main-nav::-webkit-scrollbar,.collections-subnav::-webkit-scrollbar{display:none}
 .collections-progress{color:#d7c49d;font-size:11px;letter-spacing:.08em;text-align:right;margin:0 2px 10px}
 .collections-empty{color:#b6b7b9;padding:15px 8px;font-size:12px}
-.collections-weapon-content,.collections-weapon-content .vault-embedded-collection{width:100%;min-width:0}
-.collections-weapon-content .weapon-vault-block{padding:0!important;margin:0!important;background-color:transparent!important;border:0!important;box-shadow:none!important;overflow:visible!important}
+.collections-weapon-content,.collections-weapon-content .vault-embedded-collection{width:100%;min-width:0;height:auto;max-height:none;overflow:visible}
+.collections-weapon-content .weapon-vault-block{height:auto;max-height:none;min-height:0;padding:0!important;margin:0!important;background-color:transparent!important;border:0!important;box-shadow:none!important;overflow:visible!important}
 .collections-weapon-content .weapon-vault-top{display:none!important}
-.collections-weapon-content .weapon-vault-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:5px!important;overflow:visible!important}
+.collections-weapon-content .weapon-vault-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:5px!important;overflow:visible!important;overscroll-behavior:auto;scrollbar-gutter:auto}
 .collections-weapon-content .weapon-vault-item{min-width:0!important;max-width:100%;font-size:11px}
 .collections-weapon-content .weapon-vault-item-info{min-width:0;padding:6px!important}
 .collections-weapon-content .weapon-vault-item-info strong{font-size:11px;overflow-wrap:anywhere}
@@ -76,7 +77,7 @@
  .collections-heading .weapon-tier-switch{width:154px;flex:0 0 154px}
  .collections-subnav{gap:5px}
  .collections-subcategory{padding:7px 8px}
- .collections-grid-panel{max-height:none;overflow:visible;padding:6px}
+ .collections-grid-panel{padding:6px}
  .collections-weapon-content .weapon-vault-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 }
 @media(max-width:420px){.collections-page{padding:10px 7px}.collections-heading{flex-wrap:wrap}.collections-heading .weapon-tier-switch{width:100%;flex:1 1 100%;max-width:260px}.collections-weapon-content .weapon-vault-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:4px!important}.collections-weapon-content .weapon-vault-item-info strong{font-size:10px}.collections-subcategory{font-size:10px}}
@@ -152,10 +153,8 @@
   border: 0;
   border-radius: 0;
   padding: 4px 1px 6px;
-  scrollbar-width: none;
-  overscroll-behavior: contain;
 }
-.vault-screen .collections-grid-panel::-webkit-scrollbar, .vault-screen .collections-weapon-content .weapon-vault-grid::-webkit-scrollbar { display: none; }
+.vault-screen .collections-weapon-content .weapon-vault-grid::-webkit-scrollbar { display: none; }
 .vault-screen .collections-weapon-content .weapon-vault-grid { gap: 7px !important; scrollbar-width: none; }
 .vault-screen .collections-weapon-content .weapon-vault-item {
   border-radius: 6px !important;
@@ -209,7 +208,6 @@
   .vault-screen .collections-quick-controls button { border-radius: 7px; background: rgba(159,180,210,.065); border-color: rgba(192,209,233,.15); }
   .vault-screen .collections-quick-controls button.active { background: rgba(189,205,230,.13); border-color: rgba(213,225,242,.4); }
   .vault-screen .collections-quick-panel { border-radius: 0 0 8px 8px; background: rgba(13,18,28,.85); }
-  .vault-screen .collections-grid-panel { max-height: none; overflow: visible; }
   .vault-screen .vault-material-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 @media (max-width: 480px) {
@@ -233,8 +231,6 @@
 .collections-weapon-content .weapon-vault-item-info span{font-size:9px!important}
 .collections-weapon-content .vault-favorite-star{z-index:5!important;right:2px!important;top:1px!important;transform:scale(.8);transform-origin:top right}
 .collections-weapon-content .vault-hover-upgrade{display:none!important}
-.collections-grid-panel{scrollbar-width:none!important;overflow-y:auto!important}
-.collections-grid-panel::-webkit-scrollbar{display:none!important}
 .vault-rank-picker{padding:12px 0;border-top:1px solid #ffffff20}
 .vault-rank-picker label{display:block;font-size:12px;font-weight:700;letter-spacing:.06em;margin-bottom:12px}
 .vault-rank-picker-row{display:grid;grid-template-columns:minmax(0,1fr) 75px;gap:14px;align-items:center}
@@ -248,7 +244,7 @@
 .vault-rank-cost-row strong{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .vault-rank-confirm{width:100%;margin-top:10px!important}
 @media(max-width:1150px){.collections-weapon-content .weapon-vault-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
-@media(max-width:800px){.vault-screen .arsenal-layout{display:flex!important;flex-direction:column!important}.vault-screen .arsenal-layout-main{width:100%!important}.vault-screen .arsenal-layout-right{display:none!important}.collections-weapon-content .weapon-vault-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.collections-weapon-content .weapon-vault-item{grid-template-columns:42px minmax(0,1fr)!important;min-height:56px!important}.collections-weapon-content .weapon-vault-image-frame{width:42px!important;height:54px!important}.collections-weapon-content .weapon-vault-item-info strong{font-size:10px!important}.collections-grid-panel{max-height:none!important}}
+@media(max-width:800px){.vault-screen .arsenal-layout{display:flex!important;flex-direction:column!important}.vault-screen .arsenal-layout-main{width:100%!important}.vault-screen .arsenal-layout-right{display:none!important}.collections-weapon-content .weapon-vault-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.collections-weapon-content .weapon-vault-item{grid-template-columns:42px minmax(0,1fr)!important;min-height:56px!important}.collections-weapon-content .weapon-vault-image-frame{width:42px!important;height:54px!important}.collections-weapon-content .weapon-vault-item-info strong{font-size:10px!important}}
 @media(max-width:370px){.collections-weapon-content .weapon-vault-grid{grid-template-columns:1fr!important}}
 
 /* Collection usability polish: favourite slots, grouped activities and mobile navigation */
@@ -278,8 +274,6 @@
 .vault-screen .collections-subnav>.collections-label {display:none}
 .vault-screen .collections-subcategory {flex:0 1 auto;min-height:33px;padding:6px 9px;gap:2px}
 .vault-screen .collections-subcategory small {font-size:9px}
-.vault-screen .collections-grid-panel {overscroll-behavior:contain;overflow-y:auto!important;max-height:min(73vh,760px)!important;scrollbar-width:none;overflow-anchor:none}
-.vault-screen .collections-grid-panel::-webkit-scrollbar {display:none}
 .vault-screen .collections-weapon-content .weapon-vault-item {position:relative;grid-template-columns:52px minmax(0,1fr) 29px!important}
 .vault-screen .collections-weapon-content .weapon-vault-item-info {grid-column:2!important;min-width:0!important;overflow:hidden;padding:4px!important}
 .vault-screen .collections-weapon-content .weapon-vault-item-info strong {display:block;overflow-wrap:anywhere;padding-right:0!important}
@@ -299,7 +293,6 @@
  .vault-screen .collections-subcategory {padding:7px 8px;min-height:38px;font-size:10px}
  .vault-screen .collections-subcategory small {display:none}
  .vault-screen .collections-category small {display:none}
- .vault-screen .collections-grid-panel {max-height:min(70vh,620px)!important;overflow-y:auto!important;min-height:200px}
  .vault-screen .collections-weapon-content .weapon-vault-item {grid-template-columns:42px minmax(0,1fr) 27px!important}
  .vault-screen .collections-weapon-content .vault-favorite-star {width:25px;font-size:18px}
  .vault-screen .collections-weapon-content .weapon-vault-item-info span {font-size:8px!important}

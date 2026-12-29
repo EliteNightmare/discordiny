@@ -580,3 +580,13 @@ test("mark all as seen clears every acquired unseen identity and leaves future a
  assert.match(vault,/disabled=\{uninspectedKeys.size===0\} onClick=\{\(\)=>setInspected\(old=>new Set\(\[\.\.\.old,\.\.\.uninspectedKeys\]\)\)\}/);
  assert.match(vault,/>Mark all as seen<\/button>\{renderFavoriteSlots\(\)\}/);
 });
+
+test("Vault weapon collections grow with the main document and have no nested vertical scroll overrides",()=>{
+ const css=read("src/react-app/pages/VaultCollections.css"),projection=read("src/react-app/components/VaultProjection.css");
+ assert.match(css,/\.collections-grid-panel\{[^}]*height:auto;max-height:none;overflow:visible;overscroll-behavior:auto/);
+ for(const rule of (css+"\n"+projection).matchAll(/[^{}]*\.collections-grid-panel[^{}]*\{([^{}]*)\}/g)){
+   assert.doesNotMatch(rule[1],/overflow(?:-[xy])?\s*:\s*(?:auto|scroll|hidden|clip)|max-height\s*:\s*(?!none)[^;]+|overscroll-behavior\s*:\s*contain/);
+ }
+ assert.match(css,/\.collections-weapon-content \.vault-embedded-collection\{[^}]*height:auto;max-height:none;overflow:visible/);
+ assert.match(css,/\.collections-weapon-content \.weapon-vault-grid\{[^}]*overflow:visible!important;overscroll-behavior:auto/);
+});
