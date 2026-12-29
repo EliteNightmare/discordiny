@@ -486,8 +486,8 @@ test("touch dismissal clears the weapon highlight while keyboard dismissal prese
  assert.match(projection,/<div ref=\{stage\} tabIndex=\{-1\}/);
  assert.match(projection,/closeDetail\(event.detail===0\)/);
  assert.match(projection,/event.key==="Escape"\)\{event.preventDefault\(\);closeDetail\(true\)/);
- assert.match(projection,/else if\(event.currentTarget.matches\(":focus-visible"\)\)setHovered\(weapon.name\)/);
- assert.match(projection,/onPointerEnter=\{event=>\{if\(event.pointerType==="mouse"&&!moving&&!inspecting\)setHovered\(weapon.name\)/);
+ assert.match(projection,/else if\(event.currentTarget.matches\(":focus-visible"\)\)lookAtWeapon\(weapon\)/);
+ assert.match(projection,/onPointerEnter=\{event=>\{if\(event.pointerType==="mouse"&&!moving&&!inspecting\)lookAtWeapon\(weapon\)/);
 });
 
 test("simulator favorite slots retain regular weapon icons, not SVG projections",()=>{
@@ -508,4 +508,13 @@ test("uninspected indicators use exclamation marks and the old horizontal scan a
  assert.match(css,/\.vault-simulator-screen \.has-uninspected::after/);
  assert.match(css,/@keyframes simulator-navigation-scan\{[\s\S]*?background-position:140% 0[\s\S]*?background-position:-40% 0/);
  assert.doesNotMatch(css,/simulator-uninspected-pulse/);
+});
+
+test("viewing a weapon tooltip clears only its inspection indicator without opening details",()=>{
+ const projection=read("src/react-app/components/VaultProjection.tsx"),collection=read("src/react-app/components/SimulatorCollection.tsx");
+ assert.match(projection,/function lookAtWeapon\(weapon:T\)\{\s*setHovered\(weapon.name\);\s*if\(weapon.owned&&weapon.uninspected\)onLook\(weapon\)/);
+ assert.match(projection,/onPointerEnter=\{event=>\{if\(event.pointerType==="mouse"&&!moving&&!inspecting\)lookAtWeapon\(weapon\)/);
+ assert.match(projection,/else if\(event.currentTarget.matches\(":focus-visible"\)\)lookAtWeapon\(weapon\)/);
+ assert.match(collection,/onLook=\{weapon=>onInspect\(weapon.name,weapon.source\)\}/);
+ assert.match(collection,/onSelect=\{weapon=>select\(weapon.name\)\}/);
 });

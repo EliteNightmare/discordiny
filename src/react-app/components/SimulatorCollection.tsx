@@ -49,5 +49,5 @@ export default function SimulatorCollection({weapons,source,title,focusWeapon,fa
   </div>;
   const favoriteControl=selected&&<button type="button" className="vault-projection-favourite" aria-label={favorited?"Remove "+selected.name+" from favourites":"Add "+selected.name+" to favourites"} aria-pressed={favorited} disabled={!favorited&&favoritesFull} title={!favorited&&favoritesFull?"Four favourites per tier":favorited?"Remove favourite":"Add to favourites"} onClick={()=>onToggleFavorite(selected.name,source)}>{favorited?"★":"☆"}</button>;
   if(!visible.length)return <p className="collections-empty">No weapons in this collection yet.</p>;
-  return <VaultProjection canEditLayout={canEditLayout} source={source} title={title} banner={banner} weapons={visible} selectedName={selectedName} detail={detail} detailAction={favoriteControl} onSelect={weapon=>select(weapon.name)} onClose={()=>setSelectedName(null)}/>;
+  return <VaultProjection canEditLayout={canEditLayout} source={source} title={title} banner={banner} weapons={visible} selectedName={selectedName} detail={detail} detailAction={favoriteControl} onSelect={weapon=>select(weapon.name)} onLook={weapon=>onInspect(weapon.name,weapon.source)} onClose={()=>setSelectedName(null)}/>;
 }
