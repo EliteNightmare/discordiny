@@ -311,12 +311,10 @@
 }
 @media(max-width:999px){
   .vault-simulator-screen .collections-layout{display:block;margin-top:10px}
-  .vault-simulator-screen .collections-main-nav{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;align-items:start;gap:5px!important;padding:0 0 8px!important;margin-bottom:8px;border-right:0}
-  .vault-simulator-screen .collections-main-nav>.collections-label{display:none!important}
-  .vault-simulator-screen .simulator-category-item .collections-category{justify-content:center;text-align:center}
-  .vault-simulator-screen .collections-workspace{margin-top:0;gap:8px}
-  .vault-simulator-screen .collections-subnav{padding-bottom:8px}
-  .vault-simulator-screen .collections-subnav>.collections-label{display:block;flex-basis:100%;margin:0 0 2px}
+  /* The desktop navigation is replaced by the top-layer mobile drawer. */
+  .vault-simulator-screen .collections-layout>.collections-main-nav,
+  .vault-simulator-screen .collections-workspace>.collections-subnav{display:none!important}
+  .vault-simulator-screen .collections-workspace{margin-top:0;gap:0}
   .vault-simulator-screen .collections-grid-panel{padding:0}
   .vault-simulator-screen .vault-projection-title h2{font-size:17px}
   .vault-simulator-screen .vault-projection-title p{font-size:10px}

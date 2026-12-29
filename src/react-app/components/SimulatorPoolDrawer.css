@@ -1,0 +1,51 @@
+/* Only the mobile selector occupies document space; the dialog lives in the
+   browser's top layer and its own scroll region, never the weapon layout. */
+.simulator-mobile-pool-trigger{display:none}
+.simulator-pool-drawer:not([open]){display:none}
+@media(min-width:1000px){.simulator-pool-drawer{display:none!important}}
+@media(max-width:999px){
+  .vault-simulator-screen .simulator-mobile-pool-trigger{
+    display:flex;align-items:center;gap:8px;width:100%;min-width:0;min-height:42px;padding:8px 10px;margin:0 0 8px;box-sizing:border-box;
+    background:linear-gradient(100deg,#294253,#17232e 65%);color:#e6edf2;border:1px solid #91afc259;border-left:3px solid #9fc9de;border-radius:4px;text-align:left;font:inherit;font-size:12px;cursor:pointer;
+  }
+  .vault-simulator-screen .simulator-mobile-pool-trigger.has-uninspected{padding:8px 10px!important}
+  .simulator-mobile-pool-trigger strong{white-space:nowrap;position:relative;z-index:1}
+  .simulator-pool-trigger-category{margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#c5d3df;font-size:11px;position:relative;z-index:1}
+  .simulator-pool-menu-icon{width:17px;display:grid;gap:3px;flex:none;position:relative;z-index:1}
+  .simulator-pool-menu-icon i{display:block;height:2px;background:#d2e7f2;border-radius:1px}
+  .simulator-pool-drawer[open]{
+    display:flex;flex-direction:column;position:fixed;inset:0 auto 0 0;margin:0;box-sizing:border-box;
+    width:min(360px,calc(100vw - 36px));max-width:100%;height:100vh;height:100dvh;max-height:100dvh;
+    padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+    background:linear-gradient(145deg,#222e3b,#101720 72%);color:#e7edf3;color-scheme:dark;overflow:hidden;
+    border:0;border-right:1px solid #91afc27d;border-radius:0 7px 7px 0;box-shadow:14px 0 36px #0009;
+    animation:simulatorPoolDrawerIn .23s cubic-bezier(.22,1,.36,1) both;
+  }
+  .simulator-pool-drawer::backdrop{background:#050a10b0;touch-action:none;animation:simulatorPoolBackdropIn .18s ease-out both}
+  .simulator-pool-drawer-header{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #b9a87852;padding:0 0 10px;flex:none}
+  .simulator-pool-drawer-header h2{margin:0;color:#f5eddc;font-size:20px;font-weight:750}
+  .simulator-pool-close,.simulator-pool-back{display:grid;place-items:center;cursor:pointer;font:inherit;color:#e3edf3;background:#1a2936;border:1px solid #91afc259;border-radius:4px;flex:none}
+  .simulator-pool-close{width:40px;height:40px;font-size:26px;line-height:1}
+  .simulator-pool-back{min-height:36px;padding:6px 9px;font-size:12px}
+  .simulator-pool-view{display:flex;align-items:center;gap:9px;min-height:44px;padding:6px 0;flex:none}
+  .simulator-pool-view h3{margin:0;font-size:13px;font-weight:800;letter-spacing:.055em;text-transform:uppercase;overflow-wrap:anywhere;min-width:0;color:#d9c69d}
+  .simulator-pool-view h3:focus{outline:none}
+  .simulator-pool-menu-scroll{display:flex;flex-direction:column;gap:6px;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#658093 #101924;padding:2px 3px 4px 0}
+  .vault-simulator-screen .simulator-pool-row{position:relative;display:flex;align-items:center;gap:8px;flex:none;min-height:49px;min-width:0;width:100%;box-sizing:border-box;padding:8px 9px;color:#dce7f0;background:#17232e;border:1px solid #ffffff25;border-radius:3px;text-align:left;font:inherit;cursor:pointer;overflow:hidden}
+  .vault-simulator-screen .simulator-pool-row.has-uninspected{padding:8px 9px!important}
+  .simulator-pool-row-label{display:grid;gap:3px;flex:1;min-width:0;position:relative;z-index:1}
+  .simulator-pool-row-label strong{font-size:13px;overflow-wrap:anywhere;line-height:1.2}
+  .simulator-pool-row-label small{font-size:10px;font-weight:650;color:#aab8c5}
+  .vault-simulator-screen .simulator-pool-row.selected{border-color:#d1bd90;background:#d1bd901c;color:#fff}
+  .vault-simulator-screen .simulator-pool-row.mastered{border-left:3px solid #e4c17e;color:#ffe4a0}
+  .vault-simulator-screen .simulator-pool-row.complete:not(.mastered){border-left:3px solid #83b4cf}
+  .simulator-pool-chevron{flex:none;color:#b9c9d4;font-size:19px;line-height:1;position:relative;z-index:1}
+  .simulator-pool-row.selected .simulator-pool-chevron{color:#f3d695}
+  .vault-simulator-screen .simulator-mobile-pool-trigger .simulator-uninspected-marker,
+  .vault-simulator-screen .simulator-pool-row .simulator-uninspected-marker{position:static;flex:none;margin:0;min-width:19px;height:19px;font-size:10px}
+  .simulator-pool-close:focus-visible,.simulator-pool-back:focus-visible,.simulator-pool-row:focus-visible,.simulator-mobile-pool-trigger:focus-visible{outline:2px solid #c5e3f5;outline-offset:1px}
+  .simulator-pool-empty{color:#aab8c5;font-size:12px;padding:8px}
+}
+@keyframes simulatorPoolDrawerIn{from{transform:translateX(-100%)}to{transform:translateX(0)}}
+@keyframes simulatorPoolBackdropIn{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.simulator-pool-drawer[open],.simulator-pool-drawer::backdrop{animation:none}}

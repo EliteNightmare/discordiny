@@ -749,3 +749,33 @@ test("same-pool favorites reuse the mounted projection and only admins can expor
  assert.match(projection,/link.download="discordiny-vault-layouts.json"/);
  assert.match(projection,/\{moving&&<div className="vault-projection-transform"[\s\S]*?onClick=\{exportLayouts\}/);
 });
+
+test("mobile simulator navigation uses an independent slide-in dialog without changing desktop or normal Vault navigation",()=>{
+ const vault=read("src/react-app/pages/Vault.tsx"),projection=read("src/react-app/components/VaultProjection.css"),drawer=read("src/react-app/components/SimulatorPoolDrawer.tsx"),css=read("src/react-app/components/SimulatorPoolDrawer.css");
+ assert.match(vault,/\{simulator&&<SimulatorPoolDrawer[^>]*onChoose=\{selectSimulatorPool\}/);
+ assert.match(projection,/@media\(max-width:999px\)\{[\s\S]*?\.vault-simulator-screen \.collections-layout>\.collections-main-nav,\s*\.vault-simulator-screen \.collections-workspace>\.collections-subnav\{display:none!important\}/);
+ assert.match(projection,/@media\(min-width:1000px\)\{[\s\S]*?\.vault-simulator-screen \.collections-workspace\{display:grid/);
+ assert.match(css,/\.simulator-mobile-pool-trigger\{display:none\}/);
+ assert.match(css,/@media\(max-width:999px\)\{[\s\S]*?\.simulator-pool-drawer\[open\]\{[^}]*position:fixed;inset:0 auto 0 0/);
+ assert.match(css,/@keyframes simulatorPoolDrawerIn\{from\{transform:translateX\(-100%\)\}to\{transform:translateX\(0\)\}\}/);
+ assert.match(css,/\.simulator-pool-menu-scroll\{[^}]*overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain/);
+ assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
+ assert.match(drawer,/dialog.current.showModal\(\)/);
+ assert.match(drawer,/aria-haspopup="dialog" aria-controls="simulator-pool-drawer"/);
+ assert.match(drawer,/onCancel=\{event=>\{event.preventDefault\(\);close\(\);\}\}/);
+ assert.match(drawer,/document.body.style.overflow="hidden"/);
+ assert.match(drawer,/document.body.style.overflow=savedOverflow.current/);
+ assert.match(drawer,/query.addEventListener\("change",resize\)/);
+});
+
+test("mobile drawer browsing does not load intermediate pools; final selection closes and commits the exact activity",()=>{
+ const vault=read("src/react-app/pages/Vault.tsx"),drawer=read("src/react-app/components/SimulatorPoolDrawer.tsx"),css=read("src/react-app/components/SimulatorPoolDrawer.css");
+ assert.match(drawer,/function showCategory\(next:VaultCategory\)\{[\s\S]*?setBrowseCategory\(next\);setBrowseGroup\(null\)/);
+ assert.match(drawer,/\(\)=>setBrowseGroup\(group\),true/);
+ assert.match(drawer,/activities.map\(activity=>row\(activity.name,\[activity.weaponSource\],[\s\S]*?\(\)=>choose\(browseCategory,activity\),false/);
+ assert.match(drawer,/function choose\(next:VaultCategory,activity\?:VaultActivity\)\{\s*close\(\);\s*onChoose\(next,activity\)/);
+ assert.match(vault,/function selectSimulatorPool[\s\S]*?setCategory\(next\);setActiveGroup\(activity\?\.group\?\?null\);setActivitySlug\(activity\?\.slug\)/);
+ assert.match(drawer,/simulatorCountUninspectedSources\(uninspectedCounts,unique\)/);
+ assert.match(css,/\.simulator-pool-row \.simulator-uninspected-marker\{position:static;flex:none/);
+ assert.match(drawer,/if\(browseGroup!==null\)setBrowseGroup\(null\);\s*else setBrowseCategory\(null\)/);
+});

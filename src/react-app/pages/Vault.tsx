@@ -5,13 +5,14 @@ import ArsenalIcon from "../components/arsenal/ArsenalIcon";
 import { findWeaponIcon, fallbackWeaponIconOnError } from "../lib/weaponIcons";
 import { useEffect, useMemo, useRef, useState, type AnimationEvent } from "react";
 import SimulatorCollection from "../components/SimulatorCollection";
+import SimulatorPoolDrawer from "../components/SimulatorPoolDrawer";
 import {applySimulatorAction,buildSimulatorOverview,simulatorDisplayWeapons,simulatorSvgUrl,toggleSimulatorFavorite,simulatorInspectionKey,readSimulatorInspections,simulatorUninspectedWeapons,simulatorUninspectedSourceCounts,simulatorCountUninspectedSources,type VaultSimulatorSnapshot,type SimulatorFavorite} from "../../shared/vault-simulator";
 import TopBar from "../components/TopBar";
 import { fetchProfileSnapshot, invalidateProfileSnapshot } from "../lib/profileRequest";
 import ArsenalLayout from "../components/arsenal/ArsenalLayout";
 import TokenStore from "../components/TokenStore";
 import WeaponVault, { type WeaponTier } from "./WeaponVault";
-import { VAULT_CATEGORIES, type VaultCategory } from "../data/vaultCategories";
+import { VAULT_CATEGORIES, type VaultCategory, type VaultActivity } from "../data/vaultCategories";
 import "./Vault.css";
 import "./VaultCollections.css";
 
@@ -244,6 +245,16 @@ function Vault({simulator}:{simulator?:VaultSimulatorSnapshot}={}) {
     setFocusWeapon(undefined);setAnimationKey(value=>value+1);
   }
 
+  function selectSimulatorPool(next:VaultCategory,activity?:VaultActivity){
+    setSimulatorExpanded(null);setSimulatorHovered(null);
+    if(category.slug===next.slug&&activitySlug===activity?.slug)return;
+    // The drawer commits the final activity directly. Opening intermediate
+    // categories/groups does not make the projection load another SVG pool.
+    pendingScrollY.current=window.scrollY;
+    setCategory(next);setActiveGroup(activity?.group??null);setActivitySlug(activity?.slug);
+    setFocusWeapon(undefined);setAnimationKey(value=>value+1);
+  }
+
   function selectActivity(slug: string) {
     if (slug === activitySlug) return;
     pendingScrollY.current = window.scrollY;
@@ -382,6 +393,7 @@ function Vault({simulator}:{simulator?:VaultSimulatorSnapshot}={}) {
               <div className="collections-topline"><div className="collections-title-group"><ArsenalIcon kind="weapon" className="collections-emblem"/><div><span className="vault-eyebrow">{simulator?"ARSENAL / COLLECTIONS · SIMULATOR":"ARSENAL / COLLECTIONS"}</span><h1>WEAPON COLLECTIONS</h1><div className="collections-total-progress"><span><strong>{collectionTotals.owned}/{collectionTotals.possible}</strong> OBTAINED</span><span><strong>{collectionTotals.maxed}/{collectionTotals.possible}</strong> MASTERWORKED</span></div></div></div>{!simulator&&overview?.weaponTokens!==undefined&&<DirectorTooltip focusable content={WEAPON_TOKEN_TOOLTIP} className="vault-token-tooltip"><span className="vault-token-balance"><img src={getUiIcon("currencies/weapon-token.png")} alt=""/><span><strong>{overview.weaponTokens.toLocaleString()}</strong><small>WEAPON TOKENS</small></span></span></DirectorTooltip>}{!simulator&&overview?.weaponTokens!==undefined&&<div className="vault-collection-actions"><TokenStore balance={overview.weaponTokens} onBalance={updateTokenBalance} onExchange={applyTokenExchange}/><a className="vault-simulator-launch" href="/vault/simulator"><SimulatorMiniArt source="cosmodrome" name="Seventh Seraph Carbine"/><span>VAULT SIMULATOR</span><span className="vault-simulator-launch-arrow" aria-hidden="true">›</span></a></div>} {simulator?<><div className="vault-simulator-header-actions"><a href="/vault" className="vault-simulator-exit">Exit preview ›</a><button type="button" className="vault-simulator-mark-seen" disabled={uninspectedKeys.size===0} onClick={()=>setInspected(old=>new Set([...old,...uninspectedKeys]))} title="Clear all new weapon indicators">Mark all as seen</button></div><div className="vault-simulator-favorites">{renderFavoriteSlots()}</div></>:renderFavoriteSlots()}</div>
               {!simulator&&renderRecentStrip()}
               <div className="collections-layout">
+                {simulator&&<SimulatorPoolDrawer category={category} activeGroup={activeGroup} activitySlug={activitySlug} sourceProgress={overview?.sources??{}} uninspectedCounts={uninspectedCounts} onChoose={selectSimulatorPool}/>}
                 <nav className="collections-main-nav" aria-label="Collection categories">
                   <span className="collections-label">CATEGORIES</span>
                   {VAULT_CATEGORIES.map(item => {
