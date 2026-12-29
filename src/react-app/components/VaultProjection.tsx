@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState,type CSSProperties,type PointerEvent,type ReactNode,type SyntheticEvent} from "react";
 import {fallbackWeaponIconOnError} from "../lib/weaponIcons";
 import {sampleWeaponHitShape,iconHitShape,type WeaponHitShape} from "../lib/weapon-hit-shape";
-import {clampSimulatorPoint,defaultSimulatorLayout,readSharedSimulatorLayouts,normalizeSimulatorRotation,normalizeSimulatorSize,simulatorWeaponGeometry,simulatorSlotSize,simulatorLayoutKey,simulatorSvgUrl,SIMULATOR_MAX_MASTERWORK,SIMULATOR_SIZE_MIN,SIMULATOR_SIZE_MAX,SIMULATOR_SIZE_DEFAULT,type SimulatorLayouts,type SimulatorPlacement,type SimulatorTier} from "../../shared/vault-simulator";
+import {defaultSimulatorLayout,readSharedSimulatorLayouts,normalizeSimulatorRotation,normalizeSimulatorSize,simulatorWeaponGeometry,simulatorCombinedWeaponGeometry,simulatorVariantPane,simulatorSlotSize,SIMULATOR_PANE_HEADER,simulatorLayoutKey,simulatorSvgUrl,SIMULATOR_MAX_MASTERWORK,SIMULATOR_SIZE_MIN,SIMULATOR_SIZE_MAX,SIMULATOR_SIZE_DEFAULT,type SimulatorLayouts,type SimulatorPlacement,type SimulatorTier} from "../../shared/vault-simulator";
 import "./VaultProjection.css";
 
 type ProjectedWeapon={name:string;catalogName:string;tier:SimulatorTier;owned:boolean;masterwork:number;image:string|null};
@@ -13,9 +13,11 @@ function initialLayouts(source:string,names:readonly string[]):SimulatorLayouts{
   try{if(source==="cosmodrome")legacy=JSON.parse(localStorage.getItem(LEGACY_STORE)??"null");}catch{/* Storage is optional. */}
   return readSharedSimulatorLayouts(saved,legacy,names);
 }
-type Drag={pointer:number;name:string;dx:number;dy:number};
-export default function VaultProjection<T extends ProjectedWeapon>({source,title,banner,tier,onTierChange,weapons,selectedName,detail,onSelect,onClose,canEditLayout=false}:{source:string;canEditLayout?:boolean;title:string;banner?:string;tier:SimulatorTier;onTierChange:(tier:SimulatorTier)=>void;weapons:T[];selectedName:string|null;detail:ReactNode;onSelect:(weapon:T)=>void;onClose:()=>void}){
-  const families=weapons.filter(weapon=>weapon.tier==="normal").map(weapon=>weapon.catalogName);
+type Drag={pointer:number;name:string;tier:SimulatorTier;dx:number;dy:number};
+export default function VaultProjection<T extends ProjectedWeapon>({source,title,banner,weapons,selectedName,detail,onSelect,onClose,canEditLayout=false}:{source:string;canEditLayout?:boolean;title:string;banner?:string;weapons:T[];selectedName:string|null;detail:ReactNode;onSelect:(weapon:T)=>void;onClose:()=>void}){
+  const normalWeapons=weapons.filter(weapon=>weapon.tier==="normal");
+  const adeptWeapons=weapons.filter(weapon=>weapon.tier==="adept");
+  const families=normalWeapons.map(weapon=>weapon.catalogName);
   const STORE=simulatorLayoutKey(source);
   const [editMode,setMoving]=useState(false);
   const moving=canEditLayout===true&&editMode;
@@ -35,15 +37,16 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
   const drag=useRef<Drag|null>(null);
   const key=compact?"mobile":"desktop";
   const layout=layouts[key];
-  const visible=weapons.filter(weapon=>weapon.tier===tier);
+  const visible=[...normalWeapons,...adeptWeapons];
   const slots=simulatorSlotSize(families.length,compact);
   const inspecting=visible.some(weapon=>weapon.name===selectedName);
   const complete=visible.length>0&&visible.every(weapon=>weapon.owned);
   const active=inspecting?undefined:visible.find(weapon=>weapon.name===hovered);
   const edited=visible.find(weapon=>weapon.catalogName===selectedFamily)??visible[0];
-  const canvas=stageSize.width>0&&stageSize.height>0?stageSize:compact?{width:400,height:500}:{width:1280,height:720};
+  const canvas=stageSize.width>0&&stageSize.height>0?stageSize:compact?{width:400,height:1000}:{width:1280,height:720};
+  const sideBySide=canvas.width>=1000;
   const placement=(weapon:ProjectedWeapon):SimulatorPlacement=>layout[weapon.catalogName]??{x:50,y:50,rotation:0,mirrored:false,size:SIMULATOR_SIZE_DEFAULT};
-  const geometry=(weapon:ProjectedWeapon)=>simulatorWeaponGeometry(placement(weapon),canvas,compact,families.length);
+  const geometry=(weapon:ProjectedWeapon)=>simulatorCombinedWeaponGeometry(placement(weapon),canvas,compact,sideBySide,weapon.tier,families.length);
   const activeGeometry=active?geometry(active):null;
   const editedPlacement=edited?placement(edited):null;
   // Prefer inline text next to the silhouette; if rotation leaves too little
@@ -92,31 +95,34 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
     setHovered(old=>old===name?null:old);
   }
   function cancelDrag(){drag.current=null;setDragging(null);}
-  function switchTier(next:SimulatorTier){if(next===tier)return;cancelDrag();onClose();onTierChange(next);setHovered(null);}
   function closeDetail(){
     const target=selectedButton.current??Array.from(stage.current?.querySelectorAll<HTMLButtonElement>(".vault-projection-weapon")??[]).find(button=>button.dataset.weaponName===selectedName);
     onClose();setHovered(null);selectedButton.current=null;
     window.requestAnimationFrame(()=>target?.focus({preventScroll:true}));
   }
-  function move(name:string,point:{x:number;y:number},element:HTMLElement){
+  function move(name:string,point:{x:number;y:number},tier:SimulatorTier){
     if(!moving||!stage.current)return;
-    const canvas=stage.current.getBoundingClientRect(),size=element.getBoundingClientRect();
-    const next=clampSimulatorPoint(point,canvas,size);
-    setLayouts(old=>({...old,[key]:{...old[key],[name]:{...old[key][name],...next}}}));
+    const pane=simulatorVariantPane(canvas,sideBySide,tier);
+    setLayouts(old=>{
+      const previous=old[key][name];if(!previous)return old;
+      const {center}=simulatorWeaponGeometry({...previous,...point},pane,compact,families.length);
+      return {...old,[key]:{...old[key],[name]:{...previous,...center}}};
+    });
   }
   function pointerDown(event:PointerEvent<HTMLButtonElement>,weapon:ProjectedWeapon){
     if(!moving||drag.current||event.button!==0||!stage.current)return;
     setSelectedFamily(weapon.catalogName);
     const box=event.currentTarget.getBoundingClientRect();
-    drag.current={pointer:event.pointerId,name:weapon.catalogName,dx:event.clientX-box.left-box.width/2,dy:event.clientY-box.top-box.height/2};
+    drag.current={pointer:event.pointerId,name:weapon.catalogName,tier:weapon.tier,dx:event.clientX-box.left-box.width/2,dy:event.clientY-box.top-box.height/2};
     event.currentTarget.setPointerCapture(event.pointerId);
     setDragging(weapon.name);
     event.preventDefault();
   }
   function pointerMove(event:PointerEvent<HTMLButtonElement>){
-    const current=drag.current,canvas=stage.current?.getBoundingClientRect();
-    if(!moving||!current||current.pointer!==event.pointerId||!canvas)return;
-    move(current.name,{x:(event.clientX-canvas.left-current.dx)/canvas.width*100,y:(event.clientY-canvas.top-current.dy)/canvas.height*100},event.currentTarget);
+    const current=drag.current,node=stage.current,rect=node?.getBoundingClientRect();
+    if(!moving||!current||current.pointer!==event.pointerId||!node||!rect)return;
+    const pane=simulatorVariantPane(canvas,sideBySide,current.tier);
+    move(current.name,{x:(event.clientX-rect.left-node.clientLeft-pane.x-current.dx)/pane.width*100,y:(event.clientY-rect.top-node.clientTop-pane.y-current.dy)/pane.height*100},current.tier);
   }
   function finish(event:PointerEvent<HTMLButtonElement>){
     if(drag.current?.pointer!==event.pointerId)return;
@@ -135,7 +141,7 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
       const next={...old[key][name],...changes};
       next.rotation=normalizeSimulatorRotation(next.rotation);
       next.size=normalizeSimulatorSize(next.size);
-      const {center}=simulatorWeaponGeometry(next,canvas,compact,families.length);
+      const {center}=simulatorWeaponGeometry(next,simulatorVariantPane(canvas,sideBySide,edited.tier),compact,families.length);
       return {...old,[key]:{...old[key],[name]:{...next,...center}}};
     });
   }
@@ -162,13 +168,12 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
     <div className="vault-projection-controls">
       <div className="vault-projection-title"><p>{visible.filter(w=>w.owned).length} / {visible.length} obtained · {visible.filter(w=>w.owned&&w.masterwork>=SIMULATOR_MAX_MASTERWORK).length} masterworked</p></div>
       <div className="vault-projection-settings">
-        <div className="vault-projection-tier" role="group" aria-label="Weapon variant"><button type="button" aria-pressed={tier==="normal"} onClick={()=>switchTier("normal")}>Normal</button><button type="button" aria-pressed={tier==="adept"} onClick={()=>switchTier("adept")}>Adept</button></div>
         {canEditLayout&&<label className="vault-projection-move"><input type="checkbox" checked={moving} onChange={event=>{if(!canEditLayout)return;cancelDrag();setHovered(null);onClose();setMoving(event.target.checked);if(event.target.checked)setSelectedFamily(old=>visible.some(weapon=>weapon.catalogName===old)?old:visible[0]?.catalogName??null);}}/><span>Move / resize weapons</span></label>}
         {moving&&<button type="button" className="vault-projection-reset" onClick={reset}>Reset layout</button>}
       </div>
     </div>
     {moving&&<div className="vault-projection-transform" aria-label="Weapon layout controls">
-      <label className="vault-projection-transform-name"><small>SELECTED WEAPON</small><select aria-label="Select weapon to edit" value={edited?.catalogName??""} onChange={event=>{cancelDrag();setSelectedFamily(event.target.value);}}>{!edited&&<option value="">Select a weapon</option>}{visible.map(weapon=><option key={weapon.catalogName} value={weapon.catalogName}>{weapon.catalogName}</option>)}</select></label>
+      <label className="vault-projection-transform-name"><small>SELECTED WEAPON FAMILY</small><select aria-label="Select weapon to edit" value={edited?.catalogName??""} onChange={event=>{cancelDrag();setSelectedFamily(event.target.value);}}>{!edited&&<option value="">Select a weapon</option>}{families.map(name=><option key={name} value={name}>{name}</option>)}</select></label>
       {editedPlacement&&<><div className="vault-projection-rotation"><button type="button" aria-label="Rotate left 15 degrees" onClick={()=>orient({rotation:editedPlacement.rotation-15})}>↶ 15°</button><label><span>Rotation</span><input aria-label="Weapon rotation" type="range" min={0} max={359} step={1} value={editedPlacement.rotation} onChange={event=>orient({rotation:Number(event.target.value)})}/></label><div className="vault-projection-angle"><input aria-label="Rotation angle in degrees" type="number" min={-359} max={359} value={editedPlacement.rotation} onChange={event=>orient({rotation:Number(event.target.value)})}/><span>°</span></div><button type="button" aria-label="Rotate right 15 degrees" onClick={()=>orient({rotation:editedPlacement.rotation+15})}>15° ↷</button></div><button type="button" aria-pressed={editedPlacement.mirrored} onClick={()=>orient({mirrored:!editedPlacement.mirrored})}>↔ Mirror</button><button type="button" disabled={!editedPlacement.rotation&&!editedPlacement.mirrored} onClick={()=>orient({rotation:0,mirrored:false})}>Reset orientation</button><div className="vault-projection-size">
         <button type="button" aria-label="Decrease weapon size by 5%" disabled={editedPlacement.size<=SIMULATOR_SIZE_MIN} onClick={()=>orient({size:editedPlacement.size-5})}>−</button>
         <label><span>Weapon size</span><input aria-label="Weapon size percentage" type="range" min={SIMULATOR_SIZE_MIN} max={SIMULATOR_SIZE_MAX} step={1} value={editedPlacement.size} onChange={event=>orient({size:Number(event.target.value)})}/></label>
@@ -177,14 +182,19 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
         <button type="button" disabled={editedPlacement.size===SIMULATOR_SIZE_DEFAULT} onClick={()=>orient({size:SIMULATOR_SIZE_DEFAULT})}>Reset size</button>
       </div></>}
     </div>}
-    <div ref={stage} className={"vault-projection-stage"+(moving?" editing":"")+(inspecting?" inspecting":"")+(complete?" collection-complete":"")+(compact?" compact":"")} aria-label={tier+" "+title+" weapon display"} onKeyDown={event=>{if(inspecting&&event.key==="Escape"){event.preventDefault();closeDetail();}}} style={{"--weapon-width":slots.width*100+"%","--weapon-height":slots.height*100+"%","--projection-rows":slots.rows,backgroundImage:banner?`linear-gradient(180deg,rgba(8,13,20,.17),rgba(8,13,20,.31) 62%,rgba(8,13,20,.6)),url("${banner}")`:undefined} as CSSProperties}>
+    <div ref={stage} className={"vault-projection-stage combined"+(sideBySide?" side-by-side":" stacked")+(moving?" editing":"")+(inspecting?" inspecting":"")+(complete?" collection-complete":"")+(compact?" compact":"")} aria-label={title+" Normal and Adept weapon display"} onKeyDown={event=>{if(inspecting&&event.key==="Escape"){event.preventDefault();closeDetail();}}} style={{"--projection-rows":slots.rows,"--variant-header":SIMULATOR_PANE_HEADER+"px",backgroundImage:banner?`linear-gradient(180deg,rgba(8,13,20,.17),rgba(8,13,20,.31) 62%,rgba(8,13,20,.6)),url("${banner}")`:undefined} as CSSProperties}>
+      {!inspecting&&(["normal","adept"] as const).map(variant=>{
+        const group=variant==="normal"?normalWeapons:adeptWeapons;
+        const obtained=group.filter(w=>w.owned).length;
+        return <div key={variant} className={"vault-projection-variant-zone "+variant}><div className="vault-projection-variant-heading"><strong>{variant==="normal"?"Normal": "Adept"}</strong><small>{obtained}/{group.length} obtained</small></div></div>;
+      })}
       {visible.map(weapon=>{
         const point=placement(weapon),shape=geometry(weapon),missing=failed[weapon.name],selected=moving?edited?.catalogName===weapon.catalogName:hovered===weapon.name;
         const summary=weapon.owned?`Masterwork ${weapon.masterwork}/${SIMULATOR_MAX_MASTERWORK}`:"Not obtained";
         const focused=inspecting&&weapon.name===selectedName,mastered=weapon.owned&&weapon.masterwork>=SIMULATOR_MAX_MASTERWORK;
         const hit=hitShapes[weapon.name]?.shape;
         return <button type="button" key={weapon.name} data-weapon-name={weapon.name} className={"vault-projection-weapon"+(selected?" selected":"")+(dragging===weapon.name?" dragging":"")+(!weapon.owned?" locked":"")+(missing?" missing":"")+(mastered?" mastered":"")+(focused?" inspected":"")}
-          style={{"--weapon-x":shape.center.x+"%","--weapon-y":shape.center.y+"%","--weapon-half-width":shape.halfWidth+"%","--weapon-half-height":shape.halfHeight+"%","--weapon-rotation":point.rotation+"deg","--weapon-mirror":point.mirrored?-1:1,"--weapon-scale":shape.scale} as CSSProperties}
+          style={{"--weapon-width":shape.width+"%","--weapon-height":shape.height+"%","--weapon-x":shape.center.x+"%","--weapon-y":shape.center.y+"%","--weapon-half-width":shape.halfWidth+"%","--weapon-half-height":shape.halfHeight+"%","--weapon-rotation":point.rotation+"deg","--weapon-mirror":point.mirrored?-1:1,"--weapon-scale":shape.scale} as CSSProperties}
           tabIndex={inspecting?-1:0} aria-hidden={inspecting||undefined} aria-label={weapon.name+", "+summary+(moving?", use arrow keys to move":"")} onFocus={()=>{if(inspecting)return;if(moving)setSelectedFamily(weapon.catalogName);else setHovered(weapon.name);}} onBlur={()=>setHovered(old=>old===weapon.name?null:old)}
           onPointerEnter={()=>{if(!moving&&!inspecting)setHovered(weapon.name);}} onPointerLeave={()=>setHovered(old=>old===weapon.name?null:old)}
           onPointerDown={event=>pointerDown(event,weapon)} onPointerMove={pointerMove} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}
@@ -192,7 +202,7 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
             if(!moving)return;
             const directions:Record<string,[number,number]>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
             const delta=directions[event.key];if(!delta)return;
-            event.preventDefault();const step=event.shiftKey?5:1;move(weapon.catalogName,{x:shape.center.x+delta[0]*step,y:shape.center.y+delta[1]*step},event.currentTarget);
+            event.preventDefault();const step=event.shiftKey?5:1;move(weapon.catalogName,{x:shape.localCenter.x+delta[0]*step,y:shape.localCenter.y+delta[1]*step},weapon.tier);
           }}>
           {missing&&!weapon.image?<span className="vault-projection-placeholder">{weapon.name}</span>:<span className="vault-projection-art">
             {missing?<img src={weapon.image!} alt="" draggable={false} onLoad={event=>loadedArt(event,weapon.name,true)} onError={fallbackWeaponIconOnError}/>:<img src={simulatorSvgUrl(source,weapon.name)} alt="" draggable={false} onLoad={event=>loadedArt(event,weapon.name)} onError={()=>failedArt(weapon.name)}/>}

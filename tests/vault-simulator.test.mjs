@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {Hono} from "hono";
 import {readFileSync} from "node:fs";
-import {COSMODROME_SIMULATOR_NAMES,COSMODROME_SVG_NAMES,simulatorSvgKey,defaultSimulatorLayout,readSimulatorLayout,clampSimulatorPoint,readSharedSimulatorLayouts,normalizeSimulatorRotation,normalizeSimulatorSize,simulatorWeaponGeometry,applySimulatorAction,SIMULATOR_MAX_MASTERWORK,simulatorSvgCandidates,simulatorLayoutKey,simulatorSlotSize,buildSimulatorWeapons,buildSimulatorOverview,simulatorDisplayWeapons,SIMULATOR_SOURCES} from "../src/shared/vault-simulator.ts";
+import {COSMODROME_SIMULATOR_NAMES,COSMODROME_SVG_NAMES,simulatorSvgKey,defaultSimulatorLayout,readSimulatorLayout,clampSimulatorPoint,readSharedSimulatorLayouts,normalizeSimulatorRotation,normalizeSimulatorSize,simulatorWeaponGeometry,simulatorCombinedWeaponGeometry,simulatorVariantPane,toggleSimulatorFavorite,applySimulatorAction,SIMULATOR_MAX_MASTERWORK,simulatorSvgCandidates,simulatorLayoutKey,simulatorSlotSize,buildSimulatorWeapons,buildSimulatorOverview,simulatorDisplayWeapons,SIMULATOR_SOURCES} from "../src/shared/vault-simulator.ts";
 import {removeSimulatorBackdrop,COSMODROME_BACKGROUND_PATH_HASHES} from "../src/worker/game/vault-simulator-art.ts";
 import {hitShapeFromAlpha,iconHitShape} from "../src/react-app/lib/weapon-hit-shape.ts";
 import {registerVaultSimulatorRoutes} from "../src/worker/vault-simulator.routes.ts";
@@ -365,4 +365,79 @@ test("layout editing is owner-only while public Beta simulation and preview rema
  assert.match(projection,/if\(!canEditLayout\)return;\s*const save=/);
  assert.match(projection,/if\(!canEditLayout\)return;\s*const timer=/);
  assert.match(projection,/if\(!moving\)\{selectedButton.current=event.currentTarget;setHovered\(null\);onSelect\(weapon\)/);
+});
+
+test("combined Normal and Adept regions fit rotated and resized weapons and mirror their saved positions",()=>{
+ for(const [canvas,compact,sideBySide] of [
+   [{width:1280,height:720},false,true],
+   [{width:850,height:956},false,false],
+   [{width:390,height:975},true,false],
+ ]){
+   for(const count of [1,6,13,22]){
+     for(const placement of [{x:18,y:29,rotation:0,mirrored:false,size:100},{x:99,y:1,rotation:72,mirrored:true,size:300}]){
+       const normal=simulatorCombinedWeaponGeometry(placement,canvas,compact,sideBySide,"normal",count);
+       const adept=simulatorCombinedWeaponGeometry(placement,canvas,compact,sideBySide,"adept",count);
+       assert.deepEqual(normal.localCenter,adept.localCenter);
+       assert.equal(normal.scale,adept.scale);
+       assert.equal(normal.width,adept.width);assert.equal(normal.height,adept.height);
+       assert.ok(Math.abs((sideBySide?adept.center.x-normal.center.x:adept.center.y-normal.center.y)-50)<.00001);
+       for(const [tier,shape] of [["normal",normal],["adept",adept]]){
+         const pane=simulatorVariantPane(canvas,sideBySide,tier);
+         const left=(shape.center.x-shape.halfWidth)*canvas.width/100,right=(shape.center.x+shape.halfWidth)*canvas.width/100;
+         const top=(shape.center.y-shape.halfHeight)*canvas.height/100,bottom=(shape.center.y+shape.halfHeight)*canvas.height/100;
+         assert.ok(left>=pane.x-.00001&&right<=pane.x+pane.width+.00001);
+         assert.ok(top>=pane.y-.00001&&bottom<=pane.y+pane.height+.00001);
+       }
+     }
+   }
+ }
+});
+test("both variants appear in one projection; inspect and admin layout editing stay shared",()=>{
+ const source=read("src/react-app/components/VaultProjection.tsx"),collection=read("src/react-app/components/SimulatorCollection.tsx"),css=read("src/react-app/components/VaultProjection.css");
+ assert.match(source,/const visible=\[\.\.\.normalWeapons,\.\.\.adeptWeapons\]/);
+ assert.doesNotMatch(source,/switchTier|role="group" aria-label="Weapon variant"/);
+ assert.doesNotMatch(collection,/onTierChange/);
+ assert.match(source,/variant-zone "\+variant/);
+ assert.match(source,/simulatorCombinedWeaponGeometry\(placement\(weapon\),canvas,compact,sideBySide,weapon.tier,families.length\)/);
+ assert.match(source,/families.map\(name=><option key=\{name\}/);
+ assert.match(source,/name:weapon.catalogName,tier:weapon.tier/);
+ assert.match(source,/shape.localCenter.x\+delta/);
+ assert.match(css,/\.vault-projection-stage\.combined\.stacked\.compact/);
+ assert.match(css,/\.vault-projection-stage\.side-by-side \.vault-projection-variant-zone\.adept/);
+});
+
+test("simulated favorites keep their exact loot pool and variant even for unowned weapons",()=>{
+ const catalog=[...COSMODROME_SIMULATOR_NAMES.map(name=>({name,source:"cosmodrome"})),{name:COSMODROME_SIMULATOR_NAMES[0],source:"strike"}].map(w=>({...w,rarity:null,activity_type:null}));
+ const weapons=buildSimulatorWeapons(catalog,[]);
+ const name=COSMODROME_SIMULATOR_NAMES[0];
+ let favorites=toggleSimulatorFavorite(weapons,[],name,"strike");
+ favorites=toggleSimulatorFavorite(weapons,favorites,name,"cosmodrome");
+ favorites=toggleSimulatorFavorite(weapons,favorites,name+" (Adept)","cosmodrome");
+ assert.deepEqual(buildSimulatorOverview(weapons,[],favorites).favoriteWeapons,[
+  {name,source:"strike",masterwork:0},{name,source:"cosmodrome",masterwork:0},
+  {name:name+" (Adept)",source:"cosmodrome",masterwork:0}
+ ]);
+ for(const next of COSMODROME_SIMULATOR_NAMES.slice(1))favorites=toggleSimulatorFavorite(weapons,favorites,next,"cosmodrome");
+ assert.equal(favorites.filter(f=>!f.name.endsWith("(Adept)")).length,4);
+ assert.equal(favorites.filter(f=>f.name.endsWith("(Adept)")).length,1);
+ favorites=toggleSimulatorFavorite(weapons,favorites,name,"strike");
+ assert.ok(!favorites.some(f=>f.name===name&&f.source==="strike"));
+ assert.ok(favorites.some(f=>f.name===name&&f.source==="cosmodrome"));
+ assert.ok(weapons.every(w=>!w.normal.owned&&!w.adept.owned));
+});
+test("desktop simulator recent rail lists up to 15 weapons with no marquee and favorites jump into their exact detail",()=>{
+ const vault=read("src/react-app/pages/Vault.tsx"),collection=read("src/react-app/components/SimulatorCollection.tsx"),css=read("src/react-app/components/VaultProjection.css");
+ assert.match(vault,/const recentOnRight=Boolean\(simulator\)&&desktopRecent/);
+ assert.match(vault,/recentOnRight\?renderRecentStrip\(true\):null/);
+ assert.match(vault,/!recentOnRight&&renderRecentStrip\(\)/);
+ assert.match(vault,/recent\.slice\(0, 15\)/);
+ assert.match(vault,/!vertical&&recentLoop \? \[\.\.\.recentWeapons, \.\.\.recentWeapons\] : recentWeapons/);
+ assert.match(vault,/if \(recentOnRight \|\| !viewport \|\| !recentLoop/);
+ assert.match(vault,/onClick=\{\(\) => weapon && jumpToWeapon\(weapon\)\}/);
+ assert.match(vault,/function jumpToWeapon[\s\S]*?sourceLocation\(weapon.source\)[\s\S]*?setActivitySlug\(location.activity\)[\s\S]*?setFocusWeapon\(weapon.name\)[\s\S]*?setAnimationKey\(value => value \+ 1\)/);
+ assert.match(collection,/useState<string\|null>\(focusWeapon\?\?null\)/);
+ assert.match(collection,/onToggleFavorite\(selected.name,source\)/);
+ assert.match(collection,/aria-pressed=\{favorited\}/);
+ assert.match(css,/\.collections-recent-rail \.collections-recent-viewport\{overflow:visible;mask-image:none/);
+ assert.match(css,/\.collections-recent-rail \.collections-recent-slots\{[^}]*flex-direction:column[^}]*animation:none!important/);
 });

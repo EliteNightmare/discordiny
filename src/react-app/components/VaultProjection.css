@@ -169,3 +169,41 @@
 .vault-projection-size button[aria-label]{min-width:29px;font-size:15px;line-height:1;padding:7px}
 @media(max-width:650px){.vault-projection-size{flex:1 1 100%;max-width:none}}
 .vault-projection-transform-name select{max-width:100%;min-width:0;background:#0e1821;color:#e5edf5;border:1px solid #52687a;border-radius:4px;padding:5px 7px;font:inherit;font-size:12px}
+
+/* One banner, two synchronized weapon areas. Keep enough room for larger collections. */
+.vault-projection-stage.combined.stacked{aspect-ratio:8/9;min-height:max(640px,calc(var(--projection-rows,3) * 152px + 72px));max-height:none}
+.vault-projection-stage.combined.side-by-side{aspect-ratio:16/9;min-height:max(380px,calc(var(--projection-rows,3) * 98px + 36px));max-height:none}
+.vault-projection-stage.combined.stacked.compact{aspect-ratio:2/5;min-height:max(720px,calc(var(--projection-rows,3) * 224px + 72px))}
+.vault-projection-stage.combined.inspecting{aspect-ratio:16/9;min-height:320px;max-height:70dvh}
+.vault-projection-stage.combined.compact.inspecting{aspect-ratio:auto;min-height:520px;max-height:none}
+.vault-projection-variant-zone{position:absolute;inset:0 0 50%;pointer-events:none;z-index:1;box-sizing:border-box}
+.vault-projection-variant-zone.adept{inset:50% 0 0;border-top:1px solid #d5bd7280;background:linear-gradient(180deg,#c59d4718,transparent 35%)}
+.vault-projection-stage.side-by-side .vault-projection-variant-zone{inset:0 50% 0 0}
+.vault-projection-stage.side-by-side .vault-projection-variant-zone.adept{inset:0 0 0 50%;border-top:0;border-left:1px solid #d5bd7280}
+.vault-projection-variant-heading{height:var(--variant-header,36px);box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px;color:#dcebf6;background:linear-gradient(90deg,#0c1722e8,#0c17226b);border-bottom:1px solid #a6c2d440;text-shadow:0 2px 6px #000}
+.vault-projection-variant-heading strong{text-transform:uppercase;letter-spacing:.13em;font-size:12px}
+.vault-projection-variant-heading small{font-size:11px;font-weight:700;color:#c1d1df}
+.vault-projection-variant-zone.adept .vault-projection-variant-heading{color:#f3d695;background:linear-gradient(90deg,#2c2319eb,#2d25166b);border-color:#d5bd7255}
+.vault-projection-variant-zone.adept .vault-projection-variant-heading small{color:#edd3a1}
+
+/* The desktop preview's recent weapons sit outside the whole collection menu. */
+@media(min-width:1100px){
+  .vault-screen.vault-simulator-screen.with-recent-rail .arsenal-layout{
+    grid-template-columns:minmax(0,1fr) minmax(190px,230px)!important;
+  }
+  .vault-screen.vault-simulator-screen.with-recent-rail .arsenal-layout-right{
+    display:block!important;grid-column:2!important;grid-row:1!important;align-self:start;
+  }
+  .vault-simulator-screen .collections-recent-strip.collections-recent-rail{
+    margin:0;padding:12px;box-sizing:border-box;border:1px solid #53627470;border-top:3px solid #a79875;border-radius:6px;background:linear-gradient(145deg,#222a33,#111720);width:100%;
+  }
+  .vault-simulator-screen .collections-recent-rail .collections-recent-viewport{overflow:visible;mask-image:none;touch-action:auto}
+  .vault-simulator-screen .collections-recent-rail .collections-recent-slots{display:flex!important;flex-direction:column;gap:6px;width:100%;animation:none!important;transform:none}
+  .vault-simulator-screen .collections-recent-rail .collections-recent-tile{flex:0 0 auto;width:100%;min-width:0;min-height:44px;box-sizing:border-box}
+  .vault-simulator-screen .collections-recent-rail .collections-recent-open img{width:53px;height:34px}
+  .vault-simulator-screen .collections-recent-rail .collections-recent-name{font-size:11px;line-height:1.2}
+  .vault-simulator-screen .collections-recent-rail .collections-recent-fav{min-width:24px;padding:2px}
+}
+.vault-projection-favourite{font-size:12px;font-weight:750;padding:8px 11px;min-height:34px}
+.vault-projection-favourite:not(:disabled):hover,.vault-projection-favourite:focus-visible{border-color:#e9bb60;color:#ffdc84}
+.vault-projection-favourite:disabled{opacity:.45;cursor:default}

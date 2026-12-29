@@ -17,6 +17,7 @@ export type SimulatorLayouts={desktop:SimulatorLayout;mobile:SimulatorLayout};
 export type SimulatorOwnership={owned:boolean;masterwork:number};
 export const SIMULATOR_MAX_MASTERWORK=77;
 export type SimulatorWeapon={name:string;rarity:string|null;source:string;activityType:string|null;variantSuffix:SimulatorSuffix;normal:SimulatorOwnership;adept:SimulatorOwnership};
+export type SimulatorFavorite={name:string;source:string};
 export type SimulatorRecent={name:string;source:string;masterwork:number;acquiredAt:string};
 export type VaultSimulatorSnapshot={authenticated:true;canEditLayout:boolean;weapons:SimulatorWeapon[];recent?:SimulatorRecent[];favorites?:string[]};
 export const COSMODROME_SVG_NAMES=COSMODROME_SIMULATOR_NAMES.flatMap(name=>[name,name+" (Adept)"]);
@@ -75,19 +76,32 @@ export function simulatorDisplayWeapons(weapons:readonly SimulatorWeapon[]){
     catalogName:weapon.name,source:weapon.source,rarity:weapon.rarity,tier,...weapon[tier],
   })));
 }
-export function buildSimulatorOverview(weapons:readonly SimulatorWeapon[],recent:readonly SimulatorRecent[],favorites:readonly string[]){
+export function buildSimulatorOverview(weapons:readonly SimulatorWeapon[],recent:readonly SimulatorRecent[],favorites:readonly (string|SimulatorFavorite)[]){
   const sources:Record<string,{normal:{owned:number;total:number;maxed:number};adept:{owned:number;total:number;maxed:number}}>={};
   const display=simulatorDisplayWeapons(weapons);
-  const names=new Map(display.map(weapon=>[normalized(weapon.name),weapon]));
   for(const weapon of display){
     const source=sources[weapon.source]??={normal:{owned:0,total:0,maxed:0},adept:{owned:0,total:0,maxed:0}};
     const stats=source[weapon.tier];stats.total++;if(weapon.owned){stats.owned++;if(weapon.masterwork>=SIMULATOR_MAX_MASTERWORK)stats.maxed++;}
   }
-  const favoriteWeapons=favorites.flatMap(name=>{const weapon=names.get(normalized(name));return weapon?.owned?[{name:weapon.name,source:weapon.source,masterwork:weapon.masterwork}]:[];});
+  const favoriteWeapons=favorites.flatMap(favorite=>{
+    const weapon=typeof favorite==="string"
+      ?display.find(w=>w.owned&&normalized(w.name)===normalized(favorite))
+      :display.find(w=>w.source===favorite.source&&normalized(w.name)===normalized(favorite.name));
+    return weapon?[{name:weapon.name,source:weapon.source,masterwork:weapon.masterwork}]:[];
+  });
   return {sources,favorites:favoriteWeapons.map(w=>w.name),favoriteWeapons,recent:recent.flatMap(row=>{
     const weapon=display.find(w=>w.source===row.source.trim().toLowerCase()&&normalized(w.name)===normalized(row.name));
     return weapon?.owned?[{...row,name:weapon.name,masterwork:weapon.masterwork}]:[];
   }).slice(0,15)};
+}
+/** Preview favorites are source-scoped and can include weapons not unlocked yet. */
+export function toggleSimulatorFavorite(weapons:readonly SimulatorWeapon[],favorites:SimulatorFavorite[],name:string,source:string):SimulatorFavorite[]{
+  const weapon=simulatorDisplayWeapons(weapons).find(w=>w.source===source&&w.name===name);
+  if(!weapon)return favorites;
+  const matches=(f:SimulatorFavorite)=>f.name===name&&f.source===source;
+  if(favorites.some(matches))return favorites.filter(f=>!matches(f));
+  if(favorites.filter(f=>Boolean(simulatorVariantSuffix(f.name))===(weapon.tier==="adept")).length>=4)return favorites;
+  return [...favorites,{name,source}];
 }
 export function simulatorLayoutKey(source:string){return "discordiny-vault-simulator-"+source+"-v2";}
 export function simulatorSlotSize(count:number,compact=false){
@@ -142,6 +156,25 @@ export function simulatorWeaponGeometry(placement:SimulatorPlacement,canvas:{wid
   const bounds={width:rotated.width*scale,height:rotated.height*scale};
   const center=clampSimulatorPoint(placement,canvas,bounds);
   return {center,scale,halfWidth:canvas.width>0?bounds.width/canvas.width*50:0,halfHeight:canvas.height>0?bounds.height/canvas.height*50:0,bounds};
+}
+/** Both variants use the same local coordinates, in two separate areas of one banner. */
+export const SIMULATOR_PANE_HEADER=36;
+export function simulatorVariantPane(canvas:{width:number;height:number},sideBySide:boolean,tier:SimulatorTier){
+  const index=tier==="adept"?1:0;
+  const width=sideBySide?canvas.width/2:canvas.width;
+  const panelHeight=sideBySide?canvas.height:canvas.height/2;
+  const header=Math.min(SIMULATOR_PANE_HEADER,panelHeight/2);
+  return {x:sideBySide?width*index:0,y:(sideBySide?0:panelHeight*index)+header,width,height:Math.max(1,panelHeight-header),header};
+}
+export function simulatorCombinedWeaponGeometry(placement:SimulatorPlacement,canvas:{width:number;height:number},compact:boolean,sideBySide:boolean,tier:SimulatorTier,count:number){
+  const pane=simulatorVariantPane(canvas,sideBySide,tier);
+  const shape=simulatorWeaponGeometry(placement,pane,compact,count);
+  const slots=simulatorSlotSize(count,compact);
+  return {...shape,localCenter:shape.center,center:{
+    x:(pane.x+shape.center.x/100*pane.width)/canvas.width*100,
+    y:(pane.y+shape.center.y/100*pane.height)/canvas.height*100,
+  },halfWidth:shape.bounds.width/canvas.width*50,halfHeight:shape.bounds.height/canvas.height*50,
+    width:slots.width*pane.width/canvas.width*100,height:slots.height*pane.height/canvas.height*100};
 }
 /** Simulator-only state changes, scoped to the selected source and variant. */
 export function applySimulatorAction(weapons:SimulatorWeapon[],name:string,action:"unlock"|number,source?:string):SimulatorWeapon[]{

@@ -6,12 +6,14 @@ type ArsenalLayoutProps = {
   left: ReactNode;
   children: ReactNode;
   right?: ReactNode;
+  rightLabel?: string;
 };
 
 function ArsenalLayout({
   left,
   children,
   right,
+  rightLabel = "Global activity completions",
 }: ArsenalLayoutProps) {
   return (
     <div className="arsenal-layout">
@@ -25,7 +27,7 @@ function ArsenalLayout({
 
       <aside
         className="arsenal-layout-right"
-        aria-label="Global activity completions"
+        aria-label={rightLabel}
       >
         {right}
       </aside>

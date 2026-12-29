@@ -6,14 +6,16 @@ import {getEndgameBanner} from "../lib/endgameBanners";
 import {getCrawlBanner} from "../lib/crawlBanners";
 import {getPinnacleBanner,getPinnacleImage} from "../lib/pinnacleBanners";
 import {getDestinationBanner} from "../lib/destinationBanners";
-import {simulatorDisplayWeapons,simulatorVariantSuffix,SIMULATOR_MAX_MASTERWORK,type SimulatorWeapon,type SimulatorTier} from "../../shared/vault-simulator";
+import {simulatorDisplayWeapons,simulatorVariantSuffix,SIMULATOR_MAX_MASTERWORK,type SimulatorWeapon,type SimulatorFavorite} from "../../shared/vault-simulator";
 
-export default function SimulatorCollection({weapons,source,title,tier,onTierChange,focusWeapon,favorites,onToggleFavorite,onAction,canEditLayout}:{weapons:SimulatorWeapon[];canEditLayout:boolean;source:string;title:string;tier:SimulatorTier;onTierChange:(tier:SimulatorTier)=>void;focusWeapon?:string;favorites:string[];onToggleFavorite:(name:string)=>void;onAction:(name:string,action:"unlock"|number,source:string)=>void}){
+export default function SimulatorCollection({weapons,source,title,focusWeapon,favorites,onToggleFavorite,onAction,canEditLayout}:{weapons:SimulatorWeapon[];canEditLayout:boolean;source:string;title:string;focusWeapon?:string;favorites:SimulatorFavorite[];onToggleFavorite:(name:string,source:string)=>void;onAction:(name:string,action:"unlock"|number,source:string)=>void}){
   const [selectedName,setSelectedName]=useState<string|null>(focusWeapon??null);
   const [requestedRanks,setRequestedRanks]=useState(1);
   const visible=simulatorDisplayWeapons(weapons).map(weapon=>({...weapon,image:findWeaponIcon(weapon.source,weapon.name)??findWeaponIcon(weapon.source,weapon.catalogName)??null}));
   const banner=getEndgameBanner(source)??getCrawlBanner(source)??getPinnacleBanner(source)??(source==="strike"?getPinnacleImage("strike.png"):source==="nf"?getPinnacleImage("nightfall.png"):source==="gm"?getPinnacleImage("grandmaster.png"):source==="fishing"?getPinnacleImage("fishbg.png"):getDestinationBanner(source));
   const selected=visible.find(weapon=>weapon.name===selectedName);
+  const favorited=!!selected&&favorites.some(f=>f.name===selected.name&&f.source===source);
+  const favoritesFull=!!selected&&favorites.filter(f=>Boolean(simulatorVariantSuffix(f.name))===(selected.tier==="adept")).length>=4;
   const remaining=selected?Math.max(0,SIMULATOR_MAX_MASTERWORK-selected.masterwork):0;
   const ranks=Math.min(Math.max(1,requestedRanks),remaining);
   const select=(name:string)=>{setSelectedName(name);setRequestedRanks(1);};
@@ -30,7 +32,7 @@ export default function SimulatorCollection({weapons,source,title,tier,onTierCha
   const detail=selected&&<div className={"vault-projection-masterwork"+(selected.owned&&remaining===0?" mastered":"")}>
     <small className="vault-projection-detail-eyebrow">{selected.owned?"WEAPON MASTERWORK":"WEAPON UNLOCK"}</small>
     <h2>{selected.name}</h2>
-    {selected.owned&&<button type="button" className="vault-projection-favourite" aria-pressed={favorites.includes(selected.name)} disabled={!favorites.includes(selected.name)&&favorites.filter(name=>Boolean(simulatorVariantSuffix(name))===(selected.tier==="adept")).length>=4} onClick={()=>onToggleFavorite(selected.name)}>{favorites.includes(selected.name)?"★ Favourited":"☆ Favourite"}</button>}
+    <button type="button" className="vault-projection-favourite" aria-pressed={favorited} disabled={!favorited&&favoritesFull} title={!favorited&&favoritesFull?"Four favourites per tier":favorited?"Remove favourite":"Add to favourites"} onClick={()=>onToggleFavorite(selected.name,source)}>{favorited?"★ Favourited · Remove":"☆ Add to favourites"}</button>
     {!selected.owned?<><p>Not obtained</p><button className="vault-projection-primary" type="button" onClick={unlock}>Unlock weapon</button></>:<>
       <div className="vault-projection-rank"><strong>{selected.masterwork}</strong><span> / {SIMULATOR_MAX_MASTERWORK}</span></div>
       <div className="vault-projection-detail-track" role="progressbar" aria-label="Masterwork progress" aria-valuenow={selected.masterwork} aria-valuemin={0} aria-valuemax={SIMULATOR_MAX_MASTERWORK}><i style={{width:Math.min(100,selected.masterwork/SIMULATOR_MAX_MASTERWORK*100)+"%"}}/></div>
@@ -41,5 +43,5 @@ export default function SimulatorCollection({weapons,source,title,tier,onTierCha
     </>}
   </div>;
   if(!visible.length)return <p className="collections-empty">No weapons in this collection yet.</p>;
-  return <VaultProjection canEditLayout={canEditLayout} source={source} title={title} banner={banner} tier={tier} onTierChange={onTierChange} weapons={visible} selectedName={selectedName} detail={detail} onSelect={weapon=>select(weapon.name)} onClose={()=>setSelectedName(null)}/>;
+  return <VaultProjection canEditLayout={canEditLayout} source={source} title={title} banner={banner} weapons={visible} selectedName={selectedName} detail={detail} onSelect={weapon=>select(weapon.name)} onClose={()=>setSelectedName(null)}/>;
 }
