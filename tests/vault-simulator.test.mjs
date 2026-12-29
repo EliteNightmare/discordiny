@@ -462,8 +462,8 @@ test("inspection indicators reach categories, groups, pools and silhouettes unti
  assert.match(collection,/if\(focusWeapon\)onInspect\(focusWeapon,source\)/);
  assert.match(vault,/if\(!uninspectedKeys.has\(key\)\)return/);
  assert.match(projection,/weapon.uninspected\?" uninspected":""/);
- assert.match(css,/simulator-uninspected-pulse 1.65s ease-in-out infinite alternate/);
- assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\s*\.vault-projection-stage:not\(.inspecting\) \.vault-projection-weapon.uninspected/);
+ assert.match(css,/simulator-weapon-scan 7s ease-in-out infinite/);
+ assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\s*\.vault-projection-horizontal-shine/);
 });
 
 test("favorite navigation opens the exact weapon and the inspection star sits at the banner corner",()=>{
@@ -497,4 +497,15 @@ test("simulator favorite slots retain regular weapon icons, not SVG projections"
  assert.match(slots,/\{icon \? <img src=\{icon\} onError=\{fallbackWeaponIconOnError\}/);
  assert.doesNotMatch(slots,/SimulatorMiniArt|simulatorSvgUrl/);
  assert.match(slots,/weapon && jumpToWeapon\(weapon\)/);
+});
+
+test("uninspected indicators use exclamation marks and the old horizontal scan animation",()=>{
+ const vault=read("src/react-app/pages/Vault.tsx"),projection=read("src/react-app/components/VaultProjection.tsx"),css=read("src/react-app/components/VaultProjection.css");
+ assert.match(vault,/title="Uninspected weapons">!<\/span>/);
+ assert.match(projection,/weapon.uninspected&&<><defs><clipPath id=\{scan\+"-clip"\}><path d=\{hit.path\}/);
+ assert.match(projection,/<rect className="vault-projection-horizontal-shine"[^>]*pointerEvents="none"/);
+ assert.match(css,/@keyframes simulator-weapon-scan\{[\s\S]*?transform:translateX\(-200%\)/);
+ assert.match(css,/\.vault-simulator-screen \.has-uninspected::after/);
+ assert.match(css,/@keyframes simulator-navigation-scan\{[\s\S]*?background-position:140% 0[\s\S]*?background-position:-40% 0/);
+ assert.doesNotMatch(css,/simulator-uninspected-pulse/);
 });

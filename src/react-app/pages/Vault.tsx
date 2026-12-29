@@ -61,7 +61,7 @@ function readSavedInspections(key:string|null){
   if(!key)return new Set<string>();
   try{return readSimulatorInspections(JSON.parse(localStorage.getItem(key)??"[]"));}catch{return new Set<string>();}
 }
-function UninspectedMarker(){return <span className="simulator-uninspected-marker" role="img" aria-label="Uninspected weapons" title="Uninspected weapons">?</span>;}
+function UninspectedMarker(){return <span className="simulator-uninspected-marker" role="img" aria-label="Uninspected weapons" title="Uninspected weapons">!</span>;}
 
 function Vault({simulator}:{simulator?:VaultSimulatorSnapshot}={}) {
   const tokenRevision=useRef(0);

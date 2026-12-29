@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState,type CSSProperties,type PointerEvent,type ReactNode,type SyntheticEvent} from "react";
+import {useEffect,useId,useRef,useState,type CSSProperties,type PointerEvent,type ReactNode,type SyntheticEvent} from "react";
 import {fallbackWeaponIconOnError} from "../lib/weaponIcons";
 import {sampleWeaponHitShape,iconHitShape,type WeaponHitShape} from "../lib/weapon-hit-shape";
 import {defaultSimulatorLayout,readSharedSimulatorLayouts,normalizeSimulatorRotation,normalizeSimulatorSize,simulatorWeaponGeometry,simulatorCombinedWeaponGeometry,simulatorVariantPane,simulatorSlotSize,SIMULATOR_PANE_HEADER,simulatorLayoutKey,simulatorSvgUrl,SIMULATOR_MAX_MASTERWORK,SIMULATOR_SIZE_MIN,SIMULATOR_SIZE_MAX,SIMULATOR_SIZE_DEFAULT,type SimulatorLayouts,type SimulatorPlacement,type SimulatorTier} from "../../shared/vault-simulator";
@@ -15,6 +15,7 @@ function initialLayouts(source:string,names:readonly string[]):SimulatorLayouts{
 }
 type Drag={pointer:number;name:string;tier:SimulatorTier;dx:number;dy:number};
 export default function VaultProjection<T extends ProjectedWeapon>({source,title,banner,weapons,selectedName,detail,detailAction,onSelect,onClose,canEditLayout=false}:{source:string;canEditLayout?:boolean;title:string;banner?:string;weapons:T[];selectedName:string|null;detail:ReactNode;detailAction?:ReactNode;onSelect:(weapon:T)=>void;onClose:()=>void}){
+  const shineId="vault-scan-"+useId().replace(/[^a-zA-Z0-9_-]/g,"");
   const normalWeapons=weapons.filter(weapon=>weapon.tier==="normal");
   const adeptWeapons=weapons.filter(weapon=>weapon.tier==="adept");
   const families=normalWeapons.map(weapon=>weapon.catalogName);
@@ -192,11 +193,12 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
         const obtained=group.filter(w=>w.owned).length;
         return <div key={variant} className={"vault-projection-variant-zone "+variant}><div className="vault-projection-variant-heading"><strong>{variant==="normal"?"Normal": "Adept"}</strong><small>{obtained}/{group.length} obtained</small></div></div>;
       })}
-      {visible.map(weapon=>{
+      {visible.map((weapon,index)=>{
         const point=placement(weapon),shape=geometry(weapon),missing=failed[weapon.name],selected=moving?edited?.catalogName===weapon.catalogName:hovered===weapon.name;
         const summary=weapon.owned?`Masterwork ${weapon.masterwork}/${SIMULATOR_MAX_MASTERWORK}`:"Not obtained";
         const focused=inspecting&&weapon.name===selectedName,mastered=weapon.owned&&weapon.masterwork>=SIMULATOR_MAX_MASTERWORK;
         const hit=hitShapes[weapon.name]?.shape;
+        const scan=shineId+"-"+index;
         return <button type="button" key={weapon.name} data-weapon-name={weapon.name} className={"vault-projection-weapon"+(selected?" selected":"")+(dragging===weapon.name?" dragging":"")+(!weapon.owned?" locked":"")+(missing?" missing":"")+(mastered?" mastered":"")+(focused?" inspected":"")+(weapon.uninspected?" uninspected":"")}
           style={{"--weapon-width":shape.width+"%","--weapon-height":shape.height+"%","--weapon-x":shape.center.x+"%","--weapon-y":shape.center.y+"%","--weapon-half-width":shape.halfWidth+"%","--weapon-half-height":shape.halfHeight+"%","--weapon-rotation":point.rotation+"deg","--weapon-mirror":point.mirrored?-1:1,"--weapon-scale":shape.scale} as CSSProperties}
           tabIndex={inspecting?-1:0} aria-hidden={inspecting||undefined} aria-label={weapon.name+", "+summary+(weapon.uninspected?", uninspected":"")+(moving?", use arrow keys to move":"")} onFocus={event=>{if(inspecting)return;if(moving)setSelectedFamily(weapon.catalogName);else if(event.currentTarget.matches(":focus-visible"))setHovered(weapon.name);}} onBlur={()=>setHovered(old=>old===weapon.name?null:old)}
@@ -210,7 +212,7 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
           }}>
           {missing&&!weapon.image?<span className="vault-projection-placeholder">{weapon.name}</span>:<span className="vault-projection-art">
             {missing?<img src={weapon.image!} alt="" draggable={false} onLoad={event=>loadedArt(event,weapon.name,true)} onError={fallbackWeaponIconOnError}/>:<img src={simulatorSvgUrl(source,weapon.name)} alt="" draggable={false} onLoad={event=>loadedArt(event,weapon.name)} onError={()=>failedArt(weapon.name)}/>}
-            {hit?.path&&!inspecting&&<svg className="vault-projection-hit" viewBox={`0 0 ${hit.width} ${hit.height}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path d={hit.path} fill="transparent" pointerEvents="fill"/></svg>}
+            {hit?.path&&!inspecting&&<svg className="vault-projection-hit" viewBox={`0 0 ${hit.width} ${hit.height}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path d={hit.path} fill="transparent" pointerEvents="fill"/>{weapon.uninspected&&<><defs><clipPath id={scan+"-clip"}><path d={hit.path}/></clipPath><linearGradient id={scan+"-gradient"} x1="0%" y1="8%" x2="100%" y2="0%"><stop offset="42%" stopColor="#e9f4ff" stopOpacity="0"/><stop offset="47%" stopColor="#e9f4ff" stopOpacity=".18"/><stop offset="50%" stopColor="#e9f4ff" stopOpacity=".72"/><stop offset="53%" stopColor="#e9f4ff" stopOpacity=".18"/><stop offset="58%" stopColor="#e9f4ff" stopOpacity="0"/></linearGradient></defs><g clipPath={`url(#${scan}-clip)`} pointerEvents="none"><rect className="vault-projection-horizontal-shine" x={hit.width} y="0" width={hit.width} height={hit.height} fill={`url(#${scan}-gradient)`} pointerEvents="none"/></g></>}</svg>}
           </span>}
           {missing&&<span className="vault-projection-missing">SVG unavailable</span>}
         </button>;

@@ -184,22 +184,34 @@
 .vault-projection-variant-zone.adept .vault-projection-variant-heading{color:#f3d695;background:linear-gradient(90deg,#2c2319eb,#2d25166b);border-color:#d5bd7255}
 .vault-projection-variant-zone.adept .vault-projection-variant-heading small{color:#edd3a1}
 
-/* A new weapon pulses on its silhouette, without changing its hit area or gold masterwork outline. */
-.vault-projection-stage:not(.inspecting) .vault-projection-weapon.uninspected .vault-projection-art,
-.vault-projection-stage:not(.inspecting) .vault-projection-weapon.uninspected .vault-projection-placeholder{
-  animation:simulator-uninspected-pulse 1.65s ease-in-out infinite alternate;
+/* Reuse the old exploration scan's timed horizontal sweep, clipped to the actual weapon silhouette. */
+.vault-projection-horizontal-shine{pointer-events:none;transform-box:fill-box;animation:simulator-weapon-scan 7s ease-in-out infinite}
+@keyframes simulator-weapon-scan{
+  0%,12%{transform:translateX(0);opacity:0}
+  22%{opacity:1}
+  62%{transform:translateX(-200%);opacity:.8}
+  63%,100%{transform:translateX(-200%);opacity:0}
 }
-@keyframes simulator-uninspected-pulse{
-  from{opacity:.55;filter:drop-shadow(0 0 1px #e7f2ff24)}
-  to{opacity:1;filter:drop-shadow(0 0 9px #e7f2ffcc)}
+.vault-simulator-screen .has-uninspected{position:relative;padding-right:25px!important;overflow:hidden}
+.vault-simulator-screen .has-uninspected::after,
+.vault-projection-stage:not(.inspecting) .vault-projection-weapon.uninspected .vault-projection-placeholder::after{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+  background:linear-gradient(104deg,transparent 42%,rgba(233,244,255,.10) 47%,rgba(233,244,255,.30) 50%,rgba(233,244,255,.10) 53%,transparent 58%);
+  background-size:260% 100%;background-position:140% 0;animation:simulator-navigation-scan 7s ease-in-out infinite;
+}
+.vault-projection-stage:not(.inspecting) .vault-projection-weapon.uninspected .vault-projection-placeholder{position:relative;overflow:hidden}
+@keyframes simulator-navigation-scan{
+  0%,12%{background-position:140% 0;opacity:0}
+  22%{opacity:1}
+  62%{background-position:-40% 0;opacity:.8}
+  63%,100%{background-position:-40% 0;opacity:0}
 }
 @media(prefers-reduced-motion:reduce){
+  .vault-projection-horizontal-shine,.vault-simulator-screen .has-uninspected::after,
+  .vault-projection-stage:not(.inspecting) .vault-projection-weapon.uninspected .vault-projection-placeholder::after{animation:none;opacity:0}
   .vault-projection-stage:not(.inspecting) .vault-projection-weapon.uninspected .vault-projection-art,
-  .vault-projection-stage:not(.inspecting) .vault-projection-weapon.uninspected .vault-projection-placeholder{
-    animation:none;filter:drop-shadow(0 0 7px #e7f2ffdd)
-  }
+  .vault-projection-stage:not(.inspecting) .vault-projection-weapon.uninspected .vault-projection-placeholder{filter:drop-shadow(0 0 7px #e7f2ffdd)}
 }
-.vault-simulator-screen .has-uninspected{position:relative;padding-right:25px!important}
 .simulator-uninspected-marker{position:absolute;z-index:1;top:5px;right:5px;width:16px;height:16px;display:grid;place-items:center;box-sizing:border-box;border:1px solid #a9d8ee80;border-radius:50%;background:#213b4d;color:#d9f5ff;font-size:11px;font-weight:850;line-height:1;text-shadow:0 0 6px #bdeaff8c;pointer-events:none}
 @media(max-width:800px){.vault-simulator-screen .collections-category.has-uninspected{padding:18px 3px 5px!important}.simulator-uninspected-marker{top:3px;right:3px}}
 /* The favourite control belongs to the entire inspect banner, independent of the upgrade panel. */
