@@ -78,6 +78,13 @@
 .vault-projection-stage.editing .vault-projection-weapon.selected{z-index:5}
 @media(max-width:650px){.vault-projection-transform{gap:6px;padding:8px}.vault-projection-transform-name{flex:1 0 100%}.vault-projection-rotation{flex:1 1 100%}.vault-projection-transform button{padding:7px 8px}}
 
+/* Only reveal the gold silhouette glow up to the current rank; the underlying
+   artwork, white hover outline and alpha hit target are never clipped. */
+.vault-projection-art{container-type:size}
+.vault-projection-gold-progress{position:absolute;inset:0;pointer-events:none;display:block;clip-path:inset(-12px calc(50% + var(--masterwork-cut) * min(100%,calc(100cqh * var(--masterwork-aspect)))) -12px -12px);transition:clip-path .3s ease}
+.vault-projection-weapon .vault-projection-gold-progress img,.vault-projection-weapon.selected .vault-projection-gold-progress img,.vault-projection-weapon:focus-visible .vault-projection-gold-progress img,.vault-projection-stage.editing .vault-projection-weapon.dragging .vault-projection-gold-progress img{filter:url("#vault-projection-gold-progress");opacity:1;pointer-events:none}
+@media(prefers-reduced-motion:reduce){.vault-projection-gold-progress{transition:none}}
+
 /* Gold follows the actual transparent SVG silhouette, not the rectangular hit area. */
 .vault-projection-weapon.mastered img,.vault-projection-weapon.mastered.selected img,.vault-projection-weapon.mastered:focus-visible img,.vault-projection-stage.editing .vault-projection-weapon.mastered.dragging img{filter:url("#vault-projection-gold");opacity:1}
 .vault-projection-weapon.locked.selected img,.vault-projection-weapon.locked:focus-visible img{opacity:1;filter:brightness(.40) saturate(.45) url("#vault-projection-silhouette")}
@@ -184,18 +191,17 @@
 .vault-projection-variant-zone.adept .vault-projection-variant-heading{color:#f3d695;background:linear-gradient(90deg,#2c2319eb,#2d25166b);border-color:#d5bd7255}
 .vault-projection-variant-zone.adept .vault-projection-variant-heading small{color:#edd3a1}
 
-/* Reuse the old exploration scan's timed horizontal sweep, clipped to the actual weapon silhouette. */
-.vault-projection-horizontal-shine{pointer-events:none;transform-box:fill-box;animation:simulator-weapon-scan 7s ease-in-out infinite}
-@keyframes simulator-weapon-scan{
-  0%,12%{transform:translateX(0);opacity:0}
-  22%{opacity:1}
-  62%{transform:translateX(-200%);opacity:.8}
-  63%,100%{transform:translateX(-200%);opacity:0}
-}
+/* Identical gradient and timing for weapons and all navigation notices.
+   SVG clip paths preserve the irregular silhouette without intercepting input. */
+.vault-projection-horizontal-shine{width:100%;height:100%;pointer-events:none}
 .vault-simulator-screen .has-uninspected{position:relative;padding-right:36px!important;overflow:hidden}
 .vault-simulator-screen .has-uninspected::after,
 .vault-projection-stage:not(.inspecting) .vault-projection-weapon.uninspected .vault-projection-placeholder::after{
   content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+}
+.vault-projection-horizontal-shine,
+.vault-simulator-screen .has-uninspected::after,
+.vault-projection-stage:not(.inspecting) .vault-projection-weapon.uninspected .vault-projection-placeholder::after{
   background:linear-gradient(104deg,transparent 42%,rgba(233,244,255,.10) 47%,rgba(233,244,255,.30) 50%,rgba(233,244,255,.10) 53%,transparent 58%);
   background-size:260% 100%;background-position:140% 0;animation:simulator-navigation-scan 7s ease-in-out infinite;
 }
@@ -223,3 +229,11 @@
 .vault-projection-stage.compact.inspecting .vault-projection-detail-content{max-height:58%}
 .vault-projection-stage:not(.compact).inspecting .vault-projection-detail{padding-top:68px}
 .vault-projection-stage:not(.compact).inspecting .vault-projection-detail-content{max-height:100%}
+
+/* Keep the bulk-seen control directly beside Favourites, with no overflow on phones. */
+.vault-simulator-favorites{display:flex;align-items:center;justify-content:flex-end;gap:12px;margin-left:auto;min-width:0;max-width:100%;flex-wrap:wrap}
+.vault-simulator-screen .vault-simulator-favorites .collections-favorite-slots{margin-left:0}
+.vault-simulator-mark-seen{flex:none;padding:8px 11px;font:inherit;font-size:11px;font-weight:750;color:#c3e8e2;background:#14252e;border:1px solid #91afc278;border-radius:4px;cursor:pointer;white-space:nowrap}
+.vault-simulator-mark-seen:not(:disabled):hover,.vault-simulator-mark-seen:focus-visible{color:#fff;border-color:#c3e8e2;background:#27434b}
+.vault-simulator-mark-seen:disabled{opacity:.42;cursor:default}
+@media(max-width:800px){.vault-simulator-favorites{width:100%;margin-left:0;justify-content:flex-start;gap:8px}.vault-simulator-screen .vault-simulator-favorites .collections-favorite-slots{width:auto;flex:1 1 270px;min-width:0}}

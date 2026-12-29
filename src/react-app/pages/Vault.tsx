@@ -3,7 +3,7 @@ import {getUiIcon} from "../lib/uiIcons";
 import DirectorTooltip from "../components/DirectorTooltip";
 import ArsenalIcon from "../components/arsenal/ArsenalIcon";
 import { findWeaponIcon, fallbackWeaponIconOnError } from "../lib/weaponIcons";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type AnimationEvent } from "react";
 import SimulatorCollection from "../components/SimulatorCollection";
 import {applySimulatorAction,buildSimulatorOverview,simulatorDisplayWeapons,simulatorSvgUrl,toggleSimulatorFavorite,simulatorInspectionKey,readSimulatorInspections,simulatorUninspectedWeapons,simulatorUninspectedSourceCounts,simulatorCountUninspectedSources,type VaultSimulatorSnapshot,type SimulatorFavorite} from "../../shared/vault-simulator";
 import TopBar from "../components/TopBar";
@@ -61,13 +61,21 @@ function readSavedInspections(key:string|null){
   if(!key)return new Set<string>();
   try{return readSimulatorInspections(JSON.parse(localStorage.getItem(key)??"[]"));}catch{return new Set<string>();}
 }
+// A single document-timeline origin makes newly mounted pools, late-loaded
+// artwork and existing navigation indicators join the same seven-second sweep.
+function syncSimulatorGlint(event:AnimationEvent<HTMLDivElement>){
+  if(event.animationName!=="simulator-navigation-scan"||!(event.target instanceof Element))return;
+  for(const animation of event.target.getAnimations({subtree:true})){
+    if("animationName" in animation&&animation.animationName==="simulator-navigation-scan"&&animation.startTime!==0)animation.startTime=0;
+  }
+}
 function UninspectedMarker({count}:{count:number}){const label=count+" unviewed weapon"+(count===1?"":"s");return <span className="simulator-uninspected-marker" role="img" aria-label={label} title={label}>{count}</span>;}
 
 function Vault({simulator}:{simulator?:VaultSimulatorSnapshot}={}) {
   const tokenRevision=useRef(0);
   const [liveOverview, setOverview] = useState<VaultOverview | null>(null);
   const [simulatorWeapons,setSimulatorWeapons]=useState(simulator?.weapons??[]);
-  const inspectionStorageKey=simulator&&Number.isSafeInteger(simulator.playerId)?"discordiny-vault-inspected-v1-"+simulator.playerId:null;
+  const inspectionStorageKey=simulator&&Number.isSafeInteger(simulator.playerId)?"discordiny-vault-inspected-v2-"+simulator.playerId:null;
   const realOwnedKeys=useMemo(()=>new Set(simulatorDisplayWeapons(simulator?.weapons??[]).filter(w=>w.owned).map(w=>simulatorInspectionKey(w.source,w.name))),[simulator]);
   const [inspected,setInspected]=useState(()=>new Set([...readSavedInspections(inspectionStorageKey)].filter(key=>realOwnedKeys.has(key))));
   const uninspected=useMemo(()=>simulatorUninspectedWeapons(simulatorWeapons,inspected),[simulatorWeapons,inspected]);
@@ -330,7 +338,7 @@ function Vault({simulator}:{simulator?:VaultSimulatorSnapshot}={}) {
   );
 
   return (
-    <div className={"vault-screen"+(simulator?" vault-simulator-screen":"")}>
+    <div className={"vault-screen"+(simulator?" vault-simulator-screen":"")} onAnimationStart={simulator?syncSimulatorGlint:undefined}>
       <TopBar />
       <div className="vault-page">
         {loading ? <div className="vault-status">Loading Vault...</div> : error || !profile ? (
@@ -339,7 +347,7 @@ function Vault({simulator}:{simulator?:VaultSimulatorSnapshot}={}) {
           <ArsenalLayout left={null}
             right={null}>
             <div className="collections-page">
-              <div className="collections-topline"><div className="collections-title-group"><ArsenalIcon kind="weapon" className="collections-emblem"/><div><span className="vault-eyebrow">{simulator?"ARSENAL / COLLECTIONS · SIMULATOR":"ARSENAL / COLLECTIONS"}</span><h1>WEAPON COLLECTIONS</h1><div className="collections-total-progress"><span><strong>{collectionTotals.owned}/{collectionTotals.possible}</strong> OBTAINED</span><span><strong>{collectionTotals.maxed}/{collectionTotals.possible}</strong> MASTERWORKED</span></div></div></div>{!simulator&&overview?.weaponTokens!==undefined&&<DirectorTooltip focusable content={WEAPON_TOKEN_TOOLTIP} className="vault-token-tooltip"><span className="vault-token-balance"><img src={getUiIcon("currencies/weapon-token.png")} alt=""/><span><strong>{overview.weaponTokens.toLocaleString()}</strong><small>WEAPON TOKENS</small></span></span></DirectorTooltip>}{!simulator&&overview?.weaponTokens!==undefined&&<div className="vault-collection-actions"><TokenStore balance={overview.weaponTokens} onBalance={updateTokenBalance} onExchange={applyTokenExchange}/><a className="vault-simulator-launch" href="/vault/simulator"><SimulatorMiniArt source="cosmodrome" name="Seventh Seraph Carbine"/><span>VAULT SIMULATOR</span><span className="vault-simulator-launch-arrow" aria-hidden="true">›</span></a></div>} {renderFavoriteSlots()}{simulator&&<a href="/vault" className="vault-simulator-exit">Exit preview ›</a>}</div>
+              <div className="collections-topline"><div className="collections-title-group"><ArsenalIcon kind="weapon" className="collections-emblem"/><div><span className="vault-eyebrow">{simulator?"ARSENAL / COLLECTIONS · SIMULATOR":"ARSENAL / COLLECTIONS"}</span><h1>WEAPON COLLECTIONS</h1><div className="collections-total-progress"><span><strong>{collectionTotals.owned}/{collectionTotals.possible}</strong> OBTAINED</span><span><strong>{collectionTotals.maxed}/{collectionTotals.possible}</strong> MASTERWORKED</span></div></div></div>{!simulator&&overview?.weaponTokens!==undefined&&<DirectorTooltip focusable content={WEAPON_TOKEN_TOOLTIP} className="vault-token-tooltip"><span className="vault-token-balance"><img src={getUiIcon("currencies/weapon-token.png")} alt=""/><span><strong>{overview.weaponTokens.toLocaleString()}</strong><small>WEAPON TOKENS</small></span></span></DirectorTooltip>}{!simulator&&overview?.weaponTokens!==undefined&&<div className="vault-collection-actions"><TokenStore balance={overview.weaponTokens} onBalance={updateTokenBalance} onExchange={applyTokenExchange}/><a className="vault-simulator-launch" href="/vault/simulator"><SimulatorMiniArt source="cosmodrome" name="Seventh Seraph Carbine"/><span>VAULT SIMULATOR</span><span className="vault-simulator-launch-arrow" aria-hidden="true">›</span></a></div>} {simulator?<div className="vault-simulator-favorites"><button type="button" className="vault-simulator-mark-seen" disabled={uninspectedKeys.size===0} onClick={()=>setInspected(old=>new Set([...old,...uninspectedKeys]))} title="Clear all new weapon indicators">Mark all as seen</button>{renderFavoriteSlots()}</div>:renderFavoriteSlots()}{simulator&&<a href="/vault" className="vault-simulator-exit">Exit preview ›</a>}</div>
               {!simulator&&renderRecentStrip()}
               <div className="collections-layout">
                 <nav className="collections-main-nav" aria-label="Collection categories">

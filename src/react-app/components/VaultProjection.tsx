@@ -1,6 +1,6 @@
 import {useEffect,useId,useRef,useState,type CSSProperties,type PointerEvent,type ReactNode,type SyntheticEvent} from "react";
 import {fallbackWeaponIconOnError} from "../lib/weaponIcons";
-import {sampleWeaponHitShape,iconHitShape,type WeaponHitShape} from "../lib/weapon-hit-shape";
+import {sampleWeaponHitShape,iconHitShape,weaponOutlineCut,type WeaponHitShape} from "../lib/weapon-hit-shape";
 import {defaultSimulatorLayout,readSharedSimulatorLayouts,normalizeSimulatorRotation,normalizeSimulatorSize,simulatorWeaponGeometry,simulatorCombinedWeaponGeometry,simulatorVariantPane,simulatorSlotSize,SIMULATOR_PANE_HEADER,simulatorLayoutKey,simulatorSvgUrl,SIMULATOR_MAX_MASTERWORK,SIMULATOR_SIZE_MIN,SIMULATOR_SIZE_MAX,SIMULATOR_SIZE_DEFAULT,type SimulatorLayouts,type SimulatorPlacement,type SimulatorTier} from "../../shared/vault-simulator";
 import "./VaultProjection.css";
 
@@ -172,6 +172,14 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
           <feGaussianBlur in="outline" stdDeviation="3" result="glow"/>
           <feMerge><feMergeNode in="glow"/><feMergeNode in="outline"/><feMergeNode in="SourceGraphic"/></feMerge>
         </filter>
+        <filter id="vault-projection-gold-progress" x="-10%" y="-10%" width="120%" height="120%" colorInterpolationFilters="sRGB">
+          <feMorphology in="SourceAlpha" operator="dilate" radius="2" result="expanded"/>
+          <feComposite in="expanded" in2="SourceAlpha" operator="out" result="edge"/>
+          <feFlood floodColor="#ffd878" result="gold"/>
+          <feComposite in="gold" in2="edge" operator="in" result="outline"/>
+          <feGaussianBlur in="outline" stdDeviation="3" result="glow"/>
+          <feMerge><feMergeNode in="glow"/><feMergeNode in="outline"/></feMerge>
+        </filter>
       </defs>
     </svg>
     <div className="vault-projection-controls">
@@ -202,6 +210,7 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
         const summary=weapon.owned?`Masterwork ${weapon.masterwork}/${SIMULATOR_MAX_MASTERWORK}`:"Not obtained";
         const focused=inspecting&&weapon.name===selectedName,mastered=weapon.owned&&weapon.masterwork>=SIMULATOR_MAX_MASTERWORK;
         const hit=hitShapes[weapon.name]?.shape;
+        const masterworkProgress=weapon.owned?Math.min(1,Math.max(0,weapon.masterwork/SIMULATOR_MAX_MASTERWORK)):0;
         const scan=shineId+"-"+index;
         return <button type="button" key={weapon.name} data-weapon-name={weapon.name} className={"vault-projection-weapon"+(selected?" selected":"")+(dragging===weapon.name?" dragging":"")+(!weapon.owned?" locked":"")+(missing?" missing":"")+(mastered?" mastered":"")+(focused?" inspected":"")+(weapon.uninspected?" uninspected":"")}
           style={{"--weapon-width":shape.width+"%","--weapon-height":shape.height+"%","--weapon-x":shape.center.x+"%","--weapon-y":shape.center.y+"%","--weapon-half-width":shape.halfWidth+"%","--weapon-half-height":shape.halfHeight+"%","--weapon-rotation":point.rotation+"deg","--weapon-mirror":point.mirrored?-1:1,"--weapon-scale":shape.scale} as CSSProperties}
@@ -216,7 +225,8 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
           }}>
           {missing&&!weapon.image?<span className="vault-projection-placeholder">{weapon.name}</span>:<span className="vault-projection-art">
             {missing?<img src={weapon.image!} alt="" draggable={false} onLoad={event=>loadedArt(event,weapon.name,true)} onError={fallbackWeaponIconOnError}/>:<img src={simulatorSvgUrl(source,weapon.name)} alt="" draggable={false} onLoad={event=>loadedArt(event,weapon.name)} onError={()=>failedArt(weapon.name)}/>}
-            {hit?.path&&!inspecting&&<svg className="vault-projection-hit" viewBox={`0 0 ${hit.width} ${hit.height}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path d={hit.path} fill="transparent" pointerEvents="fill"/>{weapon.uninspected&&<><defs><clipPath id={scan+"-clip"}><path d={hit.path}/></clipPath><linearGradient id={scan+"-gradient"} x1="0%" y1="8%" x2="100%" y2="0%"><stop offset="42%" stopColor="#e9f4ff" stopOpacity="0"/><stop offset="47%" stopColor="#e9f4ff" stopOpacity=".18"/><stop offset="50%" stopColor="#e9f4ff" stopOpacity=".72"/><stop offset="53%" stopColor="#e9f4ff" stopOpacity=".18"/><stop offset="58%" stopColor="#e9f4ff" stopOpacity="0"/></linearGradient></defs><g clipPath={`url(#${scan}-clip)`} pointerEvents="none"><rect className="vault-projection-horizontal-shine" x={hit.width} y="0" width={hit.width} height={hit.height} fill={`url(#${scan}-gradient)`} pointerEvents="none"/></g></>}</svg>}
+            {hit?.path&&masterworkProgress>0&&!mastered&&<span className="vault-projection-gold-progress" aria-hidden="true" style={{"--masterwork-cut":weaponOutlineCut(hit,masterworkProgress,point.mirrored),"--masterwork-aspect":hit.width/hit.height} as CSSProperties}><img src={missing?weapon.image!:simulatorSvgUrl(source,weapon.name)} alt="" draggable={false}/></span>}
+            {hit?.path&&!inspecting&&<svg className="vault-projection-hit" viewBox={`0 0 ${hit.width} ${hit.height}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path d={hit.path} fill="transparent" pointerEvents="fill"/>{weapon.uninspected&&<><defs><clipPath id={scan+"-clip"}><path d={hit.path}/></clipPath></defs><g clipPath={`url(#${scan}-clip)`} pointerEvents="none"><foreignObject x="0" y="0" width={hit.width} height={hit.height} transform={point.mirrored?`translate(${hit.width} 0) scale(-1 1)`:undefined} pointerEvents="none"><div className="vault-projection-horizontal-shine"/></foreignObject></g></>}</svg>}
           </span>}
           {missing&&<span className="vault-projection-missing">SVG unavailable</span>}
         </button>;
