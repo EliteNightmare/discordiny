@@ -120,7 +120,24 @@ function publicSnapshot(snapshot:SnapshotInternal):LiveOrbitSnapshot{
   return {data,state:{...state,seed:0},serverTime:now,version:row.version!,legacySeconds:row.legacy_seconds,legacyZone:row.legacy_zone};
 }
 export async function readLiveOrbit(db:D1Database,user:number,now=epoch()):Promise<LiveOrbitSnapshot>{
-  return publicSnapshot(await load(db,user,now));
+  // Import newly verified patrol cycles on the existing cargo refresh. Keep
+  // passive-only reads cheap; write only when credits actually enter cargo.
+  // Persist the cargo and its applied-credit cursor together before exposing
+  // the new revision, so polling or concurrent tabs cannot re-roll bonuses.
+  let snapshot=await load(db,user,now);
+  for(let attempt=0;attempt<3;attempt++){
+    const {row,data,state}=snapshot;
+    const credited=applyPatrolBoost(data,state);
+    if(credited===state)return publicSnapshot(snapshot);
+    const updatedAt=Math.max(now,row.updated_at!);
+    const result=await db.prepare("UPDATE orbit_exploration_v1 SET state=?,updated_at=?,version=version+1 WHERE user_id=? AND version=?")
+      .bind(persist(credited),updatedAt,user,row.version).run();
+    if(result.meta.changes)return publicSnapshot({...snapshot,state:credited,row:{...row,updated_at:updatedAt,version:row.version!+1}});
+    // A claim, unlock, or another refresh won the revision. Re-read its
+    // cursor instead of consuming the same historical patrols twice.
+    snapshot=await load(db,user,now);
+  }
+  return publicSnapshot(snapshot);
 }
 
 async function catalog(db:D1Database,user:number,sources:readonly string[]):Promise<OrbitCatalogWeapon[]>{
@@ -171,16 +188,21 @@ export async function mutateLiveOrbit(db:D1Database,user:number,action:OrbitActi
   // Every mutation must be based on the displayed revision. Overlapping
   // requests, retries and stale tabs never consume a fresh cargo or payment.
   if(!Number.isSafeInteger(input.version)||Number(input.version)<0)return {error:"Invalid exploration revision.",status:400};
-  const s=await load(db,user,now),{row,data,state}=s;
+  const s=await load(db,user,now),{row,data}=s;
   if(row.version!==input.version)return {error:"Exploration changed. Refresh and try again.",status:409};
+  // Include credits reported since the last visible refresh in a claim. This
+  // uses the same revision-guarded transaction as the reward and cursor.
+  const state=action==="claim"||action==="legacy-claim"?applyPatrolBoost(data,s.state):s.state;
   let next=state,cost=0,receipt:OrbitClaimResult|undefined,legacySeconds=row.legacy_seconds;
   if(action==="unlock"){
     if(typeof input.source!=="string")return {error:"Choose the next destination.",status:400};
     const objective=orbitUnlocks(data,state).nextObjective;
     if(!objective||objective.source!==input.source||!objective.canUnlock)return {error:"Complete the next destination's level, patrol and token requirements first.",status:409};
     cost=objective.tokenCost;
-    next=unlockOrbitDestination(data,state,input.source);
+    // Previously locked destination credits become eligible immediately.
+    next=applyPatrolBoost(data,unlockOrbitDestination(data,state,input.source));
   }else if(action==="boost"){
+    // Retain the old endpoint for cached clients, without bypassing the cursor.
     next=applyPatrolBoost(data,state);
     if(next===state)return {error:"No eligible patrol bonus cargo is ready.",status:409};
   }else if(action==="claim"||action==="legacy-claim"){
@@ -204,6 +226,9 @@ export async function mutateLiveOrbit(db:D1Database,user:number,action:OrbitActi
       if(!receipt.weapons.length&&!Object.values(receipt.rewards).some(v=>v>0)&&stockTotal(next.stock)===stockTotal(state.stock)){
         return {error:"These engrams are waiting for their orbit to unlock or their weapon catalogue.",status:409};
       }
+      // Once a full ship is emptied, queued patrol credits enter the new
+      // cargo instead of being lost or bypassing the 24-hour capacity rule.
+      next=applyPatrolBoost(data,next);
     }
   }else return {error:"Unknown exploration action.",status:400};
 

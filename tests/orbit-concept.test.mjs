@@ -550,3 +550,11 @@ test("exploration explains that both patrol objectives require verified Destiny 
   assert.match(tooltip,/onPointerUp=\{e=>\{if\(e\.pointerType==="touch"\)show\(\);\}\}/);
   assert.match(tooltip,/document\.addEventListener\("pointerdown",dismiss\)/);
 });
+
+test("exploration displays automatically loaded patrol cargo without a manual import button",()=>{
+  const ui=readFileSync(new URL("../src/react-app/components/OrbitExploration.tsx",import.meta.url),"utf8");
+  assert.match(ui,/Patrol tracker · Auto cargo/);
+  assert.match(ui,/waiting for space/);
+  assert.match(ui,/setInterval\(read,60_000\)/);
+  assert.doesNotMatch(ui,/ADD TO CARGO|onBoost|mutate\("boost"\)/);
+});

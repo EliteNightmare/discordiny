@@ -5,7 +5,7 @@ import {Hono} from "hono";
 import {readLiveOrbit,mutateLiveOrbit,readOrbitProfileProgress} from "../src/worker/game/orbit-exploration.ts";
 import {registerOrbitExplorationRoutes} from "../src/worker/orbit-exploration.routes.ts";
 import {totalXpForLevel} from "../src/worker/game/level.ts";
-import {crateTotal,orbitUnlocks,stockTotal} from "../src/shared/orbit-concept.ts";
+import {crateTotal,emptyOrbitStock,orbitUnlocks,stockTotal} from "../src/shared/orbit-concept.ts";
 
 const user=7,now=200000;
 function fixture(){
@@ -149,23 +149,40 @@ test("live unlock, passive cargo, patrol credits and claim are revision-guarded 
   const unlocked=concurrent.find(r=>r.snapshot);assert.equal(concurrent.filter(r=>r.snapshot).length,1);
   assert.equal(balance(),99);assert.deepEqual(unlocked.snapshot.state.completed,["cosmodrome"]);
   assert.equal(unlocked.snapshot.state.elapsedSeconds,0);
-  // A read projects real time without persisting it or rerolling contents.
+  assert.equal(crateTotal(unlocked.snapshot.state.stock),5);
+  assert.equal(unlocked.snapshot.state.patrolApplied.cosmodrome,5);
+  // A passive-only read projects real time without persisting it or rerolling contents.
   snapshot=await readLiveOrbit(db,user,now+600);
-  assert.equal(crateTotal(snapshot.state.stock),5);assert.equal(stored().updated_at,now);
+  assert.equal(crateTotal(snapshot.state.stock),10);assert.equal(stored().updated_at,now);
   assert.deepEqual((await readLiveOrbit(db,user,now+600)).state,snapshot.state);
-  const boost=await act("boost",snapshot.version,{},now+600);
-  assert.equal(crateTotal(boost.snapshot.state.stock),10);
-  assert.equal(boost.snapshot.state.patrolApplied.cosmodrome,5);
-  assert.equal((await act("boost",boost.snapshot.version,{},now+600)).status,409);
+  // Four more verified cycles arrive. Concurrent polling imports them once.
+  patrol("cosmodrome",1080,9);
+  const refreshed=await Promise.all([readLiveOrbit(db,user,now+600),readLiveOrbit(db,user,now+600)]);
+  assert.equal(refreshed[0].version,snapshot.version+1);
+  assert.deepEqual(refreshed[0],refreshed[1]);
+  assert.equal(crateTotal(refreshed[0].state.stock),14);
+  assert.equal(JSON.parse(stored().state).patrolApplied.cosmodrome,9);
+  assert.equal(stored().updated_at,now+600);assert.equal(balance(),99);
+  const persisted=stored();
+  assert.deepEqual(await readLiveOrbit(db,user,now+600),refreshed[0]);
+  assert.deepEqual(stored(),persisted,"no writes when no new credits");
+  assert.equal((await act("boost",refreshed[0].version,{},now+600)).status,409);
   const before=await readLiveOrbit(db,user,now+90000);
   assert.equal(before.state.elapsedSeconds,86400);assert.equal(before.state.stock.tokens,6);assert.ok(before.state.stock.engrams.inner>=3);
+  // A full ship keeps newly tracked credits pending until the next claim.
+  patrol("cosmodrome",1320,11);
+  const full=await readLiveOrbit(db,user,now+90000);
+  assert.deepEqual(full.state,before.state);assert.equal(full.version,before.version);
   assert.equal((await act("boost",before.version,{},now+90000)).status,409);
   const claims=await Promise.all([act("claim",before.version,{},now+90000),act("claim",before.version,{},now+90000)]);
   const paid=claims.find(r=>r.receipt);assert.equal(claims.filter(r=>r.receipt).length,1);
   assert.equal(paid.receipt.rewards.XP,150000);
   assert.equal(balance(),99+paid.receipt.rewards["Weapon Token"]);
   assert.equal(paid.snapshot.state.elapsedSeconds,0);
-  assert.equal(paid.snapshot.state.patrolApplied.cosmodrome,5);
+  assert.equal(paid.snapshot.state.patrolApplied.cosmodrome,11);
+  assert.equal(crateTotal(paid.snapshot.state.stock),2,"queued post-cap patrols load the newly emptied cargo");
+  assert.equal(crateTotal(paid.receipt.stock),729,"only the prior cargo was opened");
+  assert.deepEqual((await readLiveOrbit(db,user,now+90000)).state,paid.snapshot.state);
   assert.equal(paid.snapshot.legacySeconds,43200,"new cargo cannot consume legacy receipt");
   assert.equal(sql.prepare("SELECT exp FROM player_profiles WHERE user_id=7").get().exp,totalXpForLevel(100)+150000);
   assert.deepEqual(paid.snapshot.state.completed,["cosmodrome"]);
@@ -196,7 +213,7 @@ test("an engram triple-token roll credits all three tokens exactly once",async()
   const {db,sql,patrol,act,stored,balance}=fixture();
   await readLiveOrbit(db,user,now);patrol();await act("unlock",0,{source:"cosmodrome"});
   // The deterministic opening stream for this seed rolls tokens, then three tokens.
-  const state=JSON.parse(stored().state);state.seed=513;state.stock.engrams.inner=1;
+  const state=JSON.parse(stored().state);state.seed=513;state.stock=emptyOrbitStock();state.stock.engrams.inner=1;
   sql.prepare("UPDATE orbit_exploration_v1 SET state=? WHERE user_id=?").run(JSON.stringify(state),user);
   const paid=await act("claim",1);
   assert.equal(paid.receipt.weapons.length,0);assert.equal(paid.receipt.engramTokens,3);
@@ -232,7 +249,7 @@ test("an intervening Vault purchase defeats an otherwise eligible destination un
 test("a concurrent weapon acquisition cannot duplicate engram ownership or an announcement",async()=>{
   const {db,sql,patrol,act,stored,balance}=fixture();
   await readLiveOrbit(db,user,now);patrol();await act("unlock",0,{source:"cosmodrome"});
-  const seeded=JSON.parse(stored().state);seeded.stock.engrams.inner=100;
+  const seeded=JSON.parse(stored().state);seeded.stock=emptyOrbitStock();seeded.stock.engrams.inner=100;
   sql.prepare("UPDATE orbit_exploration_v1 SET state=? WHERE user_id=7").run(JSON.stringify(seeded));
   const batch=db.batch.bind(db);
   db.batch=async writes=>{
@@ -246,4 +263,40 @@ test("a concurrent weapon acquisition cannot duplicate engram ownership or an an
   assert.equal(retry.receipt.engramTokens,100);assert.equal(retry.receipt.weapons.length,0);assert.equal(balance(),199);
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM global_activity_feed").get().n,0);
   sql.close();
+});
+
+test("a claim automatically includes patrols verified after the last refresh, without a separate boost",async()=>{
+ const {db,sql,patrol,act,stored}=fixture();
+ await readLiveOrbit(db,user,now);patrol();patrol("edz",600,5);patrol("",1200,0);
+ // Credits at locked destinations wait; unlinked time only counts for objectives.
+ const unlocked=await act("unlock",0,{source:"cosmodrome"});
+ assert.equal(crateTotal(unlocked.snapshot.state.stock),5);
+ assert.deepEqual(unlocked.snapshot.state.patrolApplied,{cosmodrome:5});
+ patrol("cosmodrome",840,7);
+ const paid=await act("claim",unlocked.snapshot.version,{},now);
+ assert.equal(crateTotal(paid.receipt.stock),7);
+ assert.deepEqual(paid.snapshot.state.patrolApplied,{cosmodrome:7});
+ assert.equal(crateTotal(paid.snapshot.state.stock),0);
+ assert.equal((await act("claim",unlocked.snapshot.version,{},now)).status,409);
+ const next=await act("unlock",paid.snapshot.version,{source:"edz"},now);
+ assert.equal(crateTotal(next.snapshot.state.stock),5,"old locked credits become eligible on unlock");
+ assert.deepEqual(JSON.parse(stored().state).patrolApplied,{cosmodrome:7,edz:5});
+ assert.deepEqual((await readLiveOrbit(db,user,now)).state,next.snapshot.state);
+ sql.close();
+});
+
+test("large patrol backfills automatically drain in bounded batches without losing credits",async()=>{
+ const {db,sql,patrol,act,stored}=fixture();
+ await readLiveOrbit(db,user,now);
+ patrol("cosmodrome",725*120,725);
+ const unlocked=await act("unlock",0,{source:"cosmodrome"});
+ assert.equal(crateTotal(unlocked.snapshot.state.stock),720);
+ assert.equal(unlocked.snapshot.state.patrolApplied.cosmodrome,720);
+ const refreshed=await readLiveOrbit(db,user,now);
+ assert.equal(crateTotal(refreshed.state.stock),725);
+ assert.equal(refreshed.state.patrolApplied.cosmodrome,725);
+ const persisted=stored();
+ assert.deepEqual(await readLiveOrbit(db,user,now),refreshed);
+ assert.deepEqual(stored(),persisted);
+ sql.close();
 });
