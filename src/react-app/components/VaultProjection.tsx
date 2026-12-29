@@ -95,10 +95,14 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
     setHovered(old=>old===name?null:old);
   }
   function cancelDrag(){drag.current=null;setDragging(null);}
-  function closeDetail(){
+  function closeDetail(restoreWeaponFocus:boolean){
     const target=selectedButton.current??Array.from(stage.current?.querySelectorAll<HTMLButtonElement>(".vault-projection-weapon")??[]).find(button=>button.dataset.weaponName===selectedName);
     onClose();setHovered(null);selectedButton.current=null;
-    window.requestAnimationFrame(()=>target?.focus({preventScroll:true}));
+    // Return keyboard users to the weapon, but never re-select it on touch or pointer dismissal.
+    window.requestAnimationFrame(()=>{
+      if(restoreWeaponFocus&&target)target.focus({preventScroll:true});
+      else stage.current?.focus({preventScroll:true});
+    });
   }
   function move(name:string,point:{x:number;y:number},tier:SimulatorTier){
     if(!moving||!stage.current)return;
@@ -182,7 +186,7 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
         <button type="button" disabled={editedPlacement.size===SIMULATOR_SIZE_DEFAULT} onClick={()=>orient({size:SIMULATOR_SIZE_DEFAULT})}>Reset size</button>
       </div></>}
     </div>}
-    <div ref={stage} className={"vault-projection-stage combined"+(sideBySide?" side-by-side":" stacked")+(moving?" editing":"")+(inspecting?" inspecting":"")+(complete?" collection-complete":"")+(compact?" compact":"")} aria-label={title+" Normal and Adept weapon display"} onKeyDown={event=>{if(inspecting&&event.key==="Escape"){event.preventDefault();closeDetail();}}} style={{"--projection-rows":slots.rows,"--variant-header":SIMULATOR_PANE_HEADER+"px",backgroundImage:banner?`linear-gradient(180deg,rgba(8,13,20,.17),rgba(8,13,20,.31) 62%,rgba(8,13,20,.6)),url("${banner}")`:undefined} as CSSProperties}>
+    <div ref={stage} tabIndex={-1} className={"vault-projection-stage combined"+(sideBySide?" side-by-side":" stacked")+(moving?" editing":"")+(inspecting?" inspecting":"")+(complete?" collection-complete":"")+(compact?" compact":"")} aria-label={title+" Normal and Adept weapon display"} onKeyDown={event=>{if(inspecting&&event.key==="Escape"){event.preventDefault();closeDetail(true);}}} style={{"--projection-rows":slots.rows,"--variant-header":SIMULATOR_PANE_HEADER+"px",backgroundImage:banner?`linear-gradient(180deg,rgba(8,13,20,.17),rgba(8,13,20,.31) 62%,rgba(8,13,20,.6)),url("${banner}")`:undefined} as CSSProperties}>
       {!inspecting&&(["normal","adept"] as const).map(variant=>{
         const group=variant==="normal"?normalWeapons:adeptWeapons;
         const obtained=group.filter(w=>w.owned).length;
@@ -195,8 +199,8 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
         const hit=hitShapes[weapon.name]?.shape;
         return <button type="button" key={weapon.name} data-weapon-name={weapon.name} className={"vault-projection-weapon"+(selected?" selected":"")+(dragging===weapon.name?" dragging":"")+(!weapon.owned?" locked":"")+(missing?" missing":"")+(mastered?" mastered":"")+(focused?" inspected":"")+(weapon.uninspected?" uninspected":"")}
           style={{"--weapon-width":shape.width+"%","--weapon-height":shape.height+"%","--weapon-x":shape.center.x+"%","--weapon-y":shape.center.y+"%","--weapon-half-width":shape.halfWidth+"%","--weapon-half-height":shape.halfHeight+"%","--weapon-rotation":point.rotation+"deg","--weapon-mirror":point.mirrored?-1:1,"--weapon-scale":shape.scale} as CSSProperties}
-          tabIndex={inspecting?-1:0} aria-hidden={inspecting||undefined} aria-label={weapon.name+", "+summary+(weapon.uninspected?", uninspected":"")+(moving?", use arrow keys to move":"")} onFocus={()=>{if(inspecting)return;if(moving)setSelectedFamily(weapon.catalogName);else setHovered(weapon.name);}} onBlur={()=>setHovered(old=>old===weapon.name?null:old)}
-          onPointerEnter={()=>{if(!moving&&!inspecting)setHovered(weapon.name);}} onPointerLeave={()=>setHovered(old=>old===weapon.name?null:old)}
+          tabIndex={inspecting?-1:0} aria-hidden={inspecting||undefined} aria-label={weapon.name+", "+summary+(weapon.uninspected?", uninspected":"")+(moving?", use arrow keys to move":"")} onFocus={event=>{if(inspecting)return;if(moving)setSelectedFamily(weapon.catalogName);else if(event.currentTarget.matches(":focus-visible"))setHovered(weapon.name);}} onBlur={()=>setHovered(old=>old===weapon.name?null:old)}
+          onPointerEnter={event=>{if(event.pointerType==="mouse"&&!moving&&!inspecting)setHovered(weapon.name);}} onPointerLeave={event=>{if(event.pointerType==="mouse")setHovered(old=>old===weapon.name?null:old);}}
           onPointerDown={event=>pointerDown(event,weapon)} onPointerMove={pointerMove} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}
           onClick={event=>{if(inspecting)return;if(!moving){selectedButton.current=event.currentTarget;setHovered(null);onSelect(weapon);}else setSelectedFamily(weapon.catalogName);}} onKeyDown={event=>{
             if(!moving)return;
@@ -216,7 +220,7 @@ export default function VaultProjection<T extends ProjectedWeapon>({source,title
         {active.owned?<><small>{active.masterwork>=SIMULATOR_MAX_MASTERWORK?"FULLY MASTERWORKED":`MASTERWORK ${active.masterwork} / ${SIMULATOR_MAX_MASTERWORK}`}</small><div className="vault-projection-progress"><i style={{width:Math.min(100,active.masterwork/SIMULATOR_MAX_MASTERWORK*100)+"%"}}/></div></>:<small>NOT OBTAINED · Click to unlock</small>}
       </div>}
       {inspecting&&<section className="vault-projection-detail" aria-label={selectedName+" details"}>
-        <button ref={backButton} type="button" className="vault-projection-detail-back" onClick={closeDetail}>‹ All weapons</button>
+        <button ref={backButton} type="button" className="vault-projection-detail-back" onClick={event=>closeDetail(event.detail===0)}>‹ All weapons</button>
         {detailAction}<div className="vault-projection-detail-content">{detail}</div>
       </section>}
       {moving&&<div className="vault-projection-grid" aria-hidden="true"/>}

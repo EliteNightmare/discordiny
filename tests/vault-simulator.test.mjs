@@ -477,3 +477,24 @@ test("favorite navigation opens the exact weapon and the inspection star sits at
  assert.match(projection,/\{detailAction\}<div className="vault-projection-detail-content"/);
  assert.match(css,/\.vault-projection-favourite\{position:absolute;[^}]*top:[^;]+;right:/);
 });
+
+test("touch dismissal clears the weapon highlight while keyboard dismissal preserves accessible focus",()=>{
+ const projection=read("src/react-app/components/VaultProjection.tsx");
+ assert.match(projection,/function closeDetail\(restoreWeaponFocus:boolean\)/);
+ assert.match(projection,/onClose\(\);setHovered\(null\);selectedButton.current=null/);
+ assert.match(projection,/if\(restoreWeaponFocus&&target\)target.focus\(\{preventScroll:true\}\);\s*else stage.current\?\.focus\(\{preventScroll:true\}\)/);
+ assert.match(projection,/<div ref=\{stage\} tabIndex=\{-1\}/);
+ assert.match(projection,/closeDetail\(event.detail===0\)/);
+ assert.match(projection,/event.key==="Escape"\)\{event.preventDefault\(\);closeDetail\(true\)/);
+ assert.match(projection,/else if\(event.currentTarget.matches\(":focus-visible"\)\)setHovered\(weapon.name\)/);
+ assert.match(projection,/onPointerEnter=\{event=>\{if\(event.pointerType==="mouse"&&!moving&&!inspecting\)setHovered\(weapon.name\)/);
+});
+
+test("simulator favorite slots retain regular weapon icons, not SVG projections",()=>{
+ const vault=read("src/react-app/pages/Vault.tsx");
+ const slots=vault.slice(vault.indexOf("const renderFavoriteSlots"),vault.indexOf('className={"vault-screen"'));
+ assert.match(slots,/const icon = weapon \? findWeaponIcon\(weapon.source, weapon.name\)/);
+ assert.match(slots,/\{icon \? <img src=\{icon\} onError=\{fallbackWeaponIconOnError\}/);
+ assert.doesNotMatch(slots,/SimulatorMiniArt|simulatorSvgUrl/);
+ assert.match(slots,/weapon && jumpToWeapon\(weapon\)/);
+});

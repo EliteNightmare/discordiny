@@ -322,7 +322,7 @@ function Vault({simulator}:{simulator?:VaultSimulatorSnapshot}={}) {
           const icon = weapon ? findWeaponIcon(weapon.source, weapon.name) : undefined;
           const rank = Math.min(77, Math.max(0, weapon?.masterwork ?? 0));
           return <button type="button" key={`${label}-${index}`} className={`collections-favorite-slot${name ? " filled" : ""}${label === 'ADEPT' ? " adept" : ""}`} disabled={!weapon} title={name ? `${name} · ${rank}/77 masterworked` : `${label} slot ${index + 1}`} aria-label={name ? `View ${name}` : `Empty ${label} favourite slot`} onClick={() => weapon && jumpToWeapon(weapon)}>
-            {simulator&&weapon?<SimulatorMiniArt key={weapon.source+"/"+weapon.name} source={weapon.source} name={weapon.name}/>:icon ? <img src={icon} onError={fallbackWeaponIconOnError} alt="" /> : <span>{name ? "★" : "+"}</span>}
+            {icon ? <img src={icon} onError={fallbackWeaponIconOnError} alt="" /> : <span>{name ? "★" : "+"}</span>}
           </button>;
         })}</div>
       </div>) }
