@@ -33,8 +33,8 @@ test("Exchange Store organizes material tiles, shows total costs and supports bu
   const header=source.slice(source.indexOf('<header className="token-store-header">'),source.indexOf('</header>'));
   assert.ok(header.indexOf("token-store-balance")>=0&&header.indexOf("token-store-balance")<header.indexOf("token-store-close"));
   assert.deepEqual(EXCHANGE_QUANTITY_PRESETS,[1,10,25,50,100]);
-  assert.equal(EXCHANGE_STORE_OFFERS.length,7);
-  assert.deepEqual(EXCHANGE_STORE_OFFERS.filter(offer=>offer.group==="materials").map(offer=>offer.inputs.map(input=>input.amount)),[[10,5000],[7,10000],[14,15000]]);
+  assert.equal(EXCHANGE_STORE_OFFERS.length,9);
+  assert.deepEqual(EXCHANGE_STORE_OFFERS.filter(offer=>offer.group==="materials").map(offer=>offer.inputs.map(input=>input.amount)),[[10,5000],[7,10000],[14,15000],[2,10000],[2,10000]]);
   assert.match(source,/getMaterialIcon\(offer.material\)/);
   assert.match(source,/onClick=\{\(\)=>select\(offer\)\}/);
   assert.match(source,/EXCHANGE_QUANTITY_PRESETS.map/);

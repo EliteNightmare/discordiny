@@ -19,6 +19,7 @@
 .exchange-inventory{min-width:0;display:grid;gap:20px}
 .exchange-group h3{margin:0 0 9px;padding-bottom:7px;border-bottom:1px solid #9db8c64d;color:#dce7ed;font-size:12px;letter-spacing:.1em;text-transform:uppercase;font-weight:750}
 .exchange-offer-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.exchange-group[data-group="materials"] .exchange-offer-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
 .exchange-tile,.exchange-detail{--ware-rgb:220,166,83}
 :is(.exchange-tile,.exchange-detail)[data-material="Enhancement Core"]{--ware-rgb:240,166,72}
 :is(.exchange-tile,.exchange-detail)[data-material="Enhancement Prism"]{--ware-rgb:233,214,105}
@@ -79,6 +80,7 @@
   .exchange-store-layout{grid-template-columns:minmax(0,1fr);gap:12px}
   .exchange-inventory{gap:13px}
   .exchange-offer-grid{gap:5px}
+  .exchange-group[data-group="materials"] .exchange-offer-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
   .exchange-tile{padding:3px;gap:3px}
   .exchange-tile-name{font-size:10px}
   .exchange-tile-inputs{font-size:9px}

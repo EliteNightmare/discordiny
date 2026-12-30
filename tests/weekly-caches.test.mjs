@@ -384,6 +384,33 @@ test("Exchange Store cannot partially debit or double-spend materials or Glimmer
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM material_exchange_receipts_v1").get().n,1);
   sqlite.close();
 });
+test("Ascendant Shards and Alloys convert in both directions at 2:1 plus 10,000 Glimmer per exchange",async()=>{
+  const {db,sqlite}=database();
+  sqlite.prepare("INSERT INTO player_currencies VALUES(?,?,?)").run(user,"Glimmer",500000);
+  sqlite.prepare("INSERT INTO player_upgrade_materials VALUES(?,?,?)").run(user,"Ascendant Shard",100);
+  sqlite.prepare("INSERT INTO player_upgrade_materials VALUES(?,?,?)").run(user,"Ascendant Alloy",50);
+  const alloys=await exchangeStoreMaterial(db,user,"shard-to-alloy",10);
+  assert.equal(alloys.success,true);
+  assert.equal(alloys.amount,10);
+  assert.equal(alloys.upgradeMaterials["Ascendant Shard"],80);
+  assert.equal(alloys.upgradeMaterials["Ascendant Alloy"],60);
+  assert.equal(alloys.currencies.Glimmer,400000);
+  const shards=await exchangeStoreMaterial(db,user,"alloy-to-shard",25);
+  assert.equal(shards.success,true);
+  assert.equal(shards.amount,25);
+  assert.equal(shards.upgradeMaterials["Ascendant Shard"],105);
+  assert.equal(shards.upgradeMaterials["Ascendant Alloy"],10);
+  assert.equal(shards.currencies.Glimmer,150000);
+  const insufficientMaterial=await exchangeStoreMaterial(db,user,"alloy-to-shard",6);
+  assert.equal(insufficientMaterial.status,409);
+  assert.equal(insufficientMaterial.upgradeMaterials["Ascendant Alloy"],10);
+  assert.equal(insufficientMaterial.currencies.Glimmer,150000);
+  const insufficientGlimmer=await exchangeStoreMaterial(db,user,"shard-to-alloy",16);
+  assert.equal(insufficientGlimmer.status,409);
+  assert.equal(insufficientGlimmer.upgradeMaterials["Ascendant Shard"],105);
+  assert.equal(insufficientGlimmer.currencies.Glimmer,150000);
+  sqlite.close();
+});
 test("Vault Token Store uses R2 banner, shows balance, and is Beta-authenticated",()=>{
   const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
   const component=read("src/react-app/components/TokenStore.tsx");
@@ -403,6 +430,11 @@ test("open one weekly raid cache, grant two unique drops, seven tokens, and five
   catalog(sqlite,[["Raid A","lw"],["Raid B","gos"],["Raid C","dsc"],["Raid D","kf"],["Raid E","vow"],["Dungeon","goa"],["Exotic","lw","exotic"]]);
   await website(db,"raid");games(sqlite,"raid");
   const receipt=await openWeeklyCache(db,user,week,"raid",now);
+  for(const name of ["Ascendant Shard","Ascendant Alloy"]){
+    assert.equal(receipt.rewards[name],5000);
+    assert.deepEqual(weeklyRewardRanges("raid")[name],[5000,5000]);
+    assert.equal(sqlite.prepare("SELECT amount FROM player_upgrade_materials WHERE user_id=? AND material_name=?").get(user,name).amount,5000);
+  }
   assert.equal(receipt.weapons.length,2);
   assert.equal(new Set(receipt.weapons.map(w=>w.name)).size,2);
   for(const [name,[min,max]] of Object.entries(weeklyRewardRanges("raid"))){

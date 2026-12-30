@@ -17,7 +17,7 @@ export const CACHE_DEFINITIONS: Record<CacheKind, CacheDefinition> = {
   raid: {
     name: "Raid Cache", icon: "RaidCache.png",
     objectives: [{ key: "raid", label: "Raids", required: 3 }],
-    leaves: 500, weaponCount:1, currencies: {"Spoils of Conquest":[20000,30000], Glimmer:[40000,60000]}, upgrades:{}, xp:[120000,180000],
+    leaves: 500, weaponCount:1, currencies: {"Spoils of Conquest":[20000,30000], Glimmer:[40000,60000]}, upgrades:{"Ascendant Shard":[1000,1000],"Ascendant Alloy":[1000,1000]}, xp:[120000,180000],
   },
   dungeon: {
     name: "Dungeon Cache", icon: "DungeonCache.png",

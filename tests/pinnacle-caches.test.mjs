@@ -179,6 +179,18 @@ test("Vanguard grants normal rewards while catalog is empty, then automatically 
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM global_activity_feed WHERE activity_type='vanguard_cache'").get().n,1);
   sqlite.close();
 });
+test("Raid cache grants exactly 1,000 Ascendant Shards and 1,000 Ascendant Alloys once",async()=>{
+  const {db,sqlite}=database();setupRewards(sqlite);
+  for(const id of ids(ACTIVITIES.raids,3))await clear(db,"raid",id);
+  const result=await claimPinnacleCache(db,user,day,"raid");
+  for(const name of ["Ascendant Shard","Ascendant Alloy"]){
+    assert.equal(result.materials[name],1000);
+    assert.ok(cacheRewardNames("raid").includes(name));
+    assert.equal(sqlite.prepare("SELECT amount FROM player_upgrade_materials WHERE user_id=? AND material_name=?").get(user,name).amount,1000);
+  }
+  assert.equal(await claimPinnacleCache(db,user,day,"raid"),null);
+  sqlite.close();
+});
 test("Dungeon cache adds XP and selects one weapon from the full dungeon pool and its currency payouts",async()=>{
   const {db,sqlite}=database();setupRewards(sqlite);
   for(const id of ids(ACTIVITIES.dungeons,3))await clear(db,"dungeon",id);

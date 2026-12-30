@@ -92,7 +92,7 @@ export default function TokenStore({balance,currencies,materials,onWallet}:Props
         </header>
         <div className="exchange-store-layout">
           <div className="exchange-inventory">
-            {groups.map(group=><section className="exchange-group" key={group.id}>
+            {groups.map(group=><section className="exchange-group" key={group.id} data-group={group.id}>
               <h3>{group.label}</h3>
               <div className="exchange-offer-grid">
                 {EXCHANGE_STORE_OFFERS.filter(offer=>offer.group===group.id).map(offer=><button type="button" key={offer.id} className="exchange-tile" data-material={offer.material} aria-pressed={selected.id===offer.id}

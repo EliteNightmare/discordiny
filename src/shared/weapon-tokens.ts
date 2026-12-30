@@ -29,6 +29,8 @@ export const EXCHANGE_STORE_OFFERS:readonly ExchangeOffer[] = [
   {id:"core-to-prism",material:"Enhancement Prism",label:"Enhancement Prisms",amount:1,group:"materials",inputs:[{name:"Enhancement Core",kind:"material",amount:10},{name:"Glimmer",kind:"currency",amount:5000}]},
   {id:"prism-to-shard",material:"Ascendant Shard",label:"Ascendant Shards",amount:1,group:"materials",inputs:[{name:"Enhancement Prism",kind:"material",amount:7},{name:"Glimmer",kind:"currency",amount:10000}]},
   {id:"prism-to-alloy",material:"Ascendant Alloy",label:"Ascendant Alloys",amount:1,group:"materials",inputs:[{name:"Enhancement Prism",kind:"material",amount:14},{name:"Glimmer",kind:"currency",amount:15000}]},
+  {id:"shard-to-alloy",material:"Ascendant Alloy",label:"Ascendant Alloys",amount:1,group:"materials",inputs:[{name:"Ascendant Shard",kind:"material",amount:2},{name:"Glimmer",kind:"currency",amount:10000}]},
+  {id:"alloy-to-shard",material:"Ascendant Shard",label:"Ascendant Shards",amount:1,group:"materials",inputs:[{name:"Ascendant Alloy",kind:"material",amount:2},{name:"Glimmer",kind:"currency",amount:10000}]},
 ];
 export const EXCHANGE_QUANTITY_PRESETS=[1,10,25,50,100] as const;
 export const MAX_EXCHANGE_QUANTITY=100000;
