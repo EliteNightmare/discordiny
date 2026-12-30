@@ -1879,3 +1879,8 @@
 .profile-orbit-next{margin:12px 0 0;color:#b5bec8;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px}
 .profile-orbit-next strong{color:#dbe4ec}
 @media(max-width:600px){.profile-orbit-grid{grid-template-columns:1fr;gap:6px}.profile-orbit-card{padding:9px 10px;display:grid;grid-template-columns:minmax(0,1fr) minmax(70px,28%);align-items:center;gap:12px}.profile-orbit-card-heading img{width:30px;height:30px}.profile-orbit-meter{margin-top:0}.profile-orbit-total strong{font-size:19px}}
+
+.profile-hero-actions .armory-objective-open{background:linear-gradient(120deg,#314a5e,#182633);border-color:#7899ae;min-height:48px;color:#e5f3fc;font-weight:800;font-size:13px;text-align:left}
+.profile-hero-actions .armory-objective-open:hover{background:#345166;border-color:#b0d0e2}
+@media(max-width:720px){.profile-hero-actions .armory-objective-open{grid-column:1/-1}}
+@media(min-width:721px){.profile-hero-actions .armory-objective-open{justify-content:center;text-align:center;padding:10px 6px}.profile-hero-actions .armory-objective-open img,.profile-hero-actions .armory-suggestions-arrow{display:none}}

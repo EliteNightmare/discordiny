@@ -1,3 +1,4 @@
+import ArmorySuggestionsButton from "../components/ArmorySuggestionsButton";
 import PlayerProfileViewer,{FeedPlayerLink,playerViewerEnabled} from "../components/PlayerProfileViewer";
 import type {OrbitProfileProgress} from "../../shared/live-orbit";
 import {getExplorationEngramIcon} from "../lib/explorationIcons";
@@ -150,6 +151,7 @@ function Profile(){
         {playerViewerEnabled()&&<button className="profile-find-player" type="button" onClick={()=>setProfileViewer({})}>Find Player</button>}
         <button type="button" onClick={()=>setTitleOpen(true)}>Change Title</button>
         <button type="button" onClick={()=>setSettingsOpen(true)}>⚙ Settings</button>
+        <ArmorySuggestionsButton/>
       </div>
     </header>
     {error&&<div className="travel-error" role="alert">{error}</div>}

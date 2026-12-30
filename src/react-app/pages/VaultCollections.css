@@ -396,3 +396,6 @@
 .vault-simulator-launch>span:not(.vault-simulator-launch-arrow){font-size:11px;font-weight:800;letter-spacing:.08em;line-height:1.35}
 .vault-simulator-launch-arrow{position:absolute;right:9px;top:50%;transform:translateY(-50%);font-size:26px;line-height:1;color:#c6e1ef}
 @media(max-width:480px){.vault-collection-actions{width:100%;flex:1 0 100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.vault-collection-actions .token-store-preview,.vault-simulator-launch{min-width:0;min-height:64px}.vault-collection-actions .token-store-preview{padding:8px 18px 8px 9px}.vault-collection-actions .token-store-preview-title{font-size:11px;letter-spacing:.07em}.vault-collection-actions .token-store-preview-arrow{right:5px}.vault-simulator-launch{gap:4px;padding-left:6px;padding-right:17px}.vault-simulator-launch img{width:44px;height:37px}.vault-simulator-launch>span:not(.vault-simulator-launch-arrow){font-size:9px}.vault-simulator-launch-arrow{right:4px}}
+
+.vault-collection-actions .armory-objective-open{flex:1 1 100%;justify-content:flex-start}
+@media(max-width:480px){.vault-collection-actions .armory-objective-open{grid-column:1/-1}}

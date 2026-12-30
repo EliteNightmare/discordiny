@@ -19,11 +19,14 @@ test("Director reward symbols match the actual Beta reward engines (including ea
   assert.match(code,/<ActivityRewardIcons type=\{rewardCategory\} featured=\{featured\}\/>/);
 });
 
-test("featured dungeon reward icons add alloys and raid icons replace synthweave",()=>{
-  assert.ok(activityRewardNames("raid").includes("Ascendant Alloy"));
-  assert.ok(!activityRewardNames("raid").includes("Synthweave"));
-  assert.ok(!activityRewardNames("dungeon").includes("Ascendant Alloy"));
-  assert.ok(activityRewardNames("dungeon",true).includes("Ascendant Alloy"));
-  assert.equal(betaEndgameCompletionBudget("raid",false,4).rewards["Ascendant Alloy"],60);
-  assert.equal(betaEndgameCompletionBudget("dungeon",true,3).rewards["Ascendant Alloy"]*2,60);
+test("only featured raids include alloys and featured dungeons include shards",()=>{
+  assert.ok(!activityRewardNames("raid").includes("Ascendant Alloy"));
+  assert.ok(activityRewardNames("raid",true).includes("Ascendant Alloy"));
+  assert.ok(!activityRewardNames("raid",true).includes("Synthweave"));
+  for(const featured of [false,true])assert.ok(!activityRewardNames("dungeon",featured).includes("Ascendant Alloy"));
+  assert.ok(!activityRewardNames("dungeon").includes("Ascendant Shard"));
+  assert.ok(activityRewardNames("dungeon",true).includes("Ascendant Shard"));
+  assert.equal(betaEndgameCompletionBudget("raid",false,4).rewards["Ascendant Alloy"],undefined);
+  assert.equal(betaEndgameCompletionBudget("raid",true,4).rewards["Ascendant Alloy"]*2,120);
+  assert.equal(betaEndgameCompletionBudget("dungeon",true,3).rewards["Ascendant Shard"]*2,60);
 });

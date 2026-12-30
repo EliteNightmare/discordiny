@@ -11,11 +11,15 @@ const rewards:Record<string,readonly string[]>={
   exploration:["Glimmer","Enhancement Core","Enhancement Prism","Ascendant Shard","Ascendant Alloy","XP","Weapon"],
 };
 // Base budget: featured runs double all materials, but not XP.
-export function endgameAlloysPerEncounter(type:"raid"|"dungeon",featured=false){return type==="raid"?15:featured?10:0;}
+export function endgameFeaturedMaterial(type:"raid"|"dungeon",featured=false){
+  return !featured?null:type==="raid"?{name:"Ascendant Alloy",amount:15}:{name:"Ascendant Shard",amount:10};
+}
 export function betaEndgameCompletionBudget(type:"raid"|"dungeon",featured=false,encounters=1):{rewards:Record<string,number>;xp:number}{
+  const material=endgameFeaturedMaterial(type,featured);
+  const bonus=material?{[material.name]:material.amount*encounters}:{};
   return type==="raid"
-    ? {rewards:{"Glimmer":25000,"Ascendant Alloy":endgameAlloysPerEncounter(type,featured)*encounters,"Spoils of Conquest":10000,"Enhancement Core":75,"Enhancement Prism":50},xp:75000}
-    : {rewards:{"Glimmer":40000,"Armor Plating":6000,"Synthweave":8000,"Enhancement Core":50,"Enhancement Prism":25,...(featured?{"Ascendant Alloy":endgameAlloysPerEncounter(type,featured)*encounters}:{})},xp:30000};
+    ? {rewards:{"Glimmer":25000,...bonus,"Spoils of Conquest":10000,"Enhancement Core":75,"Enhancement Prism":50},xp:75000}
+    : {rewards:{"Glimmer":40000,"Armor Plating":6000,"Synthweave":8000,"Enhancement Core":50,"Enhancement Prism":25,...bonus},xp:30000};
 }
 export function activityRewardNames(type:string,featured=false):readonly string[]{
   if(type==="raid"||type==="dungeon")return [...Object.keys(betaEndgameCompletionBudget(type,featured).rewards),"XP","Weapon"];

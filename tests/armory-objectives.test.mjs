@@ -60,7 +60,7 @@ test("player messages are separate per set, index-paginated, and use server-auth
 });
 test("planner is separate from preview progression and shows authenticated messages and editable objective",()=>{
  const page=read("src/react-app/pages/Armory.tsx"),planner=read("src/react-app/components/ArmoryObjectivePlanner.tsx");
- assert.match(page,/<ArmoryObjectivePlanner/);assert.match(page,/planned\?\.objectives\[ARMORY_NAMES\[target-1\]\.id\]/);
+ assert.match(page,/<ArmorySuggestionsButton onOverview=\{setPlanned\}/);assert.match(page,/planned\?\.objectives\[ARMORY_NAMES\[target-1\]\.id\]/);
  assert.match(planner,/overview\?\.canEdit&&<form/);assert.match(planner,/\{msg.message\}/);assert.doesNotMatch(planner,/dangerouslySetInnerHTML|setInterval/);
  assert.match(read("src/worker/index.ts"),/registerArmoryObjectiveRoutes\(app,request=>betaPlayerRequests.get\(request\)\?\?null,request=>betaOwnerRequests.has\(request\)\)/);
 });
@@ -93,4 +93,14 @@ test("suggestion directory counts backfill existing messages once and stay in sy
  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM armory_suggestion_count_state_v1").get().n,1);
  assert.match(read("src/react-app/components/ArmoryObjectivePlanner.tsx"),/armory-suggestion-count/);
  sql.close();
+});
+
+test("temporary Armory Suggestions shortcuts open the same authenticated planner on all four pages",()=>{
+ const button=read("src/react-app/components/ArmorySuggestionsButton.tsx");
+ assert.match(button,/ARMORY SUGGESTIONS/);
+ assert.match(button,/open&&createPortal\(<ArmoryObjectivePlanner/);
+ for(const page of ["Activities","Armory","Vault","Profile"]){
+   assert.match(read("src/react-app/pages/"+page+".tsx"),/<ArmorySuggestionsButton/);
+ }
+ assert.match(read("src/react-app/components/ArmoryObjectivePlanner.tsx"),/>Armory Suggestions<\/h2>/);
 });

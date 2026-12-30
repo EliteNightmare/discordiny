@@ -79,7 +79,7 @@ export default function ArmoryObjectivePlanner({onClose,onOverview}:{onClose:()=
   }
   return <dialog ref={dialog} className="armory-planner" aria-labelledby="armory-planner-title" onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===dialog.current)onClose();}}>
     <div className="armory-planner-shell">
-      <header className="armory-planner-header"><div><small>ARMORY / BETA</small><h2 id="armory-planner-title">Set objectives</h2><p>Suggest objectives for future armor evolutions. Planning only.</p></div><button type="button" className="armory-planner-close" aria-label="Close objective planner" onClick={onClose}>×</button></header>
+      <header className="armory-planner-header"><div><small>ARMORY / BETA</small><h2 id="armory-planner-title">Armory Suggestions</h2><p>Suggest objectives for future armor evolutions. Planning only.</p></div><button type="button" className="armory-planner-close" aria-label="Close objective planner" onClick={onClose}>×</button></header>
       {overviewError&&<div role="alert" className="armory-planner-error">{overviewError} <button type="button" onClick={()=>setRefresh(v=>v+1)}>Retry</button></div>}
       <div className={"armory-planner-layout"+(mobileThread?" thread-open":"")}>
         <aside className="armory-planner-directory"><div className="armory-planner-list-top"><span>{overview?Object.values(overview.objectives).filter(o=>o!==ARMORY_UNDETERMINED).length+" / 50 objectives determined":"50 armor sets"}</span><input aria-label="Search armor sets" type="search" placeholder="Find a set…" value={filter} onChange={e=>setFilter(e.target.value)}/></div>

@@ -65,9 +65,9 @@ test("Vow wipes at the Caretaker after 40 seconds, not at Rhulk after 80; progre
   assert.equal(wipe.result.xp,0);
   assert.deepEqual(wipe.resolvedEncounters,[{name:"Acquisition",cleared:true},{name:"The Caretaker",cleared:false}]);
   assert.equal(wipe.result.rewards.Glimmer,3750);
-  assert.equal(wipe.result.rewards["Ascendant Alloy"],15);
+  assert.equal(wipe.result.rewards["Ascendant Alloy"],undefined);
   assert.equal(wipe.result.rewards.Synthweave,undefined);
-  assert.equal(h.sqlite.prepare("SELECT amount FROM player_upgrade_materials WHERE material_name='Ascendant Alloy'").get().amount,15);
+  assert.equal(h.sqlite.prepare("SELECT amount FROM player_upgrade_materials WHERE material_name='Ascendant Alloy'").get()?.amount??0,0);
   assert.equal(h.count("player_cooldowns"),0);
   assert.equal(h.count("global_activity_feed"),1);
   assert.equal(h.sqlite.prepare("SELECT result FROM global_activity_feed").get().result,"WIPE");
@@ -110,7 +110,7 @@ test("full featured clear grants the same 2x materials and XP only at the final 
  }finally{Math.random=originalRandom;}
 });
 
-test("featured dungeons grant 20 alloys per cleared encounter and ordinary dungeons do not",async()=>{
+test("featured dungeons grant 20 shards per cleared encounter and ordinary dungeons do not",async()=>{
  const dungeon={id:"proph",...ACTIVITIES.dungeons.proph};
  Math.random=()=>0;
  try{
@@ -119,9 +119,10 @@ test("featured dungeons grant 20 alloys per cleared encounter and ordinary dunge
    await h.run("start",0,undefined,featured);
    const completed=(await h.run("advance",dungeon.encounters.length*10)).payload.result;
    assert.equal(completed.fullClear,true);
-   assert.equal(completed.rewards["Ascendant Alloy"],featured?dungeon.encounters.length*20:undefined);
-   assert.ok(completed.encounters.every(e=>e.rewards["Ascendant Alloy"]===(featured?20:undefined)));
-   assert.equal(h.sqlite.prepare("SELECT amount FROM player_upgrade_materials WHERE material_name='Ascendant Alloy'").get()?.amount??0,featured?dungeon.encounters.length*20:0);
+   assert.equal(completed.rewards["Ascendant Alloy"],undefined);
+   assert.equal(completed.rewards["Ascendant Shard"],featured?dungeon.encounters.length*20:undefined);
+   assert.ok(completed.encounters.every(e=>e.rewards["Ascendant Shard"]===(featured?20:undefined)));
+   assert.equal(h.sqlite.prepare("SELECT amount FROM player_upgrade_materials WHERE material_name='Ascendant Shard'").get()?.amount??0,featured?dungeon.encounters.length*20:0);
    h.sqlite.close();
   }
  }finally{Math.random=originalRandom;}

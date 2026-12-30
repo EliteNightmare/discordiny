@@ -45,7 +45,7 @@ test("Beta full-clear packages and configured roll attempts, without gameplay se
  try{
   const catalog=[{name:"A",rarity:"legendary"},{name:"B",rarity:"legendary"}];
   const raid=simulateCompletion({...base,category:"raid",activityId:"garden"},catalog,["A (Adept)"],0);
-  assert.deepEqual(raid.rewards,{"Glimmer":50000,"Ascendant Alloy":120,"Spoils of Conquest":20000,"Enhancement Core":150,"Enhancement Prism":100});
+  assert.deepEqual(raid.rewards,{"Glimmer":50000,"Spoils of Conquest":20000,"Enhancement Core":150,"Enhancement Prism":100});
   assert.equal(raid.xp,150000);
   assert.equal(raid.rollAttempts,2);
   assert.deepEqual(raid.drops.map(w=>w.name),["B (Adept)"]);

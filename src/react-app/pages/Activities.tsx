@@ -1,3 +1,4 @@
+import ArmorySuggestionsButton from "../components/ArmorySuggestionsButton";
 import PlayerProfileViewer,{FeedPlayerLink} from "../components/PlayerProfileViewer";
 import OrbitExploration from "../components/OrbitExploration";
 import {EXPLORATION_DESTINATIONS as DESTINATIONS} from "../../shared/exploration-rewards";
@@ -1874,6 +1875,7 @@ export default function Activities() {
                 <p>
                   Click an activity to engage.
                 </p>
+                <div className="director-suggestions-shortcut"><ArmorySuggestionsButton/></div>
                 {data.canManageDestinyLinks && <button className="destiny-link-entry" type="button" onClick={()=>setDestinyManagerOpen(true)}>Destiny 2 Activity Linking</button>}
                 {data.canManageDestinyLinks && destinyManagerOpen && <DestinyActivityManager onClose={()=>setDestinyManagerOpen(false)}/>}
                 </div>

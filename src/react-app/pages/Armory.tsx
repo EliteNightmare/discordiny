@@ -9,7 +9,7 @@ import "./Armory.css";
 import { ARMORY_NAMES } from "./armoryNames";
 import { ARMORY_SET_FOLDERS } from "../../shared/armory-sets";
 import { ARMORY_UNDETERMINED, type ArmoryObjectiveOverview } from "../../shared/armory-objectives";
-import ArmoryObjectivePlanner from "../components/ArmoryObjectivePlanner";
+import ArmorySuggestionsButton from "../components/ArmorySuggestionsButton";
 import {ARMORY_MAJOR_RANKS,canSimulateArmoryEvolution} from "../../shared/armory-preview";
 const COSTS=[[15000,20000,25000,100000],[35000,45000,60000,250000],[75000,100000,125000,500000],[150000,200000,250000,1000000],[300000,400000,500000,2500000],[750000,1000000,1250000,5000000]];
 const RARITIES=["Common","Uncommon","Rare","Legendary","Exotic","Prismatic"];
@@ -45,7 +45,6 @@ export default function Armory() {
   const [forged,setForged]=useState(saved.forged);
   const [attuned,setAttuned]=useState(saved.attuned);
   useEffect(()=>{try{localStorage.setItem("discordiny-armory-preview-v1",JSON.stringify({catalogVersion:2,ranks:previewRanks,forged,attuned}));}catch{/* storage unavailable */}},[previewRanks,forged,attuned]);
-  const [plannerOpen,setPlannerOpen]=useState(false);
   const [planned,setPlanned]=useState<ArmoryObjectiveOverview|null>(null);
   useEffect(()=>{
     const controller=new AbortController();
@@ -106,7 +105,7 @@ export default function Armory() {
     },reduced?50:2000));
   }
   return <div className="vault-screen armory-screen"><TopBar/><main className="vault-page"><div className="armory-page collections-page">
-    <header className="collections-topline"><ArsenalIcon kind="armor" className="collections-emblem"/><div><span className="vault-eyebrow">ARSENAL / ARMORY</span><h1>ARMOR COLLECTIONS</h1></div><div className="armory-header-actions"><span className="armory-preview-label">BETA · SIMULATION</span><button type="button" className="armory-objective-open" onClick={()=>setPlannerOpen(true)}>SET OBJECTIVES <span aria-hidden="true">↗</span></button></div></header>
+    <header className="collections-topline"><ArsenalIcon kind="armor" className="collections-emblem"/><div><span className="vault-eyebrow">ARSENAL / ARMORY</span><h1>ARMOR COLLECTIONS</h1></div><div className="armory-header-actions"><span className="armory-preview-label">BETA · SIMULATION</span><ArmorySuggestionsButton onOverview={setPlanned}/></div></header>
     <nav className="armory-controls" aria-label="Armory classes"><button type="button" aria-label="Previous class" onClick={()=>move(-1)}>‹</button>{CLASSES.map((cls,index)=><button type="button" key={cls} aria-pressed={active===index} onClick={()=>{if(index!==active) move((index-active+3)%3===1?1:-1);}}>{cls}</button>)}<button type="button" aria-label="Next class" onClick={()=>move(1)}>›</button></nav>
     {status&&<p className="armory-status" role="status">{status}</p>}
     <div className="armory-overview"><div><small>ARMORY POWER · SIMULATED</small><strong>+{fmt(displayPower)}</strong></div><div><small>SET EVOLUTIONS</small><strong>{previewRanks.reduce((sum,r)=>sum+r,0)} / 150</strong></div><button disabled={Object.keys(animations).length>0} onClick={()=>{setPreviewRanks([1,1,1]);setForged([[],[],[]]);setAttuned([false,false,false]);}}>RESET PREVIEW</button></div><div className="armory-cinematic-previews"><small>MAJOR EVOLUTION ANIMATION PREVIEWS · NO PROGRESSION</small>{ARMORY_MAJOR_RANKS.map(rank=><button key={rank} disabled={cinematic!==null||Object.keys(animations).length>0} onClick={()=>setCinematic({rank,mode:"preview"})}>{RARITIES[tier(rank)]}</button>)}</div><p className="armory-status">Simulation only · saved on this browser · no real materials or Power affected.</p>
@@ -132,7 +131,7 @@ export default function Armory() {
       {animations[index]?.phase==="reveal"&&<div className="armory-power-float" role="status">+{fmt(animations[index].power)} POWER</div>}
     </section>;})}
     </div>
-  </div></main>{plannerOpen&&<ArmoryObjectivePlanner onClose={()=>setPlannerOpen(false)} onOverview={setPlanned}/>}{cinematic!==null&&<div className="armory-cinematic" data-rarity={tier(cinematic.rank)} role="dialog" aria-modal="true" aria-label={cinematic.mode==="preview"?"Major evolution animation preview":"Simulated major evolution"} onClick={()=>setCinematic(null)}>
+  </div></main>{cinematic!==null&&<div className="armory-cinematic" data-rarity={tier(cinematic.rank)} role="dialog" aria-modal="true" aria-label={cinematic.mode==="preview"?"Major evolution animation preview":"Simulated major evolution"} onClick={()=>setCinematic(null)}>
       <ArmoryLevelBurst rarity={tier(cinematic.rank)}/>
       <div className="armory-cinematic-title" onClick={event=>event.stopPropagation()}>
         <small>{cinematic.mode==="preview"?"ANIMATION PREVIEW":cinematic.cls?.toUpperCase()+" · SIMULATED EVOLUTION"} · RANK {cinematic.rank}</small>

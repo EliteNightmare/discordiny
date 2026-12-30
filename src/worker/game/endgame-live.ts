@@ -1,5 +1,5 @@
 import { runEndgameActivity, type EndgameActivity, type EndgamePlayer, type EndgameRunResult, type EndgameWeaponResult } from "./endgame.ts";
-import {endgameAlloysPerEncounter} from "../../shared/activity-reward-preview.ts";
+import {endgameFeaturedMaterial} from "../../shared/activity-reward-preview.ts";
 import { betaEndgameCompletionBudget } from "./beta-rewards.ts";
 import { appendCacheClear } from "./pinnacle-caches.ts";
 import { dailyResetIndex } from "../../shared/daily-reset.ts";
@@ -32,6 +32,7 @@ function makePlan(activity: EndgameActivity, player: EndgamePlayer, featured: bo
   // only at a full clear, against the player's then-current weapon ownership.
   const outcome = runEndgameActivity(activity, player, [], true, false);
   const budget = betaEndgameCompletionBudget(activity.type,featured,activity.encounters.length);
+  const featuredMaterial=endgameFeaturedMaterial(activity.type,featured);
   outcome.rewards = {};
   for (const encounter of outcome.encounters) {
     encounter.rewards = {};
@@ -39,7 +40,7 @@ function makePlan(activity: EndgameActivity, player: EndgamePlayer, featured: bo
     for (const [key,total] of Object.entries(budget.rewards)) {
       const n = Math.max(1,outcome.totalEncounters);
       const portion = Math.floor(total*.6*(encounter.index+1)/n)-Math.floor(total*.6*encounter.index/n);
-      const amount = (key==="Ascendant Alloy" ? (encounter.cleared?endgameAlloysPerEncounter(activity.type,featured):0) : ((encounter.cleared?portion:0)+(outcome.fullClear && encounter.index===n-1?total-Math.floor(total*.6):0))) * (featured?2:1);
+      const amount = (featuredMaterial&&key===featuredMaterial.name ? (encounter.cleared?featuredMaterial.amount:0) : ((encounter.cleared?portion:0)+(outcome.fullClear && encounter.index===n-1?total-Math.floor(total*.6):0))) * (featured?2:1);
       if (amount>0) {
         encounter.rewards[key]=amount;
         outcome.rewards[key]=(outcome.rewards[key]??0)+amount;

@@ -1497,7 +1497,7 @@ export default function ActivityRunModal({
               </div>
 
               <p>
-                {betaEndgame&&endgame?"Alloys per cleared encounter · Other materials: 60% checkpoint / 40% full-clear bonus · Attrition increases by 5 percentage points per checkpoint (max 4).":"The server resolves activity rewards."}
+                {betaEndgame&&endgame?(featured?(activity.type==="raid"?"Alloys":"Shards")+" per cleared encounter · Other materials: ":"Materials: ")+"60% checkpoint / 40% full-clear bonus · Attrition increases by 5 percentage points per checkpoint (max 4).":"The server resolves activity rewards."}
               </p>
 
               <button

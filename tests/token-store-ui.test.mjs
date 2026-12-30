@@ -71,3 +71,11 @@ test("A confirmed click flashes its own tile (including repeated purchases) and 
   assert.match(css,/\.exchange-purchase-flash\{[^}]*pointer-events:none;[^}]*background:#fff;[^}]*animation:exchange-purchase-flash/);
   assert.match(css,/@keyframes exchange-purchase-flash\{0%\{opacity:1\}[^]*100%\{opacity:0\}/);
 });
+
+test("unaffordable offers stay visibly dimmed when inspected without dimming a confirmed purchase flash",()=>{
+ const source=read("src/react-app/components/TokenStore.tsx"),css=read("src/react-app/components/TokenStore.css");
+ assert.match(css,/\.exchange-tile\[data-affordable="false"\] \.exchange-tile-image\{filter:brightness\(\.40\)/);
+ assert.doesNotMatch(source,/exchange-vendor-hint|Tap again to exchange|Click to exchange/);
+ assert.match(source,/Insufficient resources/);
+ assert.match(source,/aria-disabled=\{busy\|\|loadingWallet\|\|\(!isCustom&&!affordable\)\}/);
+});

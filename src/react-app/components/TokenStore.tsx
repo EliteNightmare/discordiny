@@ -211,7 +211,6 @@ export default function TokenStore({balance,currencies,materials,onWallet}:Props
           </section>)}
         </div>
         <footer className="exchange-vendor-footer">
-          <span className="exchange-vendor-hint"><span className="exchange-hint-desktop">Hover to inspect · Click to exchange</span><span className="exchange-hint-touch">Tap to inspect · Tap again to exchange</span></span>
           <div className="token-store-feedback" aria-live="polite">
             {error?<span role="alert" className="token-store-error">{error}</span>:busy?<span>Exchanging…</span>:loadingWallet?<span>Refreshing balances…</span>:message?<span className="token-store-success">{message}</span>:null}
           </div>
@@ -221,9 +220,9 @@ export default function TokenStore({balance,currencies,materials,onWallet}:Props
         style={{left:tooltipPosition.left,top:tooltipPosition.top}}>
         <div className="exchange-tooltip-heading"><img src={getMaterialIcon(tooltip.offer.material)} alt=""/><div><h3>{tooltip.offer.label}</h3><span>{tooltip.quantity==="custom"?"Per exchange":quantityLabel(tooltip.quantity)}</span></div><strong>+{format(tooltip.offer.amount*tooltipQuantity)}</strong></div>
         <ExchangeCosts offer={tooltip.offer} quantity={tooltipQuantity} owned={owned}/>
-        <div className="exchange-tooltip-bottom" data-affordable={canAfford(tooltip.offer,tooltipQuantity)}>
-          {tooltip.quantity==="custom"?"Choose quantity":busy?"Exchanging…":loadingWallet?"Refreshing balances…":!canAfford(tooltip.offer,tooltipQuantity)?"Insufficient resources":touchArmed.current===tooltip.key?"Tap again to exchange":"Click to exchange"}
-        </div>
+        {(busy||loadingWallet||!canAfford(tooltip.offer,tooltipQuantity))&&<div className="exchange-tooltip-bottom" data-affordable={canAfford(tooltip.offer,tooltipQuantity)}>
+          {busy?"Exchanging…":loadingWallet?"Refreshing balances…":"Insufficient resources"}
+        </div>}
       </div>}
       {customOffer&&<dialog ref={customDialog} className="exchange-custom-dialog" aria-labelledby="exchange-custom-title" onCancel={e=>{e.preventDefault();e.stopPropagation();closeCustom();}}
         onClick={e=>{if(e.target===e.currentTarget){e.stopPropagation();closeCustom();}}}>
