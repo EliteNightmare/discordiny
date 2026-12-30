@@ -32,7 +32,7 @@ export const EXCHANGE_STORE_OFFERS:readonly ExchangeOffer[] = [
   {id:"shard-to-alloy",material:"Ascendant Alloy",label:"Ascendant Alloys",amount:1,group:"materials",inputs:[{name:"Ascendant Shard",kind:"material",amount:2},{name:"Glimmer",kind:"currency",amount:10000}]},
   {id:"alloy-to-shard",material:"Ascendant Shard",label:"Ascendant Shards",amount:1,group:"materials",inputs:[{name:"Ascendant Alloy",kind:"material",amount:2},{name:"Glimmer",kind:"currency",amount:10000}]},
 ];
-export const EXCHANGE_QUANTITY_PRESETS=[1,10,25,50,100] as const;
+export const EXCHANGE_QUANTITY_PRESETS=[1,10,100] as const;
 export const MAX_EXCHANGE_QUANTITY=100000;
 export function validExchangeQuantity(value:unknown):value is number {
   return typeof value==="number"&&Number.isSafeInteger(value)&&value>=1&&value<=MAX_EXCHANGE_QUANTITY;
