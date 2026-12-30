@@ -18,7 +18,7 @@ const hook=registerHooks({resolve(specifier,context,next){
 const {ensureRules}=await import("../src/worker/game/destiny-rules.ts");
 const {openWeeklyCache,readWeeklyStatus,readWeeklyPinnedProgress}=await import("../src/worker/game/weekly-caches.ts");
 const {cacheWeaponPool,rollCacheWeapons}=await import("../src/worker/game/cache-weapons.ts");
-const {purchaseTokenWeapon,weaponTokenBalance,isTokenWeaponSource,tokenWeaponPrices,exchangeTokenMaterial}=await import("../src/worker/game/weapon-tokens.ts");
+const {purchaseTokenWeapon,weaponTokenBalance,isTokenWeaponSource,tokenWeaponPrices,exchangeTokenMaterial,exchangeStoreMaterial}=await import("../src/worker/game/weapon-tokens.ts");
 hook.deregister();
 
 function database(tracker=true) {
@@ -336,18 +336,67 @@ test("Token Store and weapon purchases share the same atomic token balance",asyn
   assert.equal(sqlite.prepare("SELECT amount FROM player_upgrade_materials WHERE user_id=? AND material_name=?").get(user,"Ascendant Alloy")?.amount??0,boughtWeapon?0:200);
   sqlite.close();
 });
+test("Exchange Store bulk trades debit both inputs and return authoritative wallet totals",async()=>{
+  const {db,sqlite}=database();
+  sqlite.prepare("INSERT INTO player_currencies VALUES(?,?,?)").run(user,"Weapon Token",20);
+  sqlite.prepare("INSERT INTO player_currencies VALUES(?,?,?)").run(user,"Glimmer",1_000_000);
+  sqlite.prepare("INSERT INTO player_upgrade_materials VALUES(?,?,?)").run(user,"Enhancement Core",500);
+  const prism=await exchangeStoreMaterial(db,user,"core-to-prism",25);
+  assert.equal(prism.success,true);
+  assert.equal(prism.amount,25);
+  assert.equal(prism.upgradeMaterials["Enhancement Core"],250);
+  assert.equal(prism.upgradeMaterials["Enhancement Prism"],25);
+  assert.equal(prism.currencies.Glimmer,875000);
+  const tokens=await exchangeStoreMaterial(db,user,"enhancement-prism",3);
+  assert.equal(tokens.cost,3);
+  assert.equal(tokens.amount,1050);
+  assert.equal(tokens.balance,17);
+  const shard=await exchangeStoreMaterial(db,user,"prism-to-shard",10);
+  assert.equal(shard.amount,10);
+  assert.equal(shard.upgradeMaterials["Enhancement Prism"],1005);
+  assert.equal(shard.currencies.Glimmer,775000);
+  const alloy=await exchangeStoreMaterial(db,user,"prism-to-alloy",25);
+  assert.equal(alloy.amount,25);
+  assert.equal(alloy.upgradeMaterials["Enhancement Prism"],655);
+  assert.equal(alloy.currencies.Glimmer,400000);
+  assert.equal(alloy.upgradeMaterials["Ascendant Shard"],10);
+  assert.equal(alloy.upgradeMaterials["Ascendant Alloy"],25);
+  assert.equal(alloy.balance,17);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM material_exchange_receipts_v1").get().n,3);
+  assert.equal((await exchangeTokenMaterial(db,user,"core-to-prism",1)).status,400);
+  for(const quantity of [0,-1,1.1,null,"10",NaN,Infinity,100001])assert.equal((await exchangeStoreMaterial(db,user,"core-to-prism",quantity)).status,400);
+  sqlite.close();
+});
+test("Exchange Store cannot partially debit or double-spend materials or Glimmer",async()=>{
+  const {db,sqlite}=database();
+  sqlite.prepare("INSERT INTO player_currencies VALUES(?,?,?)").run(user,"Glimmer",15000);
+  sqlite.prepare("INSERT INTO player_upgrade_materials VALUES(?,?,?)").run(user,"Enhancement Prism",14);
+  const insufficient=await exchangeStoreMaterial(db,user,"prism-to-shard",2);
+  assert.equal(insufficient.status,409);
+  assert.equal(insufficient.currencies.Glimmer,15000);
+  assert.equal(insufficient.upgradeMaterials["Enhancement Prism"],14);
+  const results=await Promise.all([exchangeStoreMaterial(db,user,"prism-to-alloy",1),exchangeStoreMaterial(db,user,"prism-to-alloy",1)]);
+  assert.equal(results.filter(r=>r.success).length,1);
+  assert.equal(results.filter(r=>r.status===409).length,1);
+  assert.equal(sqlite.prepare("SELECT amount FROM player_currencies WHERE currency_name='Glimmer'").get().amount,0);
+  assert.equal(sqlite.prepare("SELECT amount FROM player_upgrade_materials WHERE material_name='Enhancement Prism'").get().amount,0);
+  assert.equal(sqlite.prepare("SELECT amount FROM player_upgrade_materials WHERE material_name='Ascendant Alloy'").get().amount,1);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM material_exchange_receipts_v1").get().n,1);
+  sqlite.close();
+});
 test("Vault Token Store uses R2 banner, shows balance, and is Beta-authenticated",()=>{
   const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
   const component=read("src/react-app/components/TokenStore.tsx");
   assert.match(component,/https:\/\/assets\.discordiny\.com\/banners\/general\/tokenstore\.png/);
   assert.equal((component.match(/url\("\$\{STORE_BANNER\}"\)/g)||[]).length,2);
-  assert.match(component,/TOKEN_STORE_OFFERS\.map/);
+  assert.match(component,/EXCHANGE_STORE_OFFERS\.filter/);
   assert.match(read("src/react-app/pages/Vault.tsx"),/<TokenStore balance=\{overview.weaponTokens\}/);
   const worker=read("src/worker/index.ts");
   const route=worker.slice(worker.indexOf('app.post("/api/game/vault/token-store"'),worker.indexOf('app.post("/api/game/vault/favorites"'));
   assert.match(route,/DISCORDINY_ENV!=="beta"/);
   assert.match(route,/await vaultUserId\(c\)/);
-  assert.match(route,/exchangeTokenMaterial\(c.env.DB,user,body\?\.offerId\)/);
+  assert.match(route,/exchangeTokenMaterial\(c.env.DB,user,body\?\.offerId,body\?\.quantity\)/);
+  assert.match(route,/exchangeStoreMaterial\(c.env.DB,user,body\?\.offerId,body\?\.quantity\)/);
 });
 test("open one weekly raid cache, grant two unique drops, seven tokens, and five-times rewards without a selection",async()=>{
   const {db,sqlite}=database();

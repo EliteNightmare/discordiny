@@ -1,7 +1,7 @@
 import {EXPLORE_MAX_SECONDS,EXPLORATION_TOKEN_INTERVAL_SECONDS,explorationWeaponTokens,activeExplorationDestination,isExplorationDestination} from "../shared/exploration-rewards";
 import {WEAPON_TOKEN} from "../shared/weapon-tokens";
 import {commitExplorationClaim} from "./game/exploration-claims";
-import {weaponTokenBalance,purchaseTokenWeapon,tokenWeaponPrices,exchangeTokenMaterial} from "./game/weapon-tokens";
+import {weaponTokenBalance,purchaseTokenWeapon,tokenWeaponPrices,exchangeTokenMaterial,exchangeStoreMaterial} from "./game/weapon-tokens";
 import {cacheWeaponPool} from "./game/cache-weapons";
 declare global {
   interface Env {
@@ -3740,8 +3740,18 @@ app.post("/api/game/vault/token-store",async c=>{
   if(c.env.DISCORDINY_ENV!=="beta")return c.json({error:"Unavailable"},404);
   const user=await vaultUserId(c);
   if(user===null)return c.json({error:"Not authenticated"},401);
-  const body=await c.req.json<{offerId:unknown}>().catch(()=>null);
-  const result=await exchangeTokenMaterial(c.env.DB,user,body?.offerId);
+  const body=await c.req.json<{offerId:unknown;quantity?:unknown}>().catch(()=>null);
+  const result=await exchangeTokenMaterial(c.env.DB,user,body?.offerId,body?.quantity);
+  if("error" in result)return c.json(result,result.status);
+  return c.json(result);
+});
+
+app.post("/api/game/vault/exchange-store",async c=>{
+  if(c.env.DISCORDINY_ENV!=="beta")return c.json({error:"Unavailable"},404);
+  const user=await vaultUserId(c);
+  if(user===null)return c.json({error:"Not authenticated"},401);
+  const body=await c.req.json<{offerId:unknown;quantity?:unknown}>().catch(()=>null);
+  const result=await exchangeStoreMaterial(c.env.DB,user,body?.offerId,body?.quantity);
   if("error" in result)return c.json(result,result.status);
   return c.json(result);
 });

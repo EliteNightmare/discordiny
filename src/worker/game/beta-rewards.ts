@@ -20,10 +20,4 @@ export function rollBetaVanguardRewards(type:VanguardActivityType){
   return result;
 }
 
-export function betaEndgameCompletionBudget(type:"raid"|"dungeon"):{
-  rewards:Record<string,number>;xp:number
-}{
-  return type==="raid"
-    ? {rewards:{"Glimmer":25000,"Synthweave":1000,"Spoils of Conquest":10000,"Enhancement Core":75,"Enhancement Prism":50},xp:75000}
-    : {rewards:{"Glimmer":40000,"Armor Plating":6000,"Synthweave":8000,"Enhancement Core":50,"Enhancement Prism":25},xp:30000};
-}
+export {betaEndgameCompletionBudget} from "../../shared/activity-reward-preview.ts";

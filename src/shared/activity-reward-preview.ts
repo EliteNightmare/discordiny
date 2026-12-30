@@ -8,8 +8,16 @@ const rewards:Record<string,readonly string[]>={
   showdown:["Glimmer","Pinnacle Cipher","Enhancement Prism","Ascendant Shard","XP","Weapon"],
   daily_showdown:["Glimmer","Pinnacle Cipher","Enhancement Prism","Ascendant Shard","XP","Weapon"],
   crawl:["Glimmer","Pinnacle Cipher","Armor Plating","Ascendant Shard","Ascendant Alloy","XP","Weapon"],
-  raid:["Glimmer","Synthweave","Spoils of Conquest","Enhancement Core","Enhancement Prism","XP","Weapon"],
-  dungeon:["Glimmer","Armor Plating","Synthweave","Enhancement Core","Enhancement Prism","XP","Weapon"],
   exploration:["Glimmer","Enhancement Core","Enhancement Prism","Ascendant Shard","Ascendant Alloy","XP","Weapon"],
 };
-export function activityRewardNames(type:string):readonly string[]{return Object.prototype.hasOwnProperty.call(rewards,type)?rewards[type]:[];}
+// Base budget: featured runs double all materials, but not XP.
+export function endgameAlloysPerEncounter(type:"raid"|"dungeon",featured=false){return type==="raid"?15:featured?10:0;}
+export function betaEndgameCompletionBudget(type:"raid"|"dungeon",featured=false,encounters=1):{rewards:Record<string,number>;xp:number}{
+  return type==="raid"
+    ? {rewards:{"Glimmer":25000,"Ascendant Alloy":endgameAlloysPerEncounter(type,featured)*encounters,"Spoils of Conquest":10000,"Enhancement Core":75,"Enhancement Prism":50},xp:75000}
+    : {rewards:{"Glimmer":40000,"Armor Plating":6000,"Synthweave":8000,"Enhancement Core":50,"Enhancement Prism":25,...(featured?{"Ascendant Alloy":endgameAlloysPerEncounter(type,featured)*encounters}:{})},xp:30000};
+}
+export function activityRewardNames(type:string,featured=false):readonly string[]{
+  if(type==="raid"||type==="dungeon")return [...Object.keys(betaEndgameCompletionBudget(type,featured).rewards),"XP","Weapon"];
+  return Object.prototype.hasOwnProperty.call(rewards,type)?rewards[type]:[];
+}

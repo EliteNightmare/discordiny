@@ -1,4 +1,4 @@
-import {WEAPON_TOKEN,WEAPON_TOKEN_TOOLTIP,type TokenStoreReceipt} from "../../shared/weapon-tokens";
+import {WEAPON_TOKEN,WEAPON_TOKEN_TOOLTIP,type ExchangeWallet} from "../../shared/weapon-tokens";
 import {getUiIcon} from "../lib/uiIcons";
 import DirectorTooltip from "../components/DirectorTooltip";
 import ArsenalIcon from "../components/arsenal/ArsenalIcon";
@@ -280,10 +280,11 @@ function Vault({simulator}:{simulator?:VaultSimulatorSnapshot}={}) {
     setOverview(old=>old?{...old,weaponTokens:balance}:old);
     setProfile(old=>old?{...old,currencies:{...old.currencies,[WEAPON_TOKEN]:balance}}:old);
   }
-  function applyTokenExchange(receipt:TokenStoreReceipt){
-    setProfile(old=>old?{...old,upgradeMaterials:{...old.upgradeMaterials,[receipt.material]:receipt.materialBalance}}:old);
+  function applyTokenExchange(receipt:ExchangeWallet){
+    updateTokenBalance(receipt.balance);
+    setProfile(old=>old?{...old,currencies:{...old.currencies,...receipt.currencies},upgradeMaterials:{...old.upgradeMaterials,...receipt.upgradeMaterials}}:old);
     invalidateProfileSnapshot();
-    window.dispatchEvent(new CustomEvent<TokenStoreReceipt>("discordiny:token-material-exchanged",{detail:receipt}));
+    window.dispatchEvent(new CustomEvent<ExchangeWallet>("discordiny:token-material-exchanged",{detail:receipt}));
   }
 
   function simulateAction(name:string,action:"unlock"|number,source:string){
@@ -390,7 +391,7 @@ function Vault({simulator}:{simulator?:VaultSimulatorSnapshot}={}) {
           <ArsenalLayout left={null}
             right={null}>
             <div className="collections-page">
-              <div className="collections-topline"><div className="collections-title-group"><ArsenalIcon kind="weapon" className="collections-emblem"/><div><span className="vault-eyebrow">{simulator?"ARSENAL / COLLECTIONS · SIMULATOR":"ARSENAL / COLLECTIONS"}</span><h1>WEAPON COLLECTIONS</h1><div className="collections-total-progress"><span><strong>{collectionTotals.owned}/{collectionTotals.possible}</strong> OBTAINED</span><span><strong>{collectionTotals.maxed}/{collectionTotals.possible}</strong> MASTERWORKED</span></div></div></div>{!simulator&&overview?.weaponTokens!==undefined&&<DirectorTooltip focusable content={WEAPON_TOKEN_TOOLTIP} className="vault-token-tooltip"><span className="vault-token-balance"><img src={getUiIcon("currencies/weapon-token.png")} alt=""/><span><strong>{overview.weaponTokens.toLocaleString()}</strong><small>WEAPON TOKENS</small></span></span></DirectorTooltip>}{!simulator&&overview?.weaponTokens!==undefined&&<div className="vault-collection-actions"><TokenStore balance={overview.weaponTokens} onBalance={updateTokenBalance} onExchange={applyTokenExchange}/><a className="vault-simulator-launch" href="/vault/simulator"><SimulatorMiniArt source="cosmodrome" name="Seventh Seraph Carbine"/><span>VAULT SIMULATOR</span><span className="vault-simulator-launch-arrow" aria-hidden="true">›</span></a></div>} {simulator?<><div className="vault-simulator-header-actions"><a href="/vault" className="vault-simulator-exit">Exit preview ›</a><button type="button" className="vault-simulator-mark-seen" disabled={uninspectedKeys.size===0} onClick={()=>setInspected(old=>new Set([...old,...uninspectedKeys]))} title="Clear all new weapon indicators">Mark all as seen</button></div><div className="vault-simulator-favorites">{renderFavoriteSlots()}</div></>:renderFavoriteSlots()}</div>
+              <div className="collections-topline"><div className="collections-title-group"><ArsenalIcon kind="weapon" className="collections-emblem"/><div><span className="vault-eyebrow">{simulator?"ARSENAL / COLLECTIONS · SIMULATOR":"ARSENAL / COLLECTIONS"}</span><h1>WEAPON COLLECTIONS</h1><div className="collections-total-progress"><span><strong>{collectionTotals.owned}/{collectionTotals.possible}</strong> OBTAINED</span><span><strong>{collectionTotals.maxed}/{collectionTotals.possible}</strong> MASTERWORKED</span></div></div></div>{!simulator&&overview?.weaponTokens!==undefined&&<DirectorTooltip focusable content={WEAPON_TOKEN_TOOLTIP} className="vault-token-tooltip"><span className="vault-token-balance"><img src={getUiIcon("currencies/weapon-token.png")} alt=""/><span><strong>{overview.weaponTokens.toLocaleString()}</strong><small>WEAPON TOKENS</small></span></span></DirectorTooltip>}{!simulator&&overview?.weaponTokens!==undefined&&<div className="vault-collection-actions"><TokenStore balance={overview.weaponTokens} currencies={profile?.currencies??{}} materials={profile?.upgradeMaterials??{}} onWallet={applyTokenExchange}/><a className="vault-simulator-launch" href="/vault/simulator"><SimulatorMiniArt source="cosmodrome" name="Seventh Seraph Carbine"/><span>VAULT SIMULATOR</span><span className="vault-simulator-launch-arrow" aria-hidden="true">›</span></a></div>} {simulator?<><div className="vault-simulator-header-actions"><a href="/vault" className="vault-simulator-exit">Exit preview ›</a><button type="button" className="vault-simulator-mark-seen" disabled={uninspectedKeys.size===0} onClick={()=>setInspected(old=>new Set([...old,...uninspectedKeys]))} title="Clear all new weapon indicators">Mark all as seen</button></div><div className="vault-simulator-favorites">{renderFavoriteSlots()}</div></>:renderFavoriteSlots()}</div>
               {!simulator&&renderRecentStrip()}
               <div className="collections-layout">
                 {simulator&&<SimulatorPoolDrawer category={category} activeGroup={activeGroup} activitySlug={activitySlug} sourceProgress={overview?.sources??{}} uninspectedCounts={uninspectedCounts} onChoose={selectSimulatorPool}/>}

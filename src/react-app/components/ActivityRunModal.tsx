@@ -1,3 +1,4 @@
+import {betaEndgameCompletionBudget} from "../../shared/activity-reward-preview";
 import { getMaterialIcon as getMaterialImage } from "../lib/uiIcons";
 import {
   useEffect,
@@ -345,7 +346,8 @@ export default function ActivityRunModal({
   const mounted=useRef(true);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   const endgame=activity.type==="raid"||activity.type==="dungeon";
-  const budget:Record<string,number>=activity.type==="raid"?{"Glimmer":25000,"Synthweave":1000,"Spoils of Conquest":10000,"Enhancement Core":75,"Enhancement Prism":50,"XP":75000}:{"Glimmer":40000,"Armor Plating":6000,"Synthweave":8000,"Enhancement Core":50,"Enhancement Prism":25,"XP":30000};
+  const endgameBudget=betaEndgameCompletionBudget(activity.type==="raid"?"raid":"dungeon",featured,activity.encounters?.length??1);
+  const budget:Record<string,number>={...endgameBudget.rewards,XP:endgameBudget.xp};
   const [phase, setPhase] =
     useState<Phase>(["coil","contest","nether"].includes(activity.weapon_source?.trim().toLowerCase()??"")?"ready":"loading");
 
@@ -1495,7 +1497,7 @@ export default function ActivityRunModal({
               </div>
 
               <p>
-                {betaEndgame&&endgame?"60% checkpoint rewards · 40% full-clear bonus · Attrition increases by 5 percentage points per checkpoint (max 4).":"The server resolves activity rewards."}
+                {betaEndgame&&endgame?"Alloys per cleared encounter · Other materials: 60% checkpoint / 40% full-clear bonus · Attrition increases by 5 percentage points per checkpoint (max 4).":"The server resolves activity rewards."}
               </p>
 
               <button

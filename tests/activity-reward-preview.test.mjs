@@ -16,5 +16,14 @@ test("Director reward symbols match the actual Beta reward engines (including ea
   assert.deepEqual(activityRewardNames("unrecognized"),[]);
   const code=readFileSync(new URL("../src/react-app/pages/Activities.tsx",import.meta.url),"utf8");
   for(const type of ["infiltration","crawl","showdown","daily_showdown"])assert.match(code,new RegExp('rewardType="'+type+'"'));
-  assert.match(code,/<ActivityRewardIcons type=\{rewardCategory\}\/>/);
+  assert.match(code,/<ActivityRewardIcons type=\{rewardCategory\} featured=\{featured\}\/>/);
+});
+
+test("featured dungeon reward icons add alloys and raid icons replace synthweave",()=>{
+  assert.ok(activityRewardNames("raid").includes("Ascendant Alloy"));
+  assert.ok(!activityRewardNames("raid").includes("Synthweave"));
+  assert.ok(!activityRewardNames("dungeon").includes("Ascendant Alloy"));
+  assert.ok(activityRewardNames("dungeon",true).includes("Ascendant Alloy"));
+  assert.equal(betaEndgameCompletionBudget("raid",false,4).rewards["Ascendant Alloy"],60);
+  assert.equal(betaEndgameCompletionBudget("dungeon",true,3).rewards["Ascendant Alloy"]*2,60);
 });

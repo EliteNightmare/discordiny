@@ -28,11 +28,11 @@ const activity={id:"vowdisciple",...ACTIVITIES.raids.vowdisciple};
 const now=Date.UTC(2026,11,21,17)/1000;
 const none={rolled:true,dropped:false,name:null,rarity:null,emojiId:null,adept:false};
 const originalRandom=Math.random;
-function harness(){
+function harness(selectedActivity=activity){
  const {db,sqlite}=database();
  let playerLoads=0,weaponRolls=0;
  const run=(phase,elapsed,requestedStart=phase==="start"?undefined:now,featured=false)=>runLiveEndgame({
-  db,user:7,activity,phase,requestedStart,now:now+elapsed,isFeatured:()=>featured,
+  db,user:7,activity:selectedActivity,phase,requestedStart,now:now+elapsed,isFeatured:()=>featured,
   loadPlayer:async()=>{playerLoads++;return {level:0,power:0};},
   loadWeapon:async()=>{weaponRolls++;return none;},
  });
@@ -65,6 +65,9 @@ test("Vow wipes at the Caretaker after 40 seconds, not at Rhulk after 80; progre
   assert.equal(wipe.result.xp,0);
   assert.deepEqual(wipe.resolvedEncounters,[{name:"Acquisition",cleared:true},{name:"The Caretaker",cleared:false}]);
   assert.equal(wipe.result.rewards.Glimmer,3750);
+  assert.equal(wipe.result.rewards["Ascendant Alloy"],15);
+  assert.equal(wipe.result.rewards.Synthweave,undefined);
+  assert.equal(h.sqlite.prepare("SELECT amount FROM player_upgrade_materials WHERE material_name='Ascendant Alloy'").get().amount,15);
   assert.equal(h.count("player_cooldowns"),0);
   assert.equal(h.count("global_activity_feed"),1);
   assert.equal(h.sqlite.prepare("SELECT result FROM global_activity_feed").get().result,"WIPE");
@@ -95,11 +98,31 @@ test("full featured clear grants the same 2x materials and XP only at the final 
   assert.deepEqual(results[0].payload,results[1].payload);
   assert.equal(results[0].payload.result.fullClear,true);
   assert.equal(results[0].payload.result.rewards.Glimmer,50000);
+  assert.equal(results[0].payload.result.rewards["Ascendant Alloy"],120);
+  assert.ok(results[0].payload.result.encounters.every(encounter=>encounter.rewards["Ascendant Alloy"]===30));
+  assert.equal(h.sqlite.prepare("SELECT amount FROM player_upgrade_materials WHERE material_name='Ascendant Alloy'").get().amount,120);
   assert.equal(h.sqlite.prepare("SELECT exp FROM player_profiles").get().exp,75000);
   assert.equal(h.count("global_activity_feed"),1);
   assert.equal(h.count("pinnacle_clears_reset1"),1);
   assert.equal(h.sqlite.prepare("SELECT clear_count FROM weekly_cache_runs_v2").get().clear_count,1);
   assert.equal(h.count("endgame_run_receipts_v1"),1);
   assert.equal(h.count("player_cooldowns"),0);
+ }finally{Math.random=originalRandom;}
+});
+
+test("featured dungeons grant 20 alloys per cleared encounter and ordinary dungeons do not",async()=>{
+ const dungeon={id:"proph",...ACTIVITIES.dungeons.proph};
+ Math.random=()=>0;
+ try{
+  for(const featured of [false,true]){
+   const h=harness(dungeon);
+   await h.run("start",0,undefined,featured);
+   const completed=(await h.run("advance",dungeon.encounters.length*10)).payload.result;
+   assert.equal(completed.fullClear,true);
+   assert.equal(completed.rewards["Ascendant Alloy"],featured?dungeon.encounters.length*20:undefined);
+   assert.ok(completed.encounters.every(e=>e.rewards["Ascendant Alloy"]===(featured?20:undefined)));
+   assert.equal(h.sqlite.prepare("SELECT amount FROM player_upgrade_materials WHERE material_name='Ascendant Alloy'").get()?.amount??0,featured?dungeon.encounters.length*20:0);
+   h.sqlite.close();
+  }
  }finally{Math.random=originalRandom;}
 });

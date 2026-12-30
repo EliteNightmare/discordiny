@@ -224,8 +224,8 @@ function CacheRewardIcon({name}:{name:string}){
  const src=name==="XP"?getUiIcon("progression/xp.png"):name==="Weapon"?getUiIcon("general/weapon.png"):getMaterialIcon(name);
  return <span className="cache-reward-icon" title={name} aria-label={name}>{src?<img src={src} alt={name}/>:<span aria-hidden="true">◆</span>}</span>;
 }
-function ActivityRewardIcons({type}:{type:string}){
-  return <span className="activity-card-reward-icons" aria-label="Potential rewards">{activityRewardNames(type).map(name=><CacheRewardIcon key={name} name={name}/>)}</span>;
+function ActivityRewardIcons({type,featured=false}:{type:string;featured?:boolean}){
+  return <span className="activity-card-reward-icons" aria-label="Potential rewards">{activityRewardNames(type,featured).map(name=><CacheRewardIcon key={name} name={name}/>)}</span>;
 }
 function getGeneralActivityBanner(
   activity: Activity | null,
@@ -558,6 +558,7 @@ function ActivityCard({
   backgroundPosition,
   backgroundSize,
   daily = false,
+  featured = false,
   disabled = false,
   status,
   progress,
@@ -739,7 +740,7 @@ function ActivityCard({
           </span>
         )}
       </div>
-      {activity&&activityRewardNames(rewardCategory).length>0&&<ActivityRewardIcons type={rewardCategory}/>}
+      {activity&&activityRewardNames(rewardCategory,featured).length>0&&<ActivityRewardIcons type={rewardCategory} featured={featured}/>}
     </button>
   );
   return card;

@@ -82,15 +82,15 @@ const pools:Record<LinkCategory,Readonly<Record<string,Definition>>>={
 export function rewardPlan(rule:Rule){
   const targets=LINK_TARGETS[rule.category].filter(t=>rule.activityId===null||rule.activityId===t.id);
   if(!targets.length)throw Error("No matching activity target");
-  // Fixed-budget endgame rewards are independent of encounter count. Generic
-  // encounter-based pools currently have a uniform count across their targets.
+  // Endgame alloys scale with encounter count. Category-wide rules with mixed
+  // lengths use the shortest eligible activity, avoiding over-crediting.
   const counts=[...new Set(targets.map(t=>pools[rule.category][t.id]?.encounters?.length??1))];
-  const encounters=counts.length===1?counts[0]:0;
+  const encounters=counts.length===1?counts[0]:(rule.category==="raid"||rule.category==="dungeon")?Math.min(...counts):0;
   if(!encounters&&rule.category!=="raid"&&rule.category!=="dungeon")throw Error("Ambiguous encounter budget");
   return {sources:[...new Set(targets.map(t=>t.source))],encounters,targetName:rule.activityId===null?null:targets[0].name};
 }
 function baseRewards(rule:Rule,encounters:number,power:number){
-  if(rule.category==="raid"||rule.category==="dungeon")return betaEndgameCompletionBudget(rule.category);
+  if(rule.category==="raid"||rule.category==="dungeon")return betaEndgameCompletionBudget(rule.category,false,encounters);
   if(rule.category==="solo_ops"||rule.category==="fireteam_ops"||rule.category==="arena_ops")return rollBetaVanguardRewards(rule.category);
   if(rule.category==="showdown"||rule.category==="daily_showdown")return rollShowdownCompletionRewards(encounters,power);
   const rewards:Record<string,number>={};
